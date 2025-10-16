@@ -1,0 +1,27 @@
+FROM node:20-alpine
+
+# Install wget for health checks
+RUN apk add --no-cache wget
+
+WORKDIR /app
+
+# Copy workspace configuration
+COPY package*.json ./
+COPY pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml* ./
+
+# Copy workspace packages
+COPY packages ./packages
+COPY apps/web ./apps/web
+
+# Install pnpm and dependencies
+RUN npm install -g pnpm@8.15.9 && \
+    pnpm install --frozen-lockfile --filter @strap-tracker/web... || \
+    pnpm install --filter @strap-tracker/web... || \
+    pnpm install
+
+# Expose Vite dev server port
+EXPOSE 5173
+
+# Default command (overridden in docker-compose)
+CMD ["sh", "-c", "cd /app/apps/web && npm run dev -- --host 0.0.0.0"]

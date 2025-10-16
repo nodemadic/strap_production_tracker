@@ -1,0 +1,30 @@
+FROM node:20-alpine
+
+# Install necessary tools for health checks, build, and Prisma
+RUN apk add --no-cache wget postgresql-client openssl
+
+WORKDIR /app
+
+# Copy workspace configuration
+COPY package*.json ./
+COPY pnpm-workspace.yaml ./
+COPY pnpm-lock.yaml* ./
+
+# Copy workspace packages
+COPY packages ./packages
+COPY apps/api ./apps/api
+
+# Install pnpm and dependencies
+RUN npm install -g pnpm@8.15.9 && \
+    pnpm install --frozen-lockfile --filter @strap-tracker/api... || \
+    pnpm install --filter @strap-tracker/api... || \
+    pnpm install
+
+# Install nodemon globally for hot-reload
+RUN npm install -g nodemon ts-node
+
+# Expose API port
+EXPOSE 3000
+
+# Default command (overridden in docker-compose)
+CMD ["sh", "-c", "cd /app/apps/api && npm run dev"]
