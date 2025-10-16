@@ -1,0 +1,27 @@
+{
+  "name": "strap-production-tracker",
+  "version": "1.0.0",
+  "description": "Production tracking system for manufacturing straps",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "docker-compose -f docker/dev/docker-compose.yml up",
+    "dev:build": "docker-compose -f docker/dev/docker-compose.yml up --build",
+    "dev:down": "docker-compose -f docker/dev/docker-compose.yml down",
+    "dev:clean": "docker-compose -f docker/dev/docker-compose.yml down -v",
+    "logs": "docker-compose -f docker/dev/docker-compose.yml logs -f",
+    "api:logs": "docker-compose -f docker/dev/docker-compose.yml logs -f api",
+    "web:logs": "docker-compose -f docker/dev/docker-compose.yml logs -f web",
+    "db:logs": "docker-compose -f docker/dev/docker-compose.yml logs -f db"
+  },
+  "devDependencies": {
+    "pnpm": "^8.14.1"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=8.0.0"
+  }
+}

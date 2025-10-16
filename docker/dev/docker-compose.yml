@@ -1,0 +1,133 @@
+version: '3.9'
+
+services:
+  # PostgreSQL Database (v15+)
+  db:
+    image: postgres:15-alpine
+    container_name: strap-tracker-db
+    environment:
+      POSTGRES_DB: strap_tracker
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - strap-network
+
+  # Redis Cache & Session Store (v7.2+)
+  redis:
+    image: redis:7.2-alpine
+    container_name: strap-tracker-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - strap-network
+
+  # Backend API Service (Express + TypeScript)
+  api:
+    build:
+      context: ../../
+      dockerfile: docker/dev/Dockerfile.api
+    container_name: strap-tracker-api
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://postgres:password@db:5432/strap_tracker
+      DATABASE_POOL_SIZE: 10
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: dev-secret-key-change-in-production
+      JWT_EXPIRES_IN: 1d
+      JWT_REFRESH_EXPIRES_IN: 7d
+      AUTH_PROVIDER: local
+      LOG_LEVEL: debug
+      ENABLE_METRICS: "true"
+      API_RATE_LIMIT: 100
+      CORS_ORIGIN: http://localhost:5173
+    ports:
+      - "3000:3000"
+    volumes:
+      - ../../apps/api/src:/app/apps/api/src
+      - ../../apps/api/package.json:/app/apps/api/package.json
+      - ../../packages:/app/packages
+      - api_node_modules:/app/node_modules
+      - api_app_node_modules:/app/apps/api/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - strap-network
+    command: sh -c "cd /app/apps/api && npx prisma migrate deploy --schema=src/prisma/schema.prisma && npm run dev"
+
+  # Frontend Web Service (React + Vite)
+  web:
+    build:
+      context: ../../
+      dockerfile: docker/dev/Dockerfile.web
+    container_name: strap-tracker-web
+    environment:
+      VITE_API_URL: http://localhost:3000/api/v1
+      VITE_WS_URL: ws://localhost:3000
+      VITE_ENV: development
+      VITE_ENABLE_DEBUG: "true"
+    ports:
+      - "5173:5173"
+    volumes:
+      - ../../apps/web/src:/app/apps/web/src
+      - ../../apps/web/package.json:/app/apps/web/package.json
+      - ../../packages:/app/packages
+      - web_node_modules:/app/node_modules
+      - web_app_node_modules:/app/apps/web/node_modules
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5173"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - strap-network
+    command: sh -c "cd /app/apps/web && npm run dev -- --host 0.0.0.0"
+
+volumes:
+  postgres_data:
+    name: strap-tracker-postgres-data
+  redis_data:
+    name: strap-tracker-redis-data
+  api_node_modules:
+    name: strap-tracker-api-node-modules
+  api_app_node_modules:
+    name: strap-tracker-api-app-node-modules
+  web_node_modules:
+    name: strap-tracker-web-node-modules
+  web_app_node_modules:
+    name: strap-tracker-web-app-node-modules
+
+networks:
+  strap-network:
+    name: strap-tracker-network
+    driver: bridge
