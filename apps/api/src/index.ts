@@ -1,7 +1,10 @@
-import express, { Request, Response, NextFunction } from 'express';
+import express, { Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
+import authRoutes from './routes/auth.routes';
+import { errorHandler, notFoundHandler } from './middleware/error.middleware';
+import { logger } from './utils/logger';
 
 // Load environment variables
 dotenv.config();
@@ -37,7 +40,7 @@ app.get('/health', async (_req: Request, res: Response) => {
   }
 });
 
-// API v1 routes placeholder
+// API v1 routes
 app.get('/api/v1', (_req: Request, res: Response) => {
   res.json({
     message: 'Strap Production Tracker API v1',
@@ -45,25 +48,20 @@ app.get('/api/v1', (_req: Request, res: Response) => {
   });
 });
 
-// 404 handler
-app.use((_req: Request, res: Response) => {
-  res.status(404).json({ error: 'Not found' });
-});
+// Authentication routes
+app.use('/api/v1/auth', authRoutes);
 
-// Error handler
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-  console.error('Error:', err);
-  res.status(500).json({
-    error: 'Internal server error',
-    message: process.env.NODE_ENV === 'development' ? err.message : undefined
-  });
-});
+// 404 handler (must be after all routes)
+app.use(notFoundHandler);
+
+// Error handler (must be last)
+app.use(errorHandler);
 
 // Start server
 app.listen(PORT, () => {
-  console.log(`🚀 API server running on port ${PORT}`);
-  console.log(`📊 Health check: http://localhost:${PORT}/health`);
-  console.log(`🌍 Environment: ${process.env.NODE_ENV}`);
+  logger.info(`API server running on port ${PORT}`);
+  logger.info(`Health check: http://localhost:${PORT}/health`);
+  logger.info(`Environment: ${process.env.NODE_ENV}`);
 });
 
 export default app;

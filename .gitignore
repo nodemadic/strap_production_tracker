@@ -2,8 +2,9 @@
 .bmad-core/
 .bmad-*/
 
-# Dependencies
+# Dependencies (should ONLY exist in Docker containers)
 node_modules/
+package-lock.json
 .pnpm-store/
 
 # Environment files

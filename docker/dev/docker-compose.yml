@@ -79,7 +79,7 @@ services:
       start_period: 30s
     networks:
       - strap-network
-    command: sh -c "cd /app/apps/api && npx prisma migrate deploy --schema=src/prisma/schema.prisma && npx prisma generate --schema=src/prisma/schema.prisma && npm run dev"
+    command: sh -c "cd /app/apps/api && npm run migrate:deploy && npm run prisma:generate && npm run dev"
 
   # Frontend Web Service (React + Vite)
   web:
