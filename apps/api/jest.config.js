@@ -13,10 +13,14 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^@shared/(.*)$': '<rootDir>/../../packages/shared/$1',
   },
   transform: {
     '^.+\\.ts$': ['ts-jest', {
-      tsconfig: 'tsconfig.json',
+      tsconfig: {
+        noUnusedLocals: false,
+        noUnusedParameters: false,
+      },
     }],
   },
   testTimeout: 30000, // 30 seconds for database operations
