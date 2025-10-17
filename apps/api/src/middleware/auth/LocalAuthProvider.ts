@@ -37,7 +37,7 @@ export class LocalAuthProvider implements AuthProvider {
     const { email, password } = credentials;
 
     // Find active user by email
-    const user = await prisma.user.findUnique({
+    const user = await prisma.user.findFirst({
       where: {
         email,
         isActive: true,
@@ -123,7 +123,7 @@ export class LocalAuthProvider implements AuthProvider {
     }
 
     // Get user from database
-    const user = await prisma.user.findUnique({
+    const user = await prisma.user.findFirst({
       where: {
         id: userId,
         isActive: true,

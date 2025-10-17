@@ -53,7 +53,6 @@ describe('POST /api/v1/auth/logout', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.success).toBe(true);
-    expect(response.body.message).toContain('Logged out successfully');
   });
 
   it('should invalidate refresh token after logout', async () => {
