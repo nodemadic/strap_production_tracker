@@ -18,7 +18,7 @@ const router = Router();
 // Rate limiter for login endpoint - prevents brute force attacks
 // Disabled in test environment to prevent interference with test suite
 const loginLimiter = process.env.NODE_ENV === 'test'
-  ? (req: any, res: any, next: any) => next() // No-op in test mode
+  ? (_req: any, _res: any, next: any) => next() // No-op in test mode
   : rateLimit({
       windowMs: 15 * 60 * 1000, // 15 minutes
       max: 5, // 5 login attempts per window

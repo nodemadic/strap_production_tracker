@@ -9,20 +9,14 @@ import { UnauthorizedError } from '../../../src/utils/errors';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 
-// Mock dependencies
+// Mock dependencies - must be before imports
 jest.mock('../../../src/utils/redis');
 jest.mock('../../../src/utils/logger');
-jest.mock('../../../src/utils/prisma', () => ({
-  prisma: {
-    user: {
-      findFirst: jest.fn(),
-      findUnique: jest.fn(),
-      update: jest.fn(),
-    },
-  },
-}));
+jest.mock('../../../src/utils/prisma');
 
 import { prisma } from '../../../src/utils/prisma';
+
+// Type the mocked prisma
 const mockPrisma = prisma as jest.Mocked<typeof prisma>;
 
 describe('LocalAuthProvider', () => {
