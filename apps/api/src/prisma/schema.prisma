@@ -1,5 +1,5 @@
 // Prisma Schema for Strap Production Tracker
-// This is a minimal schema for Story 1.1 - full schema in Story 1.2
+// Story 1.2: Complete database schema with all entity models
 
 generator client {
   provider = "prisma-client-js"
@@ -11,14 +11,332 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Minimal schema to enable migrations infrastructure
-// Full schema will be added in Story 1.2
-model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  name      String
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+// ============================================================================
+// ENUMS
+// ============================================================================
 
+enum UserRole {
+  Engineer
+  OrderManagement
+  Technician
+  Admin
+}
+
+enum ComponentCategory {
+  Enclosure
+  PCB
+  Fiber
+  Material
+  Other
+}
+
+enum PCBStatus {
+  Unflashed
+  Flashed
+  Available
+  Assigned
+  InUse
+  Failed
+  Salvaged
+  Quarantined
+}
+
+enum TestStatus {
+  Pending
+  Pass
+  Fail
+}
+
+enum StrapStatus {
+  NotStarted
+  InProgress
+  Blocked
+  ReadyForQA
+  QAInProgress
+  Completed
+  Shipped
+  Cancelled
+}
+
+enum StrapPriority {
+  Low
+  Normal
+  High
+  Urgent
+}
+
+enum OrderStatus {
+  Draft
+  Confirmed
+  InProduction
+  ReadyToShip
+  Shipped
+  Delivered
+  Cancelled
+}
+
+enum AdjustmentType {
+  StockIn
+  StockOut
+  StrapConsumption
+  StrapReturn
+  Correction
+  Damaged
+  Lost
+}
+
+// ============================================================================
+// MODELS
+// ============================================================================
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  name         String
+  passwordHash String    @map("password_hash")
+  role         UserRole  @default(Technician)
+  isActive     Boolean   @default(true) @map("is_active")
+
+  // Audit fields
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  lastLoginAt  DateTime? @map("last_login_at")
+
+  // Relations
+  createdStraps          Strap[]               @relation("StrapCreator")
+  completedStraps        Strap[]               @relation("StrapCompleter")
+  inventoryAdjustments   InventoryAdjustment[]
+  auditLogs              AuditLog[]
+  createdComponents      Component[]           @relation("ComponentCreator")
+  updatedComponents      Component[]           @relation("ComponentUpdater")
+  createdPCBs            PCB[]                 @relation("PCBCreator")
+  updatedPCBs            PCB[]                 @relation("PCBUpdater")
+  createdWorkflows       Workflow[]            @relation("WorkflowCreator")
+  updatedWorkflows       Workflow[]            @relation("WorkflowUpdater")
+  createdOrders          Order[]               @relation("OrderCreator")
+  updatedOrders          Order[]               @relation("OrderUpdater")
+
+  @@index([email])
+  @@index([role, isActive])
   @@map("users")
+}
+
+model Component {
+  id                 String            @id @default(uuid())
+  sku                String            @unique
+  name               String
+  category           ComponentCategory
+  description        String?
+  currentStock       Int               @default(0) @map("current_stock")
+  reorderThreshold   Int               @default(10) @map("reorder_threshold")
+  unitCost           Decimal?          @db.Decimal(10, 2) @map("unit_cost")
+  compatibilityRules Json?             @map("compatibility_rules")
+  isActive           Boolean           @default(true) @map("is_active")
+
+  // Audit fields
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+  createdBy          String?           @map("created_by")
+  updatedBy          String?           @map("updated_by")
+
+  // Relations
+  creator                   User?                   @relation("ComponentCreator", fields: [createdBy], references: [id])
+  updater                   User?                   @relation("ComponentUpdater", fields: [updatedBy], references: [id])
+  pcbs                      PCB[]
+  inventoryAdjustments      InventoryAdjustment[]
+  compatibilityA            ComponentCompatibility[] @relation("ComponentA")
+  compatibilityB            ComponentCompatibility[] @relation("ComponentB")
+
+  @@index([sku])
+  @@index([category, isActive])
+  @@index([currentStock, reorderThreshold])
+  @@map("components")
+}
+
+model PCB {
+  id           String     @id @default(uuid())
+  serialNumber String     @unique @map("serial_number") @db.Char(6)
+  componentId  String     @map("component_id")
+  status       PCBStatus  @default(Unflashed)
+  testStatus   TestStatus @default(Pending) @map("test_status")
+
+  // PCB can only be assigned to ONE strap at a time (unique constraint enforces this)
+  // However, over its lifetime, a PCB may be used in multiple straps (tracked via strapHistory)
+  currentStrapId String?  @unique @map("current_strap_id")
+  history      Json       @default("[]")
+  notes        String?
+
+  // Audit fields
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  createdBy    String?    @map("created_by")
+  updatedBy    String?    @map("updated_by")
+
+  // Relations
+  component    Component  @relation(fields: [componentId], references: [id])
+  creator      User?      @relation("PCBCreator", fields: [createdBy], references: [id])
+  updater      User?      @relation("PCBUpdater", fields: [updatedBy], references: [id])
+  currentStrap Strap?     @relation("CurrentPCB", fields: [currentStrapId], references: [uid])
+  strapHistory Strap[]    @relation("PCBHistory") // Historical record of all straps this PCB was used in
+
+  @@index([serialNumber])
+  @@index([status])
+  @@index([testStatus])
+  @@map("pcbs")
+}
+
+model Workflow {
+  id          String   @id @default(uuid())
+  name        String
+  version     Int      @default(1)
+  productLine String   @map("product_line")
+  steps       Json     // Array of WorkflowStep objects
+  isActive    Boolean  @default(true) @map("is_active")
+  isDefault   Boolean  @default(false) @map("is_default")
+  description String?
+
+  // Audit fields
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  createdBy   String?  @map("created_by")
+  updatedBy   String?  @map("updated_by")
+
+  // Relations
+  creator     User?    @relation("WorkflowCreator", fields: [createdBy], references: [id])
+  updater     User?    @relation("WorkflowUpdater", fields: [updatedBy], references: [id])
+  straps      Strap[]
+
+  @@unique([name, version])
+  @@index([productLine, isActive])
+  @@index([productLine, isDefault])
+  @@map("workflows")
+}
+
+model Strap {
+  uid              String       @id @db.VarChar(50)
+  workflowId       String       @map("workflow_id")
+  orderId          String?      @map("order_id")
+
+  // Currently, each strap has ONE primary PCB (referenced by pcbId)
+  // FUTURE: A strap COULD have multiple PCBs - when that requirement comes,
+  // we'll create a StrapPCB junction table for many-to-many relationship
+  pcbId            String?      @map("pcb_id")
+
+  workflowSnapshot Json         @map("workflow_snapshot")
+  components       Json         @default("[]")
+  stepHistory      Json         @default("[]") @map("step_history")
+  status           StrapStatus  @default(NotStarted)
+  priority         StrapPriority @default(Normal)
+  currentStep      Int          @default(0) @map("current_step")
+  notes            String?
+
+  // Timestamps
+  startedAt        DateTime?    @map("started_at")
+  completedAt      DateTime?    @map("completed_at")
+
+  // Audit fields
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+  createdBy        String?      @map("created_by")
+  completedBy      String?      @map("completed_by")
+
+  // Relations
+  workflow         Workflow     @relation(fields: [workflowId], references: [id])
+  order            Order?       @relation(fields: [orderId], references: [id])
+  pcb              PCB?         @relation("PCBHistory", fields: [pcbId], references: [id]) // Primary/historical PCB
+  currentPCB       PCB?         @relation("CurrentPCB") // Back-reference to currently assigned PCB
+  creator          User?        @relation("StrapCreator", fields: [createdBy], references: [id])
+  completer        User?        @relation("StrapCompleter", fields: [completedBy], references: [id])
+  inventoryAdjustments InventoryAdjustment[]
+
+  @@index([status])
+  @@index([workflowId])
+  @@index([orderId])
+  @@index([pcbId])
+  @@index([priority, startedAt])
+  @@map("straps")
+}
+
+model Order {
+  id                String      @id @default(uuid())
+  orderNumber       String      @unique @map("order_number")
+  customer          Json
+  items             Json
+  allocatedStraps   String[]    @map("allocated_straps")
+  status            OrderStatus @default(Draft)
+  requestedDelivery DateTime?   @map("requested_delivery")
+  notes             String?
+
+  // Audit fields
+  createdAt         DateTime    @default(now()) @map("created_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+  createdBy         String?     @map("created_by")
+  updatedBy         String?     @map("updated_by")
+
+  // Relations
+  creator           User?       @relation("OrderCreator", fields: [createdBy], references: [id])
+  updater           User?       @relation("OrderUpdater", fields: [updatedBy], references: [id])
+  straps            Strap[]
+
+  @@index([orderNumber])
+  @@index([status])
+  @@index([requestedDelivery])
+  @@map("orders")
+}
+
+model InventoryAdjustment {
+  id             String         @id @default(uuid())
+  componentId    String         @map("component_id")
+  adjustmentType AdjustmentType @map("adjustment_type")
+  quantity       Int
+  relatedStrapId String?        @map("related_strap_id")
+  performedBy    String         @map("performed_by")
+  performedAt    DateTime       @default(now()) @map("performed_at")
+  notes          String?
+
+  // Relations
+  component      Component      @relation(fields: [componentId], references: [id])
+  relatedStrap   Strap?         @relation(fields: [relatedStrapId], references: [uid])
+  performer      User           @relation(fields: [performedBy], references: [id])
+
+  @@index([componentId])
+  @@index([performedAt])
+  @@index([relatedStrapId])
+  @@map("inventory_adjustments")
+}
+
+model ComponentCompatibility {
+  id            String    @id @default(uuid())
+  componentAId  String    @map("component_a_id")
+  componentBId  String    @map("component_b_id")
+  isCompatible  Boolean   @default(true) @map("is_compatible")
+  notes         String?
+
+  // Audit fields
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  componentA    Component @relation("ComponentA", fields: [componentAId], references: [id])
+  componentB    Component @relation("ComponentB", fields: [componentBId], references: [id])
+
+  @@unique([componentAId, componentBId])
+  @@map("component_compatibility")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  action     String
+  changes    Json
+  userId     String?  @map("user_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  user       User?    @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
 }
