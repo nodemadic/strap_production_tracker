@@ -2,10 +2,12 @@
  * Shared authentication types used across frontend and backend
  */
 
+import type { UserRole } from './user';
+
 export interface JWTPayload {
   userId: string;
   email: string;
-  role: string;
+  role: UserRole;
   iat?: number;
   exp?: number;
 }
@@ -19,7 +21,7 @@ export interface AuthenticatedUser {
   id: string;
   email: string;
   name: string;
-  role: string;
+  role: UserRole;
   lastLoginAt?: Date | null;
 }
 

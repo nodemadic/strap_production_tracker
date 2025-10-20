@@ -1,0 +1,185 @@
+import { useState } from 'react';
+import { Outlet, useNavigate } from 'react-router-dom';
+import {
+  AppBar,
+  Box,
+  Drawer,
+  IconButton,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  Toolbar,
+  Typography,
+  Button,
+  Divider,
+} from '@mui/material';
+import MenuIcon from '@mui/icons-material/Menu';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
+import CategoryIcon from '@mui/icons-material/Category';
+import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
+import LogoutIcon from '@mui/icons-material/Logout';
+import { useAuthStore } from '@/stores/authStore';
+import { authService } from '@/services/api/authService';
+import type { UserRole } from '@shared/types';
+
+const DRAWER_WIDTH = 240;
+
+interface MenuItem {
+  label: string;
+  path: string;
+  icon: React.ReactNode;
+  allowedRoles: UserRole[];
+}
+
+const menuItems: MenuItem[] = [
+  {
+    label: 'Dashboard',
+    path: '/',
+    icon: <DashboardIcon />,
+    allowedRoles: ['Engineer', 'OrderManagement', 'Technician', 'Admin'],
+  },
+  {
+    label: 'Kanban',
+    path: '/kanban',
+    icon: <ViewKanbanIcon />,
+    allowedRoles: ['Technician', 'Engineer', 'Admin'],
+  },
+  {
+    label: 'Components',
+    path: '/components',
+    icon: <CategoryIcon />,
+    allowedRoles: ['Engineer', 'Admin'],
+  },
+  {
+    label: 'Workflows',
+    path: '/workflows',
+    icon: <AccountTreeIcon />,
+    allowedRoles: ['Engineer', 'Admin'],
+  },
+  {
+    label: 'Orders',
+    path: '/orders',
+    icon: <ShoppingCartIcon />,
+    allowedRoles: ['OrderManagement', 'Admin'],
+  },
+];
+
+export const MainLayout = () => {
+  const navigate = useNavigate();
+  const { user } = useAuthStore();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const handleDrawerToggle = () => {
+    setMobileOpen(!mobileOpen);
+  };
+
+  const handleNavigation = (path: string) => {
+    navigate(path);
+    setMobileOpen(false);
+  };
+
+  const handleLogout = () => {
+    authService.logout();
+  };
+
+  // Filter menu items based on user role
+  const visibleMenuItems = menuItems.filter((item) =>
+    user ? item.allowedRoles.includes(user.role) : false
+  );
+
+  const drawer = (
+    <Box>
+      <Toolbar>
+        <Typography variant="h6" noWrap component="div">
+          Strap Tracker
+        </Typography>
+      </Toolbar>
+      <Divider />
+      <List>
+        {visibleMenuItems.map((item) => (
+          <ListItem key={item.path} disablePadding>
+            <ListItemButton onClick={() => handleNavigation(item.path)}>
+              <ListItemIcon>{item.icon}</ListItemIcon>
+              <ListItemText primary={item.label} />
+            </ListItemButton>
+          </ListItem>
+        ))}
+      </List>
+    </Box>
+  );
+
+  return (
+    <Box sx={{ display: 'flex' }}>
+      <AppBar
+        position="fixed"
+        sx={{
+          width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
+          ml: { sm: `${DRAWER_WIDTH}px` },
+        }}
+      >
+        <Toolbar>
+          <IconButton
+            color="inherit"
+            aria-label="open drawer"
+            edge="start"
+            onClick={handleDrawerToggle}
+            sx={{ mr: 2, display: { sm: 'none' } }}
+          >
+            <MenuIcon />
+          </IconButton>
+          <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
+            {user?.name || 'User'} ({user?.role})
+          </Typography>
+          <Button color="inherit" startIcon={<LogoutIcon />} onClick={handleLogout}>
+            Logout
+          </Button>
+        </Toolbar>
+      </AppBar>
+      <Box
+        component="nav"
+        sx={{ width: { sm: DRAWER_WIDTH }, flexShrink: { sm: 0 } }}
+        aria-label="navigation menu"
+      >
+        <Drawer
+          variant="temporary"
+          open={mobileOpen}
+          onClose={handleDrawerToggle}
+          ModalProps={{
+            keepMounted: true, // Better mobile performance
+          }}
+          sx={{
+            display: { xs: 'block', sm: 'none' },
+            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: DRAWER_WIDTH },
+          }}
+        >
+          {drawer}
+        </Drawer>
+        <Drawer
+          variant="permanent"
+          sx={{
+            display: { xs: 'none', sm: 'block' },
+            '& .MuiDrawer-paper': { boxSizing: 'border-box', width: DRAWER_WIDTH },
+          }}
+          open
+        >
+          {drawer}
+        </Drawer>
+      </Box>
+      <Box
+        component="main"
+        sx={{
+          flexGrow: 1,
+          p: 0,
+          width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
+        }}
+      >
+        <Toolbar />
+        <Outlet />
+      </Box>
+    </Box>
+  );
+};
