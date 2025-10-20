@@ -28,4 +28,10 @@ export const config = {
 
   // Logging
   logLevel: process.env.LOG_LEVEL || 'info',
+
+  // CORS
+  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+
+  // Rate Limiting
+  apiRateLimit: parseInt(process.env.API_RATE_LIMIT || '100', 10),
 };

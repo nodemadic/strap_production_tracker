@@ -1,0 +1,150 @@
+openapi: 3.0.0
+info:
+  title: Strap Production Tracker API
+  description: REST API for the Strap Production Tracker application
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@straptracker.com
+
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local development server
+  - url: https://api.straptracker.com/v1
+    description: Production server
+
+tags:
+  - name: Health
+    description: Health check and system status endpoints
+  - name: Auth
+    description: Authentication and authorization endpoints
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT Bearer token for authenticated requests
+
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+            - timestamp
+            - requestId
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+              description: Error code for programmatic handling
+            message:
+              type: string
+              example: Validation failed
+              description: Human-readable error message
+            details:
+              type: object
+              additionalProperties: true
+              description: Additional error context and details
+            timestamp:
+              type: string
+              format: date-time
+              example: '2025-10-20T12:00:00.000Z'
+              description: ISO 8601 timestamp when the error occurred
+            requestId:
+              type: string
+              format: uuid
+              example: 550e8400-e29b-41d4-a716-446655440000
+              description: Unique identifier for request tracing
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+        - version
+        - service
+      properties:
+        status:
+          type: string
+          enum: [healthy, unhealthy]
+          example: healthy
+          description: Overall health status of the service
+        timestamp:
+          type: string
+          format: date-time
+          example: '2025-10-20T12:00:00.000Z'
+          description: Timestamp when health check was performed
+        version:
+          type: string
+          example: 1.0.0
+          description: API version
+        service:
+          type: string
+          example: strap-tracker-api
+          description: Service identifier
+
+paths:
+  /:
+    get:
+      summary: API root endpoint
+      description: Returns basic API information
+      tags:
+        - Health
+      responses:
+        '200':
+          description: API information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: Strap Production Tracker API v1
+                  version:
+                    type: string
+                    example: 1.0.0
+                  documentation:
+                    type: string
+                    example: /api-docs
+
+  /health:
+    get:
+      summary: Health check endpoint
+      description: Check if the API service is running and healthy
+      tags:
+        - Health
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service is unhealthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: unhealthy
+                  timestamp:
+                    type: string
+                    format: date-time
+                  error:
+                    type: string
+                    example: Database connection failed
+
+security:
+  - BearerAuth: []
