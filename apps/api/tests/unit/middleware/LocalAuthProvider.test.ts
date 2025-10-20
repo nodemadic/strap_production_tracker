@@ -12,12 +12,26 @@ import jwt from 'jsonwebtoken';
 // Mock dependencies - must be before imports
 jest.mock('../../../src/utils/redis');
 jest.mock('../../../src/utils/logger');
-jest.mock('../../../src/utils/prisma');
+jest.mock('../../../src/utils/prisma', () => ({
+  prisma: {
+    user: {
+      findFirst: jest.fn(),
+      findUnique: jest.fn(),
+      update: jest.fn(),
+      create: jest.fn(),
+    },
+  },
+}));
 
 import { prisma } from '../../../src/utils/prisma';
 
-// Type the mocked prisma
-const mockPrisma = prisma as jest.Mocked<typeof prisma>;
+// Get typed mock access
+const mockPrisma = prisma.user as unknown as {
+  findFirst: jest.Mock;
+  findUnique: jest.Mock;
+  update: jest.Mock;
+  create: jest.Mock;
+};
 
 describe('LocalAuthProvider', () => {
   let authProvider: LocalAuthProvider;
@@ -42,8 +56,8 @@ describe('LocalAuthProvider', () => {
         lastLoginAt: null,
       };
 
-      mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-      mockPrisma.user.update.mockResolvedValue({ ...mockUser, lastLoginAt: new Date() });
+      mockPrisma.findFirst.mockResolvedValue(mockUser);
+      mockPrisma.update.mockResolvedValue({ ...mockUser, lastLoginAt: new Date() });
       (redisClient.setEx as jest.Mock).mockResolvedValue('OK');
 
       const result = await authProvider.authenticate({
@@ -56,14 +70,14 @@ describe('LocalAuthProvider', () => {
       expect(result).toHaveProperty('refreshToken');
       expect(result.user.email).toBe('test@example.com');
       expect(result.user.role).toBe('Engineer');
-      expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      expect(mockPrisma.update).toHaveBeenCalledWith({
         where: { id: 'user-123' },
         data: { lastLoginAt: expect.any(Date) },
       });
     });
 
     it('should throw UnauthorizedError for non-existent user', async () => {
-      mockPrisma.user.findFirst.mockResolvedValue(null);
+      mockPrisma.findFirst.mockResolvedValue(null);
 
       await expect(
         authProvider.authenticate({
@@ -83,7 +97,7 @@ describe('LocalAuthProvider', () => {
         isActive: true,
       };
 
-      mockPrisma.user.findFirst.mockResolvedValue(mockUser);
+      mockPrisma.findFirst.mockResolvedValue(mockUser);
 
       await expect(
         authProvider.authenticate({
@@ -107,8 +121,8 @@ describe('LocalAuthProvider', () => {
         lastLoginAt: null,
       };
 
-      mockPrisma.user.findFirst.mockResolvedValue(mockUser);
-      mockPrisma.user.update.mockResolvedValue(mockUser);
+      mockPrisma.findFirst.mockResolvedValue(mockUser);
+      mockPrisma.update.mockResolvedValue(mockUser);
       (redisClient.setEx as jest.Mock).mockResolvedValue('OK');
 
       await authProvider.authenticate({
@@ -198,7 +212,7 @@ describe('LocalAuthProvider', () => {
       (redisClient.get as jest.Mock).mockResolvedValue(storedMetadata);
       (redisClient.del as jest.Mock).mockResolvedValue(1);
       (redisClient.setEx as jest.Mock).mockResolvedValue('OK');
-      mockPrisma.user.findFirst.mockResolvedValue(mockUser);
+      mockPrisma.findFirst.mockResolvedValue(mockUser);
 
       const result = await authProvider.refresh(refreshToken);
 
@@ -232,7 +246,7 @@ describe('LocalAuthProvider', () => {
       });
 
       (redisClient.get as jest.Mock).mockResolvedValue(storedMetadata);
-      mockPrisma.user.findFirst.mockResolvedValue(null); // User not found or inactive
+      mockPrisma.findFirst.mockResolvedValue(null); // User not found or inactive
 
       await expect(authProvider.refresh(refreshToken)).rejects.toThrow(
         'User not found or inactive'
