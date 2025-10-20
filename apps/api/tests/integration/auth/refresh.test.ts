@@ -47,29 +47,50 @@ describe('POST /api/v1/auth/refresh', () => {
   });
 
   it('should return new token pair with valid refresh token', async () => {
+    // Get fresh tokens for this test
+    const loginResponse = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'refresh-test@example.com',
+        password: 'Test123!',
+      });
+
+    const testAccessToken = loginResponse.body.token;
+    const testRefreshToken = loginResponse.body.refreshToken;
+
     const response = await request(app)
       .post('/api/v1/auth/refresh')
-      .send({ refreshToken });
+      .send({ refreshToken: testRefreshToken });
 
     expect(response.status).toBe(200);
     expect(response.body).toHaveProperty('token');
     expect(response.body).toHaveProperty('refreshToken');
-    expect(response.body.token).not.toBe(accessToken); // New token should be different
-    expect(response.body.refreshToken).not.toBe(refreshToken); // Refresh token should rotate
+    expect(response.body.token).not.toBe(testAccessToken); // New token should be different
+    expect(response.body.refreshToken).not.toBe(testRefreshToken); // Refresh token should rotate
   });
 
   it('should invalidate old refresh token after use (token rotation)', async () => {
+    // Get fresh tokens for this test
+    const loginResponse = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'refresh-test@example.com',
+        password: 'Test123!',
+      });
+
+    const testRefreshToken = loginResponse.body.refreshToken;
+
     // First refresh - should succeed
     const firstResponse = await request(app)
       .post('/api/v1/auth/refresh')
-      .send({ refreshToken });
+      .send({ refreshToken: testRefreshToken });
 
     expect(firstResponse.status).toBe(200);
 
     // Second refresh with same token - should fail (token was rotated)
     const secondResponse = await request(app)
       .post('/api/v1/auth/refresh')
-      .send({ refreshToken });
+      .send({ refreshToken: testRefreshToken });
 
     expect(secondResponse.status).toBe(401);
     expect(secondResponse.body.success).toBe(false);
@@ -137,10 +158,20 @@ describe('POST /api/v1/auth/refresh', () => {
   });
 
   it('should verify new access token works for protected endpoints', async () => {
+    // Get fresh tokens for this test
+    const loginResponse = await request(app)
+      .post('/api/v1/auth/login')
+      .send({
+        email: 'refresh-test@example.com',
+        password: 'Test123!',
+      });
+
+    const testRefreshToken = loginResponse.body.refreshToken;
+
     // Refresh tokens
     const refreshResponse = await request(app)
       .post('/api/v1/auth/refresh')
-      .send({ refreshToken });
+      .send({ refreshToken: testRefreshToken });
 
     const newAccessToken = refreshResponse.body.token;
 
