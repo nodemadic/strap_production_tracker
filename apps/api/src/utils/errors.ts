@@ -4,11 +4,20 @@
 
 export class AppError extends Error {
   public statusCode: number;
+  public code: string;
+  public details?: Record<string, any>;
   public isOperational: boolean;
 
-  constructor(message: string, statusCode: number = 500) {
+  constructor(
+    message: string,
+    statusCode: number = 500,
+    code?: string,
+    details?: Record<string, any>
+  ) {
     super(message);
     this.statusCode = statusCode;
+    this.code = code || this.constructor.name.replace('Error', '').toUpperCase() || 'INTERNAL_ERROR';
+    this.details = details;
     this.isOperational = true;
 
     Error.captureStackTrace(this, this.constructor);

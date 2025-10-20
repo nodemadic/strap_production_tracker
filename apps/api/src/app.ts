@@ -1,0 +1,58 @@
+import express, { Application } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { errorHandler, notFoundHandler } from './middleware/error.middleware';
+import { apiRateLimiter } from './middleware/rateLimit.middleware';
+import { logger } from './utils/logger';
+import { config } from './utils/config';
+import v1Routes from './routes/v1';
+import docsRoutes from './routes/docs.routes';
+
+/**
+ * Create and configure Express application
+ * @returns Configured Express application instance
+ */
+export const createApp = (): Application => {
+  const app = express();
+
+  // Security middleware
+  app.use(helmet());
+
+  // CORS configuration
+  app.use(cors({
+    origin: config.corsOrigin,
+    credentials: true,
+  }));
+
+  // Body parsing middleware
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+
+  // Rate limiting middleware
+  app.use(apiRateLimiter);
+
+  // Request logging middleware
+  app.use((req, _res, next) => {
+    logger.info(`${req.method} ${req.path}`, {
+      ip: req.ip,
+      userAgent: req.get('user-agent'),
+    });
+    next();
+  });
+
+  // API documentation
+  app.use('/api-docs', docsRoutes);
+
+  // API v1 routes
+  app.use('/api/v1', v1Routes);
+
+  // 404 handler (must be after all routes)
+  app.use(notFoundHandler);
+
+  // Error handler (must be last)
+  app.use(errorHandler);
+
+  return app;
+};
+
+export default createApp();

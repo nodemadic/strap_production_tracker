@@ -1,0 +1,20 @@
+import { Router } from 'express';
+import healthRoutes from './health.routes';
+import authRoutes from '../auth.routes';
+
+const router = Router();
+
+// Mount v1 routes
+router.use('/health', healthRoutes);
+router.use('/auth', authRoutes);
+
+// Root v1 endpoint
+router.get('/', (_req, res) => {
+  res.json({
+    message: 'Strap Production Tracker API v1',
+    version: '1.0.0',
+    documentation: '/api-docs',
+  });
+});
+
+export default router;

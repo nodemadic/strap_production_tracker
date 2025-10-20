@@ -5,8 +5,22 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import { v4 as uuidv4 } from 'uuid';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
+
+/**
+ * Standard API Error Response Format
+ */
+interface ApiErrorResponse {
+  error: {
+    code: string;
+    message: string;
+    details?: Record<string, any>;
+    timestamp: string;
+    requestId: string;
+  };
+}
 
 /**
  * Global error handler middleware
@@ -19,31 +33,46 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
+  // Generate request ID if not already present
+  const requestId = (req as any).id || uuidv4();
+
+  // Determine status code, code, and details
+  let statusCode = 500;
+  let code = 'INTERNAL_ERROR';
+  let message = 'Internal server error';
+  let details: Record<string, any> | undefined;
+
+  if (error instanceof AppError) {
+    statusCode = error.statusCode;
+    code = error.code;
+    message = error.message;
+    details = error.details;
+  }
+
   // Log error
   logger.error('Error occurred:', {
+    requestId,
+    code,
     message: error.message,
     stack: error.stack,
     path: req.path,
     method: req.method,
+    details,
   });
 
-  // Determine status code and message
-  let statusCode = 500;
-  let message = 'Internal server error';
-
-  if (error instanceof AppError) {
-    statusCode = error.statusCode;
-    message = error.message;
-  }
+  // Build standardized error response
+  const errorResponse: ApiErrorResponse = {
+    error: {
+      code,
+      message,
+      ...(details && { details }),
+      timestamp: new Date().toISOString(),
+      requestId,
+    },
+  };
 
   // Send error response
-  res.status(statusCode).json({
-    success: false,
-    error: {
-      message,
-      ...(process.env.NODE_ENV === 'development' && { stack: error.stack }),
-    },
-  });
+  res.status(statusCode).json(errorResponse);
 }
 
 /**
@@ -54,10 +83,16 @@ export function notFoundHandler(
   res: Response,
   _next: NextFunction
 ): void {
-  res.status(404).json({
-    success: false,
+  const requestId = (req as any).id || uuidv4();
+
+  const errorResponse: ApiErrorResponse = {
     error: {
+      code: 'NOT_FOUND',
       message: `Route ${req.method} ${req.path} not found`,
+      timestamp: new Date().toISOString(),
+      requestId,
     },
-  });
+  };
+
+  res.status(404).json(errorResponse);
 }
