@@ -1,0 +1,324 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Box,
+  Button,
+  Typography,
+  TextField,
+  MenuItem,
+  Select,
+  FormControl,
+  InputLabel,
+  Stack,
+  Chip,
+  Alert,
+  CircularProgress,
+  IconButton,
+  Tooltip,
+  FormControlLabel,
+  Switch,
+} from '@mui/material';
+import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
+import AddIcon from '@mui/icons-material/Add';
+import EditIcon from '@mui/icons-material/Edit';
+import DeleteIcon from '@mui/icons-material/Delete';
+import FileUploadIcon from '@mui/icons-material/FileUpload';
+import { useComponents, useDeleteComponent } from '@/hooks/useComponents';
+import { useComponentStore } from '@/stores/componentStore';
+import { BulkImportDialog } from '@/components/BulkImportDialog';
+import { ComponentCategory } from '@shared/types';
+import type { Component } from '@shared/types';
+
+/**
+ * Component List Page with DataGrid
+ * Story 2.1: Component Type Management
+ */
+export const ComponentListPage = () => {
+  const navigate = useNavigate();
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(25);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<string>('');
+  const [showInactive, setShowInactive] = useState(false);
+  const [showLowStock, setShowLowStock] = useState(false);
+  const [showBulkImport, setShowBulkImport] = useState(false);
+
+  const filters = useComponentStore((state) => state.filters);
+
+  // Fetch components with current filters
+  const { data, isLoading, error, refetch } = useComponents({
+    page: page + 1, // MUI DataGrid uses 0-based, API uses 1-based
+    limit: pageSize,
+    search: search || undefined,
+    category: category as ComponentCategory | undefined,
+    includeInactive: showInactive,
+    lowStock: showLowStock,
+  });
+
+  const deleteComponentMutation = useDeleteComponent();
+
+  const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setSearch(event.target.value);
+    setPage(0); // Reset to first page on search
+  };
+
+  const handleCategoryChange = (event: any) => {
+    setCategory(event.target.value);
+    setPage(0);
+  };
+
+  const handleCreateNew = () => {
+    navigate('/components/new');
+  };
+
+  const handleEdit = (id: string) => {
+    navigate(`/components/${id}/edit`);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (window.confirm('Are you sure you want to delete this component? This will mark it as inactive.')) {
+      try {
+        await deleteComponentMutation.mutateAsync(id);
+        refetch();
+      } catch (err) {
+        console.error('Failed to delete component:', err);
+      }
+    }
+  };
+
+  const handleBulkImport = () => {
+    setShowBulkImport(true);
+  };
+
+  // Define DataGrid columns
+  const columns: GridColDef[] = [
+    {
+      field: 'sku',
+      headerName: 'SKU',
+      width: 150,
+      renderCell: (params: GridRenderCellParams<Component>) => (
+        <Typography variant="body2" fontWeight="medium">
+          {params.value}
+        </Typography>
+      ),
+    },
+    {
+      field: 'name',
+      headerName: 'Name',
+      width: 250,
+      flex: 1,
+    },
+    {
+      field: 'category',
+      headerName: 'Category',
+      width: 130,
+      renderCell: (params: GridRenderCellParams<Component>) => (
+        <Chip
+          label={params.value}
+          size="small"
+          color={
+            params.value === 'Enclosure'
+              ? 'primary'
+              : params.value === 'PCB'
+              ? 'secondary'
+              : params.value === 'Fiber'
+              ? 'success'
+              : 'default'
+          }
+        />
+      ),
+    },
+    {
+      field: 'subCategory',
+      headerName: 'Sub-Category',
+      width: 150,
+      renderCell: (params: GridRenderCellParams<Component>) => params.value || '-',
+    },
+    {
+      field: 'currentStock',
+      headerName: 'Stock',
+      width: 100,
+      type: 'number',
+      renderCell: (params: GridRenderCellParams<Component>) => {
+        const component = params.row;
+        const isLowStock = component.currentStock <= component.reorderThreshold;
+        return (
+          <Typography
+            variant="body2"
+            color={isLowStock ? 'error' : 'text.primary'}
+            fontWeight={isLowStock ? 'bold' : 'normal'}
+          >
+            {params.value}
+          </Typography>
+        );
+      },
+    },
+    {
+      field: 'unitOfMeasure',
+      headerName: 'Unit',
+      width: 80,
+    },
+    {
+      field: 'reorderThreshold',
+      headerName: 'Reorder At',
+      width: 110,
+      type: 'number',
+    },
+    {
+      field: 'isActive',
+      headerName: 'Status',
+      width: 100,
+      renderCell: (params: GridRenderCellParams<Component>) => (
+        <Chip
+          label={params.value ? 'Active' : 'Inactive'}
+          size="small"
+          color={params.value ? 'success' : 'default'}
+        />
+      ),
+    },
+    {
+      field: 'actions',
+      headerName: 'Actions',
+      width: 120,
+      sortable: false,
+      renderCell: (params: GridRenderCellParams<Component>) => (
+        <Box>
+          <Tooltip title="Edit Component">
+            <IconButton
+              size="small"
+              onClick={() => handleEdit(params.row.id)}
+              color="primary"
+            >
+              <EditIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Delete Component">
+            <IconButton
+              size="small"
+              onClick={() => handleDelete(params.row.id)}
+              color="error"
+              disabled={!params.row.isActive}
+            >
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      ),
+    },
+  ];
+
+  if (error) {
+    return (
+      <Box p={3}>
+        <Alert severity="error">
+          Failed to load components. Please try again later.
+        </Alert>
+      </Box>
+    );
+  }
+
+  return (
+    <Box p={3}>
+      {/* Header */}
+      <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
+        <Typography variant="h4">Component Management</Typography>
+        <Stack direction="row" spacing={2}>
+          <Button
+            variant="outlined"
+            startIcon={<FileUploadIcon />}
+            onClick={handleBulkImport}
+          >
+            Bulk Import
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={handleCreateNew}
+          >
+            Create Component
+          </Button>
+        </Stack>
+      </Box>
+
+      {/* Filters */}
+      <Stack direction="row" spacing={2} mb={3} alignItems="center">
+        <TextField
+          label="Search"
+          variant="outlined"
+          size="small"
+          value={search}
+          onChange={handleSearchChange}
+          placeholder="Search by name or SKU..."
+          sx={{ minWidth: 300 }}
+        />
+        <FormControl size="small" sx={{ minWidth: 180 }}>
+          <InputLabel>Category</InputLabel>
+          <Select value={category} onChange={handleCategoryChange} label="Category">
+            <MenuItem value="">All Categories</MenuItem>
+            <MenuItem value={ComponentCategory.Enclosure}>Enclosure</MenuItem>
+            <MenuItem value={ComponentCategory.PCB}>PCB</MenuItem>
+            <MenuItem value={ComponentCategory.Fiber}>Fiber</MenuItem>
+            <MenuItem value={ComponentCategory.Material}>Material</MenuItem>
+            <MenuItem value={ComponentCategory.Other}>Other</MenuItem>
+          </Select>
+        </FormControl>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={showLowStock}
+              onChange={(e) => {
+                setShowLowStock(e.target.checked);
+                setPage(0);
+              }}
+            />
+          }
+          label="Low Stock Only"
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={showInactive}
+              onChange={(e) => {
+                setShowInactive(e.target.checked);
+                setPage(0);
+              }}
+            />
+          }
+          label="Include Inactive"
+        />
+      </Stack>
+
+      {/* Data Grid */}
+      <Box sx={{ height: 600, width: '100%' }}>
+        <DataGrid
+          rows={data?.components || []}
+          columns={columns}
+          paginationMode="server"
+          rowCount={data?.total || 0}
+          page={page}
+          pageSize={pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          rowsPerPageOptions={[10, 25, 50, 100]}
+          loading={isLoading}
+          disableSelectionOnClick
+          sx={{
+            '& .MuiDataGrid-row:hover': {
+              cursor: 'pointer',
+            },
+          }}
+        />
+      </Box>
+
+      {/* Bulk Import Dialog */}
+      <BulkImportDialog
+        open={showBulkImport}
+        onClose={() => setShowBulkImport(false)}
+        onSuccess={() => {
+          setShowBulkImport(false);
+          refetch();
+        }}
+      />
+    </Box>
+  );
+};

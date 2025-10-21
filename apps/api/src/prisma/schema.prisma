@@ -126,11 +126,14 @@ model Component {
   sku                String            @unique
   name               String
   category           ComponentCategory
+  subCategory        String?           @map("sub_category")
   description        String?
+  unitOfMeasure      String            @default("ea") @map("unit_of_measure")
   currentStock       Int               @default(0) @map("current_stock")
   reorderThreshold   Int               @default(10) @map("reorder_threshold")
   unitCost           Decimal?          @db.Decimal(10, 2) @map("unit_cost")
   compatibilityRules Json?             @map("compatibility_rules")
+  metadata           Json?
   isActive           Boolean           @default(true) @map("is_active")
 
   // Audit fields

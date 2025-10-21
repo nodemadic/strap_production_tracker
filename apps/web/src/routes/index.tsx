@@ -1,6 +1,9 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { LoginPage } from '@/pages/Login/LoginPage';
 import { DashboardPage } from '@/pages/Dashboard/DashboardPage';
+import { ComponentListPage } from '@/pages/Components/ComponentListPage';
+import { CreateComponentPage } from '@/pages/Components/CreateComponentPage';
+import { EditComponentPage } from '@/pages/Components/EditComponentPage';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -36,15 +39,9 @@ export const AppRouter = () => {
                 />
               }
             />
-            <Route
-              path="/components"
-              element={
-                <PlaceholderPage
-                  title="Components"
-                  description="Component inventory management"
-                />
-              }
-            />
+            <Route path="/components" element={<ComponentListPage />} />
+            <Route path="/components/new" element={<CreateComponentPage />} />
+            <Route path="/components/:id/edit" element={<EditComponentPage />} />
             <Route
               path="/workflows"
               element={

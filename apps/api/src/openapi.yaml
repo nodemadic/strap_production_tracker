@@ -18,6 +18,8 @@ tags:
     description: Health check and system status endpoints
   - name: Auth
     description: Authentication and authorization endpoints
+  - name: Components
+    description: Component type management and inventory tracking endpoints
 
 components:
   securitySchemes:
@@ -91,6 +93,364 @@ components:
           example: strap-tracker-api
           description: Service identifier
 
+    ComponentCategory:
+      type: string
+      enum:
+        - Enclosure
+        - PCB
+        - Fiber
+        - Material
+        - Other
+      description: Component category classification
+
+    Component:
+      type: object
+      required:
+        - id
+        - sku
+        - name
+        - category
+        - unitOfMeasure
+        - currentStock
+        - reorderThreshold
+        - isActive
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+          description: Unique component identifier
+        sku:
+          type: string
+          example: ENC-001
+          maxLength: 100
+          description: Stock Keeping Unit - unique identifier for the component
+        name:
+          type: string
+          example: Enclosure Type A
+          maxLength: 200
+          description: Component name
+        category:
+          $ref: '#/components/schemas/ComponentCategory'
+        subCategory:
+          type: string
+          nullable: true
+          example: Version D
+          maxLength: 100
+          description: Optional sub-category for hierarchical classification
+        description:
+          type: string
+          nullable: true
+          example: Standard enclosure for outdoor installations
+          description: Detailed component description
+        unitOfMeasure:
+          type: string
+          example: ea
+          maxLength: 20
+          description: Unit of measure (ea, m, ft, kg, etc.)
+        currentStock:
+          type: number
+          example: 100
+          minimum: 0
+          description: Current inventory stock level
+        reorderThreshold:
+          type: number
+          example: 20
+          minimum: 0
+          description: Stock level at which reorder should be triggered
+        unitCost:
+          type: number
+          format: float
+          nullable: true
+          example: 15.50
+          minimum: 0
+          description: Cost per unit in USD
+        metadata:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Additional custom metadata in JSON format
+        isActive:
+          type: boolean
+          example: true
+          description: Whether the component is active (soft delete flag)
+        createdBy:
+          type: string
+          format: uuid
+          nullable: true
+          description: User ID who created the component
+        updatedBy:
+          type: string
+          format: uuid
+          nullable: true
+          description: User ID who last updated the component
+        createdAt:
+          type: string
+          format: date-time
+          example: '2025-10-21T00:00:00.000Z'
+          description: Timestamp when component was created
+        updatedAt:
+          type: string
+          format: date-time
+          example: '2025-10-21T00:00:00.000Z'
+          description: Timestamp when component was last updated
+
+    CreateComponent:
+      type: object
+      required:
+        - sku
+        - name
+        - category
+        - unitOfMeasure
+        - reorderThreshold
+      properties:
+        sku:
+          type: string
+          example: ENC-002
+          maxLength: 100
+          description: Unique Stock Keeping Unit
+        name:
+          type: string
+          example: Enclosure Type B
+          maxLength: 200
+          description: Component name
+        category:
+          $ref: '#/components/schemas/ComponentCategory'
+        subCategory:
+          type: string
+          nullable: true
+          example: Version E
+          maxLength: 100
+          description: Optional sub-category
+        description:
+          type: string
+          nullable: true
+          example: Weatherproof enclosure for harsh environments
+          description: Detailed description
+        unitOfMeasure:
+          type: string
+          example: ea
+          maxLength: 20
+          description: Unit of measure
+        currentStock:
+          type: number
+          example: 0
+          minimum: 0
+          default: 0
+          description: Initial stock level
+        reorderThreshold:
+          type: number
+          example: 10
+          minimum: 0
+          description: Reorder threshold
+        unitCost:
+          type: number
+          format: float
+          nullable: true
+          example: 25.00
+          minimum: 0
+          description: Cost per unit
+        metadata:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Custom metadata
+
+    UpdateComponent:
+      type: object
+      properties:
+        sku:
+          type: string
+          example: ENC-002-UPDATED
+          maxLength: 100
+          description: Updated SKU
+        name:
+          type: string
+          example: Updated Enclosure Name
+          maxLength: 200
+          description: Updated name
+        category:
+          $ref: '#/components/schemas/ComponentCategory'
+        subCategory:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: Updated sub-category
+        description:
+          type: string
+          nullable: true
+          description: Updated description
+        unitOfMeasure:
+          type: string
+          maxLength: 20
+          description: Updated unit of measure
+        currentStock:
+          type: number
+          minimum: 0
+          description: Updated stock level
+        reorderThreshold:
+          type: number
+          minimum: 0
+          description: Updated threshold
+        unitCost:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          description: Updated cost
+        metadata:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Updated metadata
+        isActive:
+          type: boolean
+          description: Active status
+
+    BulkImportComponent:
+      type: object
+      required:
+        - sku
+        - name
+        - category
+        - unitOfMeasure
+        - reorderThreshold
+      properties:
+        sku:
+          type: string
+          maxLength: 100
+        name:
+          type: string
+          maxLength: 200
+        category:
+          $ref: '#/components/schemas/ComponentCategory'
+        subCategory:
+          type: string
+          nullable: true
+          maxLength: 100
+        description:
+          type: string
+          nullable: true
+        unitOfMeasure:
+          type: string
+          maxLength: 20
+        reorderThreshold:
+          oneOf:
+            - type: number
+            - type: string
+          description: Accepts both numbers and strings for CSV compatibility
+        currentStock:
+          oneOf:
+            - type: number
+            - type: string
+          nullable: true
+          description: Accepts both numbers and strings for CSV compatibility
+        unitCost:
+          oneOf:
+            - type: number
+            - type: string
+          nullable: true
+          description: Accepts both numbers and strings for CSV compatibility
+
+    BulkImportRequest:
+      type: object
+      required:
+        - components
+      properties:
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkImportComponent'
+          description: Array of components to import
+
+    BulkImportResponse:
+      type: object
+      required:
+        - success
+        - importedCount
+        - errors
+      properties:
+        success:
+          type: boolean
+          example: true
+          description: Whether the bulk import was successful
+        importedCount:
+          type: number
+          example: 45
+          description: Number of components successfully imported
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              row:
+                type: number
+                example: 12
+                description: Row number where error occurred
+              sku:
+                type: string
+                example: ENC-001
+                description: SKU that caused the error
+              field:
+                type: string
+                example: sku
+                description: Field that failed validation
+              error:
+                type: string
+                example: Duplicate SKU already exists in database
+                description: Error message
+          description: List of errors encountered during import
+
+    ComponentListResponse:
+      type: object
+      required:
+        - data
+        - pagination
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Component'
+          description: Array of components
+        pagination:
+          type: object
+          required:
+            - total
+            - page
+            - limit
+          properties:
+            total:
+              type: number
+              example: 150
+              description: Total number of components matching the query
+            page:
+              type: number
+              example: 1
+              description: Current page number
+            limit:
+              type: number
+              example: 25
+              description: Number of items per page
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: number
+          example: 1
+          minimum: 1
+          default: 1
+          description: Page number
+        limit:
+          type: number
+          example: 25
+          minimum: 1
+          maximum: 100
+          default: 50
+          description: Items per page
+
 paths:
   /:
     get:
@@ -145,6 +505,497 @@ paths:
                   error:
                     type: string
                     example: Database connection failed
+
+  /components:
+    get:
+      summary: List components
+      description: Retrieve a paginated list of components with optional filtering, searching, and sorting
+      tags:
+        - Components
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: number
+            minimum: 1
+            default: 1
+          description: Page number for pagination
+        - in: query
+          name: limit
+          schema:
+            type: number
+            minimum: 1
+            maximum: 100
+            default: 50
+          description: Number of items per page
+        - in: query
+          name: category
+          schema:
+            $ref: '#/components/schemas/ComponentCategory'
+          description: Filter by component category
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Search by SKU or name (case-insensitive)
+        - in: query
+          name: lowStock
+          schema:
+            type: boolean
+          description: Filter components at or below reorder threshold
+        - in: query
+          name: isActive
+          schema:
+            type: boolean
+            default: true
+          description: Filter by active status
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum: [name, sku, category, currentStock, createdAt]
+            default: name
+          description: Field to sort by
+        - in: query
+          name: sortOrder
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: asc
+          description: Sort order (ascending or descending)
+      responses:
+        '200':
+          description: Successfully retrieved component list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComponentListResponse'
+              example:
+                data:
+                  - id: 550e8400-e29b-41d4-a716-446655440000
+                    sku: ENC-001
+                    name: Enclosure Type A
+                    category: Enclosure
+                    subCategory: Version D
+                    description: Standard enclosure
+                    unitOfMeasure: ea
+                    currentStock: 100
+                    reorderThreshold: 20
+                    unitCost: 15.50
+                    isActive: true
+                    createdAt: '2025-10-21T00:00:00.000Z'
+                    updatedAt: '2025-10-21T00:00:00.000Z'
+                  - id: 550e8400-e29b-41d4-a716-446655440001
+                    sku: PCB-001
+                    name: PCB Board v2
+                    category: PCB
+                    subCategory: null
+                    description: Main circuit board
+                    unitOfMeasure: ea
+                    currentStock: 50
+                    reorderThreshold: 10
+                    unitCost: 45.00
+                    isActive: true
+                    createdAt: '2025-10-21T00:00:00.000Z'
+                    updatedAt: '2025-10-21T00:00:00.000Z'
+                pagination:
+                  total: 150
+                  page: 1
+                  limit: 25
+        '401':
+          description: Unauthorized - Invalid or missing authentication token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      summary: Create component
+      description: Create a new component with unique SKU
+      tags:
+        - Components
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateComponent'
+            example:
+              sku: ENC-003
+              name: Enclosure Type C
+              category: Enclosure
+              subCategory: Version F
+              description: Heavy-duty enclosure for industrial use
+              unitOfMeasure: ea
+              currentStock: 50
+              reorderThreshold: 15
+              unitCost: 32.50
+      responses:
+        '201':
+          description: Component created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Component'
+              example:
+                id: 550e8400-e29b-41d4-a716-446655440002
+                sku: ENC-003
+                name: Enclosure Type C
+                category: Enclosure
+                subCategory: Version F
+                description: Heavy-duty enclosure for industrial use
+                unitOfMeasure: ea
+                currentStock: 50
+                reorderThreshold: 15
+                unitCost: 32.50
+                isActive: true
+                createdAt: '2025-10-21T10:00:00.000Z'
+                updatedAt: '2025-10-21T10:00:00.000Z'
+        '400':
+          description: Validation error - Invalid input data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  message: Component with SKU "ENC-003" already exists
+                  timestamp: '2025-10-21T10:00:00.000Z'
+                  requestId: 550e8400-e29b-41d4-a716-446655440003
+        '401':
+          description: Unauthorized - Invalid or missing authentication token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions (requires Engineer or Admin role)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /components/{id}:
+    get:
+      summary: Get component by ID
+      description: Retrieve a single component by its unique identifier
+      tags:
+        - Components
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Unique component identifier
+      responses:
+        '200':
+          description: Successfully retrieved component
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Component'
+              example:
+                id: 550e8400-e29b-41d4-a716-446655440000
+                sku: ENC-001
+                name: Enclosure Type A
+                category: Enclosure
+                subCategory: Version D
+                description: Standard enclosure
+                unitOfMeasure: ea
+                currentStock: 100
+                reorderThreshold: 20
+                unitCost: 15.50
+                isActive: true
+                createdAt: '2025-10-21T00:00:00.000Z'
+                updatedAt: '2025-10-21T00:00:00.000Z'
+        '401':
+          description: Unauthorized - Invalid or missing authentication token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Component not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                success: false
+                error:
+                  code: NOT_FOUND
+                  message: Component with ID "550e8400-e29b-41d4-a716-446655440000" not found
+                  timestamp: '2025-10-21T10:00:00.000Z'
+                  requestId: 550e8400-e29b-41d4-a716-446655440004
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    put:
+      summary: Update component
+      description: Update an existing component (partial updates supported)
+      tags:
+        - Components
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Unique component identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateComponent'
+            example:
+              name: Updated Enclosure Type A
+              currentStock: 150
+              unitCost: 18.00
+      responses:
+        '200':
+          description: Component updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Component'
+              example:
+                id: 550e8400-e29b-41d4-a716-446655440000
+                sku: ENC-001
+                name: Updated Enclosure Type A
+                category: Enclosure
+                subCategory: Version D
+                description: Standard enclosure
+                unitOfMeasure: ea
+                currentStock: 150
+                reorderThreshold: 20
+                unitCost: 18.00
+                isActive: true
+                createdAt: '2025-10-21T00:00:00.000Z'
+                updatedAt: '2025-10-21T12:00:00.000Z'
+        '400':
+          description: Validation error - Invalid input data or duplicate SKU
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                success: false
+                error:
+                  code: VALIDATION_ERROR
+                  message: Component with SKU "ENC-001" already exists
+                  timestamp: '2025-10-21T12:00:00.000Z'
+                  requestId: 550e8400-e29b-41d4-a716-446655440005
+        '401':
+          description: Unauthorized - Invalid or missing authentication token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions (requires Engineer or Admin role)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Component not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    delete:
+      summary: Delete component (soft delete)
+      description: Soft delete a component by setting isActive to false (preserves historical data)
+      tags:
+        - Components
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Unique component identifier
+      responses:
+        '200':
+          description: Component deleted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Component'
+              example:
+                id: 550e8400-e29b-41d4-a716-446655440000
+                sku: ENC-001
+                name: Enclosure Type A
+                category: Enclosure
+                subCategory: Version D
+                description: Standard enclosure
+                unitOfMeasure: ea
+                currentStock: 100
+                reorderThreshold: 20
+                unitCost: 15.50
+                isActive: false
+                createdAt: '2025-10-21T00:00:00.000Z'
+                updatedAt: '2025-10-21T14:00:00.000Z'
+        '401':
+          description: Unauthorized - Invalid or missing authentication token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions (requires Engineer or Admin role)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Component not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /components/bulk-import:
+    post:
+      summary: Bulk import components
+      description: Import multiple components from CSV data. Uses atomic transaction - all components are imported or none. Validates SKU uniqueness across both the import file and existing database.
+      tags:
+        - Components
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkImportRequest'
+            example:
+              components:
+                - sku: ENC-010
+                  name: Enclosure Type J
+                  category: Enclosure
+                  subCategory: Version A
+                  description: Compact enclosure
+                  unitOfMeasure: ea
+                  reorderThreshold: 10
+                  currentStock: 25
+                  unitCost: 12.50
+                - sku: PCB-005
+                  name: PCB Board v5
+                  category: PCB
+                  unitOfMeasure: ea
+                  reorderThreshold: 5
+                  currentStock: 15
+                  unitCost: 55.00
+                - sku: FIB-020
+                  name: Fiber Cable 50m
+                  category: Fiber
+                  unitOfMeasure: m
+                  reorderThreshold: 100
+                  currentStock: 500
+                  unitCost: 2.25
+      responses:
+        '200':
+          description: Bulk import completed (may include partial success with errors)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkImportResponse'
+              examples:
+                successfulImport:
+                  summary: All components imported successfully
+                  value:
+                    success: true
+                    importedCount: 45
+                    errors: []
+                partialFailure:
+                  summary: Import failed with validation errors
+                  value:
+                    success: false
+                    importedCount: 0
+                    errors:
+                      - row: 12
+                        sku: ENC-001
+                        field: sku
+                        error: Duplicate SKU already exists in database
+                      - row: 25
+                        sku: PCB-001
+                        field: sku
+                        error: Duplicate SKU in import file
+                      - row: 33
+                        sku: FIB-INVALID
+                        field: reorderThreshold
+                        error: Reorder threshold must be a number >= 0
+        '400':
+          description: Validation error - Invalid request format
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized - Invalid or missing authentication token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden - Insufficient permissions (requires Engineer or Admin role)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal server error or transaction rollback
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
 security:
   - BearerAuth: []

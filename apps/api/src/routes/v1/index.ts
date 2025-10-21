@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import healthRoutes from './health.routes';
 import authRoutes from '../auth.routes';
+import componentRoutes from './component.routes';
 
 const router = Router();
 
 // Mount v1 routes
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
+router.use('/components', componentRoutes);
 
 // Root v1 endpoint
 router.get('/', (_req, res) => {
