@@ -1,0 +1,11 @@
+{
+  "name": "@strap-tracker/shared",
+  "version": "1.0.0",
+  "main": "./src/types/index.ts",
+  "types": "./src/types/index.ts",
+  "scripts": {},
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "^5.3.3"
+  }
+}

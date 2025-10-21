@@ -1,0 +1,88 @@
+/**
+ * PCB Controller
+ *
+ * Handles PCB serial number assignment requests:
+ * - Get next available serial number
+ * - Register single PCB after DFU flashing
+ * - Register bulk PCBs for batch flashing operations
+ */
+
+import { Request, Response, NextFunction } from 'express';
+import { PCBService } from '../services/pcb.service';
+import { createPCBSchema, bulkCreatePCBSchema } from '../schemas/pcb.schema';
+import { ValidationError } from '../utils/errors';
+import { logger } from '../utils/logger';
+import { prisma } from '../utils/prisma';
+
+const pcbService = new PCBService(prisma);
+
+/**
+ * GET /api/v1/pcbs/next-serial
+ * Get the next available PCB serial number
+ */
+export async function getNextSerial(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const serialNumber = await pcbService.getNextSerial();
+    res.status(200).json({ serialNumber });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/pcbs
+ * Register a new PCB after DFU flashing
+ */
+export async function createPCB(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    // Validate request body
+    const validationResult = createPCBSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const userId = req.user!.id;
+    const pcb = await pcbService.registerPCB(validationResult.data, userId);
+
+    logger.info(`PCB registered: serial=${pcb.serialNumber}, id=${pcb.id}`);
+
+    res.status(201).json(pcb);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/pcbs/bulk
+ * Register multiple PCBs in a batch operation
+ */
+export async function createBulkPCBs(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    // Validate request body (must be array)
+    const validationResult = bulkCreatePCBSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const userId = req.user!.id;
+    const pcbs = await pcbService.registerBulkPCBs(validationResult.data, userId);
+
+    logger.info(`Bulk PCB registration: ${pcbs.length} PCBs registered`);
+
+    res.status(201).json(pcbs);
+  } catch (error) {
+    next(error);
+  }
+}
