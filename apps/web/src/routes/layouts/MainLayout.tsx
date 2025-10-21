@@ -19,6 +19,7 @@ import MenuIcon from '@mui/icons-material/Menu';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
 import CategoryIcon from '@mui/icons-material/Category';
+import FlashOnIcon from '@mui/icons-material/FlashOn';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import LogoutIcon from '@mui/icons-material/Logout';
@@ -52,6 +53,12 @@ const menuItems: MenuItem[] = [
     label: 'Components',
     path: '/components',
     icon: <CategoryIcon />,
+    allowedRoles: ['Engineer', 'Admin'],
+  },
+  {
+    label: 'PCB Flashing',
+    path: '/inventory/pcb-flashing',
+    icon: <FlashOnIcon />,
     allowedRoles: ['Engineer', 'Admin'],
   },
   {

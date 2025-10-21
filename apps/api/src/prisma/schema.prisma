@@ -111,6 +111,8 @@ model User {
   updatedComponents      Component[]           @relation("ComponentUpdater")
   createdPCBs            PCB[]                 @relation("PCBCreator")
   updatedPCBs            PCB[]                 @relation("PCBUpdater")
+  flashedPCBs            PCB[]                 @relation("PCBFlasher")
+  testedPCBs             PCB[]                 @relation("PCBTester")
   createdWorkflows       Workflow[]            @relation("WorkflowCreator")
   updatedWorkflows       Workflow[]            @relation("WorkflowUpdater")
   createdOrders          Order[]               @relation("OrderCreator")
@@ -157,30 +159,43 @@ model Component {
 }
 
 model PCB {
-  id           String     @id @default(uuid())
-  serialNumber String     @unique @map("serial_number") @db.Char(6)
-  componentId  String     @map("component_id")
-  status       PCBStatus  @default(Unflashed)
-  testStatus   TestStatus @default(Pending) @map("test_status")
+  id               String     @id @default(uuid())
+  serialNumber     String     @unique @map("serial_number") @db.Char(6)
+  componentId      String     @map("component_id")
+  status           PCBStatus  @default(Unflashed)
+  firmwareVersion  String?    @map("firmware_version") @db.VarChar(50)
+  testStatus       TestStatus? @map("test_status")
+  testResults      Json?      @map("test_results")
 
   // PCB can only be assigned to ONE strap at a time (unique constraint enforces this)
   // However, over its lifetime, a PCB may be used in multiple straps (tracked via strapHistory)
-  currentStrapId String?  @unique @map("current_strap_id")
-  history      Json       @default("[]")
-  notes        String?
+  currentStrapId   String?    @unique @map("current_strap_id")
+  quarantineReason String?    @map("quarantine_reason")
+  history          Json       @default("[]")
+  notes            String?
+
+  // Flash tracking
+  flashedAt        DateTime?  @map("flashed_at")
+  flashedBy        String?    @map("flashed_by")
+
+  // Test tracking
+  testedAt         DateTime?  @map("tested_at")
+  testedBy         String?    @map("tested_by")
 
   // Audit fields
-  createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @updatedAt @map("updated_at")
-  createdBy    String?    @map("created_by")
-  updatedBy    String?    @map("updated_by")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+  createdBy        String?    @map("created_by")
+  updatedBy        String?    @map("updated_by")
 
   // Relations
-  component    Component  @relation(fields: [componentId], references: [id])
-  creator      User?      @relation("PCBCreator", fields: [createdBy], references: [id])
-  updater      User?      @relation("PCBUpdater", fields: [updatedBy], references: [id])
-  currentStrap Strap?     @relation("CurrentPCB", fields: [currentStrapId], references: [uid])
-  strapHistory Strap[]    @relation("PCBHistory") // Historical record of all straps this PCB was used in
+  component        Component  @relation(fields: [componentId], references: [id])
+  creator          User?      @relation("PCBCreator", fields: [createdBy], references: [id])
+  updater          User?      @relation("PCBUpdater", fields: [updatedBy], references: [id])
+  flasher          User?      @relation("PCBFlasher", fields: [flashedBy], references: [id])
+  tester           User?      @relation("PCBTester", fields: [testedBy], references: [id])
+  currentStrap     Strap?     @relation("CurrentPCB", fields: [currentStrapId], references: [uid])
+  strapHistory     Strap[]    @relation("PCBHistory") // Historical record of all straps this PCB was used in
 
   @@index([serialNumber])
   @@index([status])

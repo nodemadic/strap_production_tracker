@@ -2,6 +2,7 @@ import { Router } from 'express';
 import healthRoutes from './health.routes';
 import authRoutes from '../auth.routes';
 import componentRoutes from './component.routes';
+import pcbRoutes from './pcb.routes';
 
 const router = Router();
 
@@ -9,6 +10,7 @@ const router = Router();
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use('/components', componentRoutes);
+router.use('/pcbs', pcbRoutes);
 
 // Root v1 endpoint
 router.get('/', (_req, res) => {
