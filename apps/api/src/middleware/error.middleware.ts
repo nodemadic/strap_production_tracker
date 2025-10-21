@@ -13,6 +13,7 @@ import { logger } from '../utils/logger';
  * Standard API Error Response Format
  */
 interface ApiErrorResponse {
+  success: false;
   error: {
     code: string;
     message: string;
@@ -62,6 +63,7 @@ export function errorHandler(
 
   // Build standardized error response
   const errorResponse: ApiErrorResponse = {
+    success: false,
     error: {
       code,
       message,
@@ -86,6 +88,7 @@ export function notFoundHandler(
   const requestId = (req as any).id || uuidv4();
 
   const errorResponse: ApiErrorResponse = {
+    success: false,
     error: {
       code: 'NOT_FOUND',
       message: `Route ${req.method} ${req.path} not found`,
