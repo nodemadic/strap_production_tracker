@@ -100,21 +100,22 @@ model User {
   lastLoginAt  DateTime? @map("last_login_at")
 
   // Relations
-  createdStraps          Strap[]               @relation("StrapCreator")
-  completedStraps        Strap[]               @relation("StrapCompleter")
+  createdStraps          Strap[]                    @relation("StrapCreator")
+  completedStraps        Strap[]                    @relation("StrapCompleter")
   inventoryAdjustments   InventoryAdjustment[]
   auditLogs              AuditLog[]
-  createdComponents      Component[]           @relation("ComponentCreator")
-  updatedComponents      Component[]           @relation("ComponentUpdater")
-  createdPCBs            PCB[]                 @relation("PCBCreator")
-  updatedPCBs            PCB[]                 @relation("PCBUpdater")
-  flashedPCBs            PCB[]                 @relation("PCBFlasher")
-  testedPCBs             PCB[]                 @relation("PCBTester")
-  createdWorkflows       Workflow[]            @relation("WorkflowCreator")
-  updatedWorkflows       Workflow[]            @relation("WorkflowUpdater")
-  createdOrders          Order[]               @relation("OrderCreator")
-  updatedOrders          Order[]               @relation("OrderUpdater")
+  createdComponents      Component[]                @relation("ComponentCreator")
+  updatedComponents      Component[]                @relation("ComponentUpdater")
+  createdPCBs            PCB[]                      @relation("PCBCreator")
+  updatedPCBs            PCB[]                      @relation("PCBUpdater")
+  flashedPCBs            PCB[]                      @relation("PCBFlasher")
+  testedPCBs             PCB[]                      @relation("PCBTester")
+  createdWorkflows       Workflow[]                 @relation("WorkflowCreator")
+  updatedWorkflows       Workflow[]                 @relation("WorkflowUpdater")
+  createdOrders          Order[]                    @relation("OrderCreator")
+  updatedOrders          Order[]                    @relation("OrderUpdater")
   createdSnapshots       InventorySnapshot[]
+  compatibilityRules     ComponentCompatibility[]
 
   @@index([email])
   @@index([role, isActive])
@@ -343,15 +344,19 @@ model ComponentCompatibility {
   id            String    @id @default(uuid())
   componentAId  String    @map("component_a_id")
   componentBId  String    @map("component_b_id")
-  isCompatible  Boolean   @default(true) @map("is_compatible")
+  isCompatible  Boolean   @default(false) @map("is_compatible")
   notes         String?
+  effectiveDate DateTime? @map("effective_date")
+  expiryDate    DateTime? @map("expiry_date")
 
   // Audit fields
+  createdBy     String?   @map("created_by")
   createdAt     DateTime  @default(now()) @map("created_at")
 
   // Relations
   componentA    Component @relation("ComponentA", fields: [componentAId], references: [id])
   componentB    Component @relation("ComponentB", fields: [componentBId], references: [id])
+  creator       User?     @relation(fields: [createdBy], references: [id])
 
   @@unique([componentAId, componentBId])
   @@map("component_compatibility")

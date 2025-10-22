@@ -7,6 +7,7 @@ import { EditComponentPage } from '@/pages/Components/EditComponentPage';
 import { InventoryDashboard } from '@/pages/Inventory/InventoryDashboard';
 import { InventoryDashboardTest } from '@/pages/Inventory/InventoryDashboardTest';
 import { PCBFlashingPage } from '@/pages/Inventory/PCBFlashing';
+import { CompatibilityPage } from '@/pages/Inventory/Compatibility';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -47,6 +48,7 @@ export const AppRouter = () => {
             <Route path="/components/:id/edit" element={<EditComponentPage />} />
             <Route path="/inventory" element={<InventoryDashboard />} />
             <Route path="/inventory/pcb-flashing" element={<PCBFlashingPage />} />
+            <Route path="/inventory/compatibility" element={<CompatibilityPage />} />
             <Route
               path="/workflows"
               element={

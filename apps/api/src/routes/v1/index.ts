@@ -4,6 +4,7 @@ import authRoutes from '../auth.routes';
 import componentRoutes from './component.routes';
 import pcbRoutes from './pcb.routes';
 import inventoryRoutes from './inventory.routes';
+import compatibilityRoutes from './compatibility.routes';
 
 const router = Router();
 
@@ -13,6 +14,7 @@ router.use('/auth', authRoutes);
 router.use(inventoryRoutes); // Mount inventory routes (includes both /components/:id/adjust and /inventory/* paths)
 router.use('/components', componentRoutes);
 router.use('/pcbs', pcbRoutes);
+router.use('/compatibility', compatibilityRoutes);
 
 // Root v1 endpoint
 router.get('/', (_req, res) => {
