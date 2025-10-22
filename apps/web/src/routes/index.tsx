@@ -4,6 +4,8 @@ import { DashboardPage } from '@/pages/Dashboard/DashboardPage';
 import { ComponentListPage } from '@/pages/Components/ComponentListPage';
 import { CreateComponentPage } from '@/pages/Components/CreateComponentPage';
 import { EditComponentPage } from '@/pages/Components/EditComponentPage';
+import { InventoryDashboard } from '@/pages/Inventory/InventoryDashboard';
+import { InventoryDashboardTest } from '@/pages/Inventory/InventoryDashboardTest';
 import { PCBFlashingPage } from '@/pages/Inventory/PCBFlashing';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
@@ -43,6 +45,7 @@ export const AppRouter = () => {
             <Route path="/components" element={<ComponentListPage />} />
             <Route path="/components/new" element={<CreateComponentPage />} />
             <Route path="/components/:id/edit" element={<EditComponentPage />} />
+            <Route path="/inventory" element={<InventoryDashboard />} />
             <Route path="/inventory/pcb-flashing" element={<PCBFlashingPage />} />
             <Route
               path="/workflows"

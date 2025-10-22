@@ -76,13 +76,10 @@ enum OrderStatus {
 }
 
 enum AdjustmentType {
-  StockIn
-  StockOut
-  StrapConsumption
-  StrapReturn
-  Correction
-  Damaged
-  Lost
+  Increment
+  Decrement
+  Recount
+  Consumption
 }
 
 // ============================================================================
@@ -117,6 +114,7 @@ model User {
   updatedWorkflows       Workflow[]            @relation("WorkflowUpdater")
   createdOrders          Order[]               @relation("OrderCreator")
   updatedOrders          Order[]               @relation("OrderUpdater")
+  createdSnapshots       InventorySnapshot[]
 
   @@index([email])
   @@index([role, isActive])
@@ -131,8 +129,8 @@ model Component {
   subCategory        String?           @map("sub_category")
   description        String?
   unitOfMeasure      String            @default("ea") @map("unit_of_measure")
-  currentStock       Int               @default(0) @map("current_stock")
-  reorderThreshold   Int               @default(10) @map("reorder_threshold")
+  currentStock       Decimal           @default(0) @db.Decimal(10, 2) @map("current_stock")
+  reorderThreshold   Decimal           @default(10) @db.Decimal(10, 2) @map("reorder_threshold")
   unitCost           Decimal?          @db.Decimal(10, 2) @map("unit_cost")
   compatibilityRules Json?             @map("compatibility_rules")
   metadata           Json?
@@ -303,24 +301,42 @@ model Order {
 }
 
 model InventoryAdjustment {
-  id             String         @id @default(uuid())
-  componentId    String         @map("component_id")
-  adjustmentType AdjustmentType @map("adjustment_type")
-  quantity       Int
-  relatedStrapId String?        @map("related_strap_id")
-  performedBy    String         @map("performed_by")
-  performedAt    DateTime       @default(now()) @map("performed_at")
-  notes          String?
+  id               String         @id @default(uuid())
+  componentId      String         @map("component_id")
+  adjustmentType   AdjustmentType @map("adjustment_type")
+  previousQuantity Decimal        @db.Decimal(10, 2) @map("previous_quantity")
+  newQuantity      Decimal        @db.Decimal(10, 2) @map("new_quantity")
+  quantityChange   Decimal        @db.Decimal(10, 2) @map("quantity_change")
+  reason           String
+  relatedStrapId   String?        @map("related_strap_id")
+  performedBy      String         @map("performed_by")
+  performedAt      DateTime       @default(now()) @map("performed_at")
 
   // Relations
-  component      Component      @relation(fields: [componentId], references: [id])
-  relatedStrap   Strap?         @relation(fields: [relatedStrapId], references: [uid])
-  performer      User           @relation(fields: [performedBy], references: [id])
+  component        Component      @relation(fields: [componentId], references: [id])
+  relatedStrap     Strap?         @relation(fields: [relatedStrapId], references: [uid])
+  performer        User           @relation(fields: [performedBy], references: [id])
 
   @@index([componentId])
   @@index([performedAt])
   @@index([relatedStrapId])
   @@map("inventory_adjustments")
+}
+
+model InventorySnapshot {
+  id           String   @id @default(uuid())
+  name         String   @db.VarChar(255)
+  description  String?
+  snapshotData Json     @map("snapshot_data")
+  createdAt    DateTime @default(now()) @map("created_at")
+  createdBy    String   @map("created_by")
+
+  // Relations
+  creator      User     @relation(fields: [createdBy], references: [id])
+
+  @@index([createdAt])
+  @@index([createdBy])
+  @@map("inventory_snapshots")
 }
 
 model ComponentCompatibility {
