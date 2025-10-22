@@ -7,3 +7,4 @@ export * from './user';
 export * from './component';
 export * from './pcb';
 export * from './inventory';
+export * from './compatibility';
