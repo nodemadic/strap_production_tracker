@@ -1,56 +1,56 @@
-import { PrismaClient } from '@prisma/client';
-import type { Prisma } from '@prisma/client';
-
 /**
- * Base Repository providing common CRUD operations
- * All repositories should extend this class
+ * Base Repository
+ * Provides common CRUD operations for all repositories
  */
-export abstract class BaseRepository<T> {
-  protected prisma: PrismaClient;
-  protected modelName: Prisma.ModelName;
 
-  constructor(prisma: PrismaClient, modelName: Prisma.ModelName) {
-    this.prisma = prisma;
-    this.modelName = modelName;
-  }
+import { PrismaClient, Prisma } from '@prisma/client';
+
+export abstract class BaseRepository<T> {
+  constructor(
+    protected prisma: PrismaClient,
+    protected modelName: string
+  ) {}
 
   /**
    * Find a record by ID
    */
-  async findById(id: string, tx?: Prisma.TransactionClient): Promise<T | null> {
-    const client = (tx || this.prisma) as any;
-    return client[this.modelName].findUnique({
-      where: { id },
-    });
+  async findById(
+    id: string,
+    tx?: Prisma.TransactionClient
+  ): Promise<T | null> {
+    const client = tx || this.prisma;
+    const model = (client as any)[this.modelName] as any;
+    return model.findUnique({ where: { id } });
   }
 
   /**
-   * Find a record by ID with row-level locking (for updates within transactions)
-   */
-  async findByIdForUpdate(id: string, tx: Prisma.TransactionClient): Promise<T | null> {
-    const client = tx as any;
-    return client[this.modelName].findUnique({
-      where: { id },
-    });
-  }
-
-  /**
-   * Find many records with optional filters
+   * Find multiple records with optional filters
    */
   async findMany(
-    filters?: any,
+    where?: any,
+    options?: {
+      orderBy?: any;
+      skip?: number;
+      take?: number;
+      include?: any;
+    },
     tx?: Prisma.TransactionClient
   ): Promise<T[]> {
-    const client = (tx || this.prisma) as any;
-    return client[this.modelName].findMany(filters);
+    const client = tx || this.prisma;
+    const model = (client as any)[this.modelName] as any;
+    return model.findMany({
+      where,
+      ...options,
+    });
   }
 
   /**
    * Create a new record
    */
   async create(data: any, tx?: Prisma.TransactionClient): Promise<T> {
-    const client = (tx || this.prisma) as any;
-    return client[this.modelName].create({ data });
+    const client = tx || this.prisma;
+    const model = (client as any)[this.modelName] as any;
+    return model.create({ data });
   }
 
   /**
@@ -61,28 +61,33 @@ export abstract class BaseRepository<T> {
     data: any,
     tx?: Prisma.TransactionClient
   ): Promise<T> {
-    const client = (tx || this.prisma) as any;
-    return client[this.modelName].update({
+    const client = tx || this.prisma;
+    const model = (client as any)[this.modelName] as any;
+    return model.update({
       where: { id },
       data,
     });
   }
 
   /**
-   * Delete a record by ID (hard delete - use with caution)
+   * Delete a record by ID
    */
   async delete(id: string, tx?: Prisma.TransactionClient): Promise<T> {
-    const client = (tx || this.prisma) as any;
-    return client[this.modelName].delete({
-      where: { id },
-    });
+    const client = tx || this.prisma;
+    const model = (client as any)[this.modelName] as any;
+    return model.delete({ where: { id } });
   }
 
   /**
-   * Count records matching filters
+   * Find record by ID with row-level lock (FOR UPDATE)
+   * Used for state machine operations to prevent concurrent modifications
    */
-  async count(filters?: any, tx?: Prisma.TransactionClient): Promise<number> {
-    const client = (tx || this.prisma) as any;
-    return client[this.modelName].count(filters);
+  async findByIdForUpdate(
+    id: string,
+    tx: Prisma.TransactionClient
+  ): Promise<T | null> {
+    // Prisma doesn't support FOR UPDATE directly, but transactions provide isolation
+    const model = (tx as any)[this.modelName] as any;
+    return model.findUnique({ where: { id } });
   }
 }

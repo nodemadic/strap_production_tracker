@@ -1,0 +1,84 @@
+/**
+ * Strap Type Definitions
+ * Story 3.1: Workflow Data Model and Engine
+ */
+
+import { Workflow } from './workflow';
+
+// Strap Status Enum (AC #4)
+export enum StrapStatus {
+  Queued = 'Queued',
+  InProgress = 'InProgress',
+  Blocked = 'Blocked',
+  Testing = 'Testing',
+  Complete = 'Complete',
+  Scrapped = 'Scrapped',
+}
+
+// Strap Priority Enum
+export enum StrapPriority {
+  Low = 'Low',
+  Normal = 'Normal',
+  High = 'High',
+  Urgent = 'Urgent',
+}
+
+// Component consumption tracking (AC #5)
+export interface StrapComponent {
+  componentId: string;
+  quantity: number;
+  consumedAt: Date | null;
+}
+
+// Step history tracking for state machine (AC #4)
+export interface StepHistoryEntry {
+  stepIndex: number;
+  startedAt: Date;
+  completedAt: Date | null;
+  completedBy: string | null;
+  notes: string | null;
+}
+
+// Strap Model (AC #3, #4, #5)
+export interface Strap {
+  uid: string;
+  workflowId: string;
+  workflowVersion: number;
+  workflowSnapshot: Workflow; // JSONB - Workflow at creation time (AC #3)
+  currentStepIndex: number; // State machine position (AC #4)
+  status: StrapStatus;
+  priority: StrapPriority;
+  components: StrapComponent[]; // Resource consumption tracking (AC #5)
+  pcbId: string | null;
+  orderId: string | null;
+  productionNotes: string | null;
+  assignedTo: string | null;
+  stepHistory: StepHistoryEntry[]; // State machine history (AC #4)
+  scrapReason: string | null;
+  startedAt: Date;
+  completedAt: Date | null;
+  scrappedAt: Date | null;
+  createdBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// DTOs for API operations
+export interface CreateStrapDTO {
+  workflowId: string;
+  orderId?: string;
+  priority?: StrapPriority;
+  productionNotes?: string;
+}
+
+export interface UpdateStrapDTO {
+  status?: StrapStatus;
+  priority?: StrapPriority;
+  productionNotes?: string;
+  assignedTo?: string;
+  scrapReason?: string;
+}
+
+export interface AdvanceStepDTO {
+  notes?: string;
+}

@@ -8,3 +8,5 @@ export * from './component';
 export * from './pcb';
 export * from './inventory';
 export * from './compatibility';
+export * from './workflow';
+export * from './strap';

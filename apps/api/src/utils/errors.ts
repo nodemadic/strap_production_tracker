@@ -1,49 +1,48 @@
 /**
- * Custom error classes for standardized error handling
+ * Custom Error Classes
+ * Standard error handling for API
  */
 
 export class AppError extends Error {
-  public statusCode: number;
-  public code: string;
-  public details?: Record<string, any>;
-  public isOperational: boolean;
-
   constructor(
-    message: string,
-    statusCode: number = 500,
-    code?: string,
-    details?: Record<string, any>
+    public message: string,
+    public statusCode: number = 500,
+    public code?: string
   ) {
     super(message);
-    this.statusCode = statusCode;
-    this.code = code || this.constructor.name.replace('Error', '').toUpperCase() || 'INTERNAL_ERROR';
-    this.details = details;
-    this.isOperational = true;
-
+    this.name = 'AppError';
     Error.captureStackTrace(this, this.constructor);
+  }
+}
+
+export class NotFoundError extends AppError {
+  constructor(resource: string, id?: string) {
+    super(
+      id ? `${resource} with id '${id}' not found` : `${resource} not found`,
+      404,
+      'NOT_FOUND'
+    );
+    this.name = 'NotFoundError';
+  }
+}
+
+export class ValidationError extends AppError {
+  constructor(message: string) {
+    super(message, 400, 'VALIDATION_ERROR');
+    this.name = 'ValidationError';
   }
 }
 
 export class UnauthorizedError extends AppError {
   constructor(message: string = 'Unauthorized') {
-    super(message, 401);
+    super(message, 401, 'UNAUTHORIZED');
+    this.name = 'UnauthorizedError';
   }
 }
 
 export class ForbiddenError extends AppError {
   constructor(message: string = 'Forbidden') {
-    super(message, 403);
-  }
-}
-
-export class NotFoundError extends AppError {
-  constructor(message: string = 'Resource not found') {
-    super(message, 404);
-  }
-}
-
-export class ValidationError extends AppError {
-  constructor(message: string = 'Validation failed') {
-    super(message, 400);
+    super(message, 403, 'FORBIDDEN');
+    this.name = 'ForbiddenError';
   }
 }
