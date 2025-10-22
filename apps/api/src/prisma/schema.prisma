@@ -48,14 +48,12 @@ enum TestStatus {
 }
 
 enum StrapStatus {
-  NotStarted
+  Queued
   InProgress
   Blocked
-  ReadyForQA
-  QAInProgress
-  Completed
-  Shipped
-  Cancelled
+  Testing
+  Complete
+  Scrapped
 }
 
 enum StrapPriority {
@@ -102,6 +100,7 @@ model User {
   // Relations
   createdStraps          Strap[]                    @relation("StrapCreator")
   completedStraps        Strap[]                    @relation("StrapCompleter")
+  assignedStraps         Strap[]                    @relation("AssignedStraps")
   inventoryAdjustments   InventoryAdjustment[]
   auditLogs              AuditLog[]
   createdComponents      Component[]                @relation("ComponentCreator")
@@ -224,53 +223,58 @@ model Workflow {
   straps      Strap[]
 
   @@unique([name, version])
-  @@index([productLine, isActive])
-  @@index([productLine, isDefault])
+  @@index([productLine, isActive], name: "idx_workflows_active")
+  @@index([productLine, isDefault], name: "idx_workflows_default")
   @@map("workflows")
 }
 
 model Strap {
-  uid              String       @id @db.VarChar(50)
-  workflowId       String       @map("workflow_id")
-  orderId          String?      @map("order_id")
+  uid              String        @id @db.VarChar(50)
+  workflowId       String        @map("workflow_id")
+  workflowVersion  Int           @map("workflow_version")
+  orderId          String?       @map("order_id")
 
   // Currently, each strap has ONE primary PCB (referenced by pcbId)
   // FUTURE: A strap COULD have multiple PCBs - when that requirement comes,
   // we'll create a StrapPCB junction table for many-to-many relationship
-  pcbId            String?      @map("pcb_id")
+  pcbId            String?       @map("pcb_id")
 
-  workflowSnapshot Json         @map("workflow_snapshot")
-  components       Json         @default("[]")
-  stepHistory      Json         @default("[]") @map("step_history")
-  status           StrapStatus  @default(NotStarted)
+  workflowSnapshot Json          @map("workflow_snapshot")
+  components       Json          @default("[]")
+  stepHistory      Json          @default("[]") @map("step_history")
+  status           StrapStatus   @default(Queued)
   priority         StrapPriority @default(Normal)
-  currentStep      Int          @default(0) @map("current_step")
-  notes            String?
+  currentStepIndex Int           @default(0) @map("current_step_index")
+  productionNotes  String?       @map("production_notes")
+  assignedTo       String?       @map("assigned_to")
 
   // Timestamps
-  startedAt        DateTime?    @map("started_at")
-  completedAt      DateTime?    @map("completed_at")
+  startedAt        DateTime?     @map("started_at")
+  completedAt      DateTime?     @map("completed_at")
+  scrappedAt       DateTime?     @map("scrapped_at")
+  scrapReason      String?       @map("scrap_reason")
 
   // Audit fields
-  createdAt        DateTime     @default(now()) @map("created_at")
-  updatedAt        DateTime     @updatedAt @map("updated_at")
-  createdBy        String?      @map("created_by")
-  completedBy      String?      @map("completed_by")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+  createdBy        String?       @map("created_by")
+  completedBy      String?       @map("completed_by")
 
   // Relations
-  workflow         Workflow     @relation(fields: [workflowId], references: [id])
-  order            Order?       @relation(fields: [orderId], references: [id])
-  pcb              PCB?         @relation("PCBHistory", fields: [pcbId], references: [id]) // Primary/historical PCB
-  currentPCB       PCB?         @relation("CurrentPCB") // Back-reference to currently assigned PCB
-  creator          User?        @relation("StrapCreator", fields: [createdBy], references: [id])
-  completer        User?        @relation("StrapCompleter", fields: [completedBy], references: [id])
+  workflow         Workflow      @relation(fields: [workflowId], references: [id])
+  order            Order?        @relation(fields: [orderId], references: [id])
+  pcb              PCB?          @relation("PCBHistory", fields: [pcbId], references: [id]) // Primary/historical PCB
+  currentPCB       PCB?          @relation("CurrentPCB") // Back-reference to currently assigned PCB
+  creator          User?         @relation("StrapCreator", fields: [createdBy], references: [id])
+  completer        User?         @relation("StrapCompleter", fields: [completedBy], references: [id])
+  assignedUser     User?         @relation("AssignedStraps", fields: [assignedTo], references: [id])
   inventoryAdjustments InventoryAdjustment[]
 
-  @@index([status])
-  @@index([workflowId])
+  @@index([status], name: "idx_straps_status")
+  @@index([workflowId], name: "idx_straps_workflow")
   @@index([orderId])
   @@index([pcbId])
-  @@index([priority, startedAt])
+  @@index([priority, startedAt], name: "idx_straps_priority")
   @@map("straps")
 }
 

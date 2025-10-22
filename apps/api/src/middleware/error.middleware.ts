@@ -45,9 +45,8 @@ export function errorHandler(
 
   if (error instanceof AppError) {
     statusCode = error.statusCode;
-    code = error.code;
+    code = error.code || 'APP_ERROR';
     message = error.message;
-    details = error.details;
   }
 
   // Log error
