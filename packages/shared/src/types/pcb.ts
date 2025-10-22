@@ -53,3 +53,61 @@ export interface CreatePCBBulkRequest extends Array<CreatePCBRequest> {}
 export interface NextSerialResponse {
   serialNumber: string;
 }
+
+/**
+ * PCB State History Entry
+ * Tracks all state transitions for audit trail
+ */
+export interface PCBHistoryEntry {
+  timestamp: string; // ISO 8601 date string
+  fromState: PCBStatus;
+  toState: PCBStatus;
+  userId: string;
+  userName: string;
+  strapId?: string; // UID of strap when assigned
+  notes?: string;
+}
+
+/**
+ * PCB Warning for reused/salvaged PCBs
+ */
+export interface PCBWarning {
+  hasWarning: boolean;
+  previousStraps: string[]; // Array of strap UIDs
+  message: string;
+}
+
+/**
+ * Request to transition PCB state
+ */
+export interface TransitionStateRequest {
+  newState: PCBStatus;
+  notes?: string;
+}
+
+/**
+ * Request to bulk transition multiple PCBs
+ */
+export interface BulkTransitionRequest {
+  pcbIds: string[];
+  newState: PCBStatus;
+  notes?: string;
+}
+
+/**
+ * Response for bulk transition operation
+ */
+export interface BulkTransitionResponse {
+  successful: string[]; // PCB IDs that transitioned successfully
+  failed: Array<{
+    id: string;
+    reason: string;
+  }>;
+}
+
+/**
+ * Request to quarantine a PCB
+ */
+export interface QuarantineRequest {
+  reason: string;
+}
