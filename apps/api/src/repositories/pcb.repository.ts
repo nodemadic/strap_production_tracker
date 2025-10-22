@@ -1,4 +1,4 @@
-import { PrismaClient, PCB, Prisma } from '@prisma/client';
+import { PrismaClient, PCB, Prisma, PCBStatus } from '@prisma/client';
 import { BaseRepository } from './base.repository';
 
 /**
@@ -76,5 +76,163 @@ export class PCBRepository extends BaseRepository<PCB> {
         component: true,
       },
     });
+  }
+
+  /**
+   * Find PCBs by status
+   */
+  async findByState(
+    state: PCBStatus,
+    tx?: Prisma.TransactionClient
+  ): Promise<PCB[]> {
+    const client = (tx || this.prisma) as PrismaClient;
+    return client.pCB.findMany({
+      where: { status: state },
+      include: {
+        component: true,
+      },
+    });
+  }
+
+  /**
+   * Find PCBs by multiple statuses
+   */
+  async findByStates(
+    states: PCBStatus[],
+    tx?: Prisma.TransactionClient
+  ): Promise<PCB[]> {
+    const client = (tx || this.prisma) as PrismaClient;
+    return client.pCB.findMany({
+      where: {
+        status: {
+          in: states,
+        },
+      },
+      include: {
+        component: true,
+      },
+    });
+  }
+
+  /**
+   * Find quarantined PCBs with optional search on quarantine reason
+   */
+  async findQuarantined(
+    searchTerm?: string,
+    tx?: Prisma.TransactionClient
+  ): Promise<PCB[]> {
+    const client = (tx || this.prisma) as PrismaClient;
+    return client.pCB.findMany({
+      where: {
+        status: PCBStatus.Quarantined,
+        ...(searchTerm && {
+          quarantineReason: {
+            contains: searchTerm,
+            mode: 'insensitive' as Prisma.QueryMode,
+          },
+        }),
+      },
+      include: {
+        component: true,
+      },
+    });
+  }
+
+  /**
+   * Update PCB state with history entry
+   */
+  async updateState(
+    pcbId: string,
+    newState: PCBStatus,
+    historyEntry: unknown,
+    tx?: Prisma.TransactionClient
+  ): Promise<PCB> {
+    const client = (tx || this.prisma) as PrismaClient;
+
+    // First, fetch current PCB to get existing history
+    const pcb = await client.pCB.findUnique({
+      where: { id: pcbId },
+    });
+
+    if (!pcb) {
+      throw new Error(`PCB with id ${pcbId} not found`);
+    }
+
+    // Parse existing history array
+    const currentHistory = Array.isArray(pcb.history)
+      ? pcb.history
+      : [];
+
+    // Append new history entry
+    const updatedHistory = [...currentHistory, historyEntry];
+
+    // Update PCB with new state and history
+    return client.pCB.update({
+      where: { id: pcbId },
+      data: {
+        status: newState,
+        history: updatedHistory as unknown as Prisma.InputJsonValue,
+      },
+      include: {
+        component: true,
+      },
+    });
+  }
+
+  /**
+   * Bulk update PCB states with history entries
+   */
+  async bulkUpdateState(
+    pcbIds: string[],
+    newState: PCBStatus,
+    userId: string,
+    tx?: Prisma.TransactionClient
+  ): Promise<PCB[]> {
+    const client = (tx || this.prisma) as PrismaClient;
+
+    // Process each PCB individually to maintain history integrity
+    const updatedPCBs: PCB[] = [];
+
+    for (const pcbId of pcbIds) {
+      const pcb = await client.pCB.findUnique({
+        where: { id: pcbId },
+      });
+
+      if (!pcb) {
+        throw new Error(`PCB with id ${pcbId} not found`);
+      }
+
+      // Parse existing history
+      const currentHistory = Array.isArray(pcb.history)
+        ? pcb.history
+        : [];
+
+      // Create history entry
+      const historyEntry = {
+        timestamp: new Date().toISOString(),
+        fromState: pcb.status,
+        toState: newState,
+        userId,
+      };
+
+      // Append new history entry
+      const updatedHistory = [...currentHistory, historyEntry];
+
+      // Update PCB
+      const updatedPCB = await client.pCB.update({
+        where: { id: pcbId },
+        data: {
+          status: newState,
+          history: updatedHistory as unknown as Prisma.InputJsonValue,
+        },
+        include: {
+          component: true,
+        },
+      });
+
+      updatedPCBs.push(updatedPCB);
+    }
+
+    return updatedPCBs;
   }
 }
