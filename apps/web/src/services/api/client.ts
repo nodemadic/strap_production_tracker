@@ -45,3 +45,6 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+// Export alias for backward compatibility
+export const api = apiClient;

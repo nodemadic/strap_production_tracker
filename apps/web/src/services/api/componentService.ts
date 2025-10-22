@@ -19,10 +19,23 @@ export const componentService = {
    * @returns List of components with pagination info
    */
   async getComponents(params?: ComponentQueryParams): Promise<ComponentListResponse> {
+    // Convert params to match API expectations (strings for query params)
+    const queryParams: Record<string, string> = {};
+
+    if (params?.page !== undefined) queryParams.page = String(params.page);
+    if (params?.limit !== undefined) queryParams.limit = String(params.limit);
+    if (params?.search) queryParams.search = params.search;
+    if (params?.category) queryParams.category = params.category;
+    if (params?.subCategory) queryParams.subCategory = params.subCategory;
+    if (params?.sortBy) queryParams.sortBy = params.sortBy;
+    if (params?.sortOrder) queryParams.sortOrder = params.sortOrder;
+    if (params?.lowStock !== undefined) queryParams.lowStock = String(params.lowStock);
+    if (params?.includeInactive !== undefined) queryParams.includeInactive = String(params.includeInactive);
+
     const response = await apiClient.get<{
       data: Component[];
       pagination: { total: number; page: number; limit: number };
-    }>('/components', { params });
+    }>('/components', { params: queryParams });
 
     return {
       components: response.data.data,

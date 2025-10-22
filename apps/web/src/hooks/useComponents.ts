@@ -28,21 +28,10 @@ export const componentKeys = {
  * Fetch components with filtering, sorting, and pagination
  */
 export function useComponents(params?: ComponentQueryParams) {
-  const setLoading = useComponentStore((state) => state.setLoading);
-  const setError = useComponentStore((state) => state.setError);
-
   return useQuery({
     queryKey: componentKeys.list(params),
     queryFn: () => componentService.getComponents(params),
     staleTime: 1000 * 60 * 5, // 5 minutes
-    onSuccess: () => {
-      setLoading(false);
-      setError(null);
-    },
-    onError: (error: any) => {
-      setLoading(false);
-      setError(error.response?.data?.error?.message || 'Failed to fetch components');
-    },
   });
 }
 
