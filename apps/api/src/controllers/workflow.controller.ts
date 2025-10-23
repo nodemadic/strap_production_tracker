@@ -11,6 +11,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { WorkflowService } from '../services/workflow.service';
+import { WorkflowValidationService } from '../services/workflow-validation.service';
 import {
   CreateWorkflowSchema,
   UpdateWorkflowSchema,
@@ -20,6 +21,7 @@ import { ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger';
 
 const workflowService = new WorkflowService();
+const validationService = new WorkflowValidationService();
 
 /**
  * POST /api/v1/workflows
@@ -132,8 +134,109 @@ export async function updateWorkflow(
 }
 
 /**
+ * DELETE /api/v1/workflows/:id
+ * Soft delete a workflow (sets isActive to false)
+ */
+export async function deleteWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    await workflowService.softDelete(id);
+
+    logger.info(`Workflow soft deleted: ID=${id}`);
+
+    res.status(204).send();
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/duplicate
+ * Duplicate an existing workflow
+ */
+export async function duplicateWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    const duplicated = await workflowService.duplicate(id, userId);
+
+    logger.info(`Workflow duplicated: original=${id}, new=${duplicated.id}, name=${duplicated.name}`);
+
+    res.status(201).json(duplicated);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * PATCH /api/v1/workflows/:id/autosave
+ * Auto-save workflow draft without validation (Story 3.2 - AC #7)
+ */
+export async function autosaveWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    const workflow = await workflowService.autosave(id, req.body, userId);
+
+    res.status(200).json({
+      id: workflow.id,
+      name: workflow.name,
+      updatedAt: workflow.updatedAt,
+      message: 'Auto-save successful',
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/test
+ * Test workflow execution in dry-run mode (Story 3.2 - AC #5)
+ */
+export async function testWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    const testParams = req.body;
+
+    const testResult = await workflowService.testWorkflowExecution(id, testParams);
+
+    logger.info(`Workflow test executed: ID=${id}`);
+
+    res.status(200).json(testResult);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
  * POST /api/v1/workflows/:id/validate
- * Validate workflow structure
+ * Validate workflow structure comprehensively (Story 3.2 - AC #4)
  */
 export async function validateWorkflow(
   req: Request,
@@ -147,14 +250,10 @@ export async function validateWorkflow(
       throw new ValidationError('Steps must be an array');
     }
 
-    // Validation is performed inside the service method
-    // If validation passes, it returns true; if it fails, it throws an error
-    await workflowService.validateWorkflowSteps(steps);
+    // Use comprehensive validation service
+    const validationResult = await validationService.validateWorkflow(steps);
 
-    res.status(200).json({
-      valid: true,
-      message: 'Workflow structure is valid',
-    });
+    res.status(200).json(validationResult);
   } catch (error) {
     next(error);
   }
