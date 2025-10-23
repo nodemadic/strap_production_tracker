@@ -12,6 +12,8 @@ import type {
   WorkflowStep,
   ValidationError,
   ValidationWarning,
+  PreviewConsumptionResponse,
+  ValidateResourcesResponse,
 } from '@shared/types/workflow';
 
 // Enable Map/Set support in Immer
@@ -27,6 +29,11 @@ interface WorkflowState {
   // Validation results
   validationErrors: ValidationError[];
   validationWarnings: ValidationWarning[];
+
+  // Story 3.3: Resource consumption state
+  consumptionPreview: PreviewConsumptionResponse | null;
+  resourceValidation: ValidateResourcesResponse | null;
+  isLoadingConsumption: boolean;
 
   // UI state
   isDirty: boolean;
@@ -48,6 +55,11 @@ interface WorkflowState {
   markSaved: () => void;
   markDirty: () => void;
   reset: () => void;
+
+  // Story 3.3: Consumption actions
+  setConsumptionPreview: (preview: PreviewConsumptionResponse | null) => void;
+  setResourceValidation: (validation: ValidateResourcesResponse | null) => void;
+  setLoadingConsumption: (isLoading: boolean) => void;
 }
 
 const initialState = {
@@ -55,6 +67,9 @@ const initialState = {
   steps: new Map<string, WorkflowStep>(),
   validationErrors: [],
   validationWarnings: [],
+  consumptionPreview: null,
+  resourceValidation: null,
+  isLoadingConsumption: false,
   isDirty: false,
   lastSaved: null,
   selectedStepId: null,
@@ -193,6 +208,25 @@ export const useWorkflowStore = create<WorkflowState>()(
 
     reset: () => {
       set(initialState);
+    },
+
+    // Story 3.3: Consumption actions
+    setConsumptionPreview: (preview) => {
+      set((state) => {
+        state.consumptionPreview = preview;
+      });
+    },
+
+    setResourceValidation: (validation) => {
+      set((state) => {
+        state.resourceValidation = validation;
+      });
+    },
+
+    setLoadingConsumption: (isLoading) => {
+      set((state) => {
+        state.isLoadingConsumption = isLoading;
+      });
     },
   }))
 );
