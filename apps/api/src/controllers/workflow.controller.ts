@@ -16,6 +16,9 @@ import {
   CreateWorkflowSchema,
   UpdateWorkflowSchema,
   WorkflowQuerySchema,
+  PreviewConsumptionSchema,
+  ValidateResourcesSchema,
+  ConsumptionReportQuerySchema,
 } from '../schemas/workflow.schema';
 import { ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -254,6 +257,104 @@ export async function validateWorkflow(
     const validationResult = await validationService.validateWorkflow(steps);
 
     res.status(200).json(validationResult);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/preview-consumption
+ * Preview consumption for a workflow (Story 3.3 - AC #3)
+ */
+export async function previewConsumption(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+
+    // Validate request body
+    const validationResult = PreviewConsumptionSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const preview = await validationService.previewConsumption(
+      id,
+      validationResult.data.parameters
+    );
+
+    res.status(200).json(preview);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/validate-resources
+ * Validate resources for bulk production (Story 3.3 - AC #4)
+ */
+export async function validateResources(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+
+    // Validate request body
+    const validationResult = ValidateResourcesSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const result = await validationService.validateResources(
+      id,
+      validationResult.data.batchSize
+    );
+
+    res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/v1/workflows/:id/consumption-report
+ * Get consumption report for a workflow (Story 3.3 - AC #7)
+ */
+export async function getConsumptionReport(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+
+    // Validate query parameters
+    const validationResult = ConsumptionReportQuerySchema.safeParse(req.query);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const filters: any = {};
+    if (validationResult.data.dateFrom) {
+      filters.dateFrom = new Date(validationResult.data.dateFrom);
+    }
+    if (validationResult.data.dateTo) {
+      filters.dateTo = new Date(validationResult.data.dateTo);
+    }
+    if (validationResult.data.componentId) {
+      filters.componentId = validationResult.data.componentId;
+    }
+    if (validationResult.data.strapUid) {
+      filters.strapUid = validationResult.data.strapUid;
+    }
+
+    const report = await workflowService.getConsumptionReport(id, filters);
+
+    res.status(200).json(report);
   } catch (error) {
     next(error);
   }

@@ -22,19 +22,36 @@ export const ProductLineSchema = z.enum([
 ]);
 
 // Required Component Schema (AC #5)
+// Story 3.3: Enhanced to support formulas
 export const RequiredComponentSchema = z.object({
   componentId: z.string().uuid('Component ID must be a valid UUID'),
-  quantity: z.number().positive('Quantity must be greater than 0'),
+  quantity: z.union([
+    z.number().positive('Quantity must be greater than 0'),
+    z.string().min(1, 'Formula cannot be empty'),
+  ]),
+  consumeOnComplete: z.boolean(),
+});
+
+// Story 3.3: Conditional Consumption Schema (AC #2)
+export const ConditionalConsumptionSchema = z.object({
+  condition: z.string().min(1, 'Condition expression is required'),
+  componentId: z.string().uuid('Component ID must be a valid UUID'),
+  quantity: z.union([
+    z.number().positive('Quantity must be greater than 0'),
+    z.string().min(1, 'Formula cannot be empty'),
+  ]),
   consumeOnComplete: z.boolean(),
 });
 
 // Workflow Step Schema (AC #1)
+// Story 3.3: Enhanced with conditional components
 export const WorkflowStepSchema = z.object({
   id: z.string().min(1, 'Step ID is required'),
   order: z.number().int().min(0, 'Step order must be >= 0'),
   name: z.string().min(1, 'Step name is required'),
   type: StepTypeSchema,
   requiredComponents: z.array(RequiredComponentSchema).default([]),
+  conditionalComponents: z.array(ConditionalConsumptionSchema).optional(),
   estimatedDuration: z.number().min(0, 'Estimated duration must be >= 0'),
   instructions: z.string().optional(),
   validationRules: z.record(z.any()).optional(),
@@ -90,7 +107,45 @@ export const WorkflowIdParamSchema = z.object({
   id: z.string().uuid('Workflow ID must be a valid UUID'),
 });
 
+// Story 3.3: Resource Consumption Schemas
+
+// Preview Consumption Schema (AC #3)
+export const PreviewConsumptionSchema = z.object({
+  parameters: z.record(z.any()).optional(),
+});
+
+// Validate Resources Schema (AC #4)
+export const ValidateResourcesSchema = z.object({
+  batchSize: z.number().int().positive().optional(),
+});
+
+// Consumption Report Query Schema (AC #7)
+export const ConsumptionReportQuerySchema = z.object({
+  dateFrom: z.string().datetime().optional(),
+  dateTo: z.string().datetime().optional(),
+  componentId: z.string().uuid().optional(),
+  strapUid: z.string().optional(),
+});
+
+// Consumption Override Schema (AC #6)
+export const ConsumptionOverrideSchema = z.object({
+  componentId: z.string().uuid('Component ID must be a valid UUID'),
+  actualQuantity: z.number().nonnegative('Actual quantity must be >= 0'),
+  reason: z.string().min(1, 'Reason is required for consumption override'),
+});
+
+// Advance Strap Request Schema (updated for AC #6)
+export const AdvanceStrapSchema = z.object({
+  notes: z.string().optional(),
+  consumptionOverrides: z.array(ConsumptionOverrideSchema).optional(),
+});
+
 // Export types inferred from schemas
 export type CreateWorkflowInput = z.infer<typeof CreateWorkflowSchema>;
 export type UpdateWorkflowInput = z.infer<typeof UpdateWorkflowSchema>;
 export type WorkflowQueryInput = z.infer<typeof WorkflowQuerySchema>;
+export type PreviewConsumptionInput = z.infer<typeof PreviewConsumptionSchema>;
+export type ValidateResourcesInput = z.infer<typeof ValidateResourcesSchema>;
+export type ConsumptionReportQueryInput = z.infer<typeof ConsumptionReportQuerySchema>;
+export type ConsumptionOverrideInput = z.infer<typeof ConsumptionOverrideSchema>;
+export type AdvanceStrapInput = z.infer<typeof AdvanceStrapSchema>;

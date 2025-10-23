@@ -23,6 +23,8 @@ import { workflowService } from '@/services/api/workflowService';
 import { WorkflowCanvas } from '@/components/workflow/WorkflowCanvas';
 import { StepLibrary, StepType } from '@/components/workflow/StepLibrary';
 import { StepConfigPanel } from '@/components/workflow/StepConfigPanel';
+import { ConsumptionPreview } from '@/components/workflow/ConsumptionPreview';
+import { ResourceAllocationCheck } from '@/components/workflow/ResourceAllocationCheck';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useWorkflowValidation } from '@/hooks/useWorkflowValidation';
 import type { WorkflowStep } from '@shared/types/workflow';
@@ -281,6 +283,25 @@ export const WorkflowBuilder: React.FC = () => {
             <StepConfigPanel stepId={selectedStepId} />
           </Grid>
         </Grid>
+
+        {/* Story 3.3: Resource Consumption Preview and Validation */}
+        {currentWorkflow && (
+          <Grid container spacing={3} mt={2}>
+            {/* Consumption Preview */}
+            <Grid item xs={6}>
+              <ConsumptionPreview
+                workflowId={currentWorkflow.id}
+                parameters={{}}
+                autoRefresh={false}
+              />
+            </Grid>
+
+            {/* Bulk Resource Allocation Check */}
+            <Grid item xs={6}>
+              <ResourceAllocationCheck workflowId={currentWorkflow.id} />
+            </Grid>
+          </Grid>
+        )}
       </Box>
     </Container>
   );

@@ -667,6 +667,465 @@ describe('Workflow Management API', () => {
     });
   });
 
+  describe('POST /api/v1/workflows/:id/preview-consumption (Story 3.3 - AC #3)', () => {
+    let testWorkflowId: string;
+    let testComponent1Id: string;
+    let testComponent2Id: string;
+
+    beforeEach(async () => {
+      // Create test components first
+      const component1 = await prisma.component.create({
+        data: {
+          name: 'Test Component 1',
+          sku: 'TEST-SKU-001',
+          description: 'Test component 1',
+          unitOfMeasure: 'ea',
+          currentStock: 100,
+          reorderThreshold: 10,
+          category: 'PCB',
+        },
+      });
+      testComponent1Id = component1.id;
+
+      const component2 = await prisma.component.create({
+        data: {
+          name: 'Test Component 2',
+          sku: 'TEST-SKU-002',
+          description: 'Test component 2',
+          unitOfMeasure: 'ea',
+          currentStock: 50,
+          reorderThreshold: 5,
+          category: 'Material',
+        },
+      });
+      testComponent2Id = component2.id;
+
+      // Create workflow with resource consumption
+      const workflowData = {
+        ...validWorkflowData,
+        name: 'Test Consumption Workflow',
+        steps: [
+          {
+            id: 'step-1',
+            order: 0,
+            name: 'Consume Components',
+            type: 'ResourceConsumption',
+            estimatedDuration: 30,
+            requiredComponents: [
+              {
+                componentId: testComponent1Id,
+                quantity: 5,
+                consumeOnComplete: true,
+              },
+              {
+                componentId: testComponent2Id,
+                quantity: 'quantity * 2', // Formula-based
+                consumeOnComplete: true,
+              },
+            ],
+          },
+          {
+            id: 'step-2',
+            order: 1,
+            name: 'Conditional Consumption',
+            type: 'ResourceConsumption',
+            estimatedDuration: 15,
+            requiredComponents: [],
+            conditionalComponents: [
+              {
+                condition: 'productLine == "Respiration"',
+                componentId: testComponent1Id,
+                quantity: 3,
+              },
+            ],
+          },
+        ],
+      };
+
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(workflowData);
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    afterEach(async () => {
+      // Cleanup components
+      if (testComponent1Id) await prisma.component.delete({ where: { id: testComponent1Id } });
+      if (testComponent2Id) await prisma.component.delete({ where: { id: testComponent2Id } });
+    });
+
+    it('should preview consumption with fixed quantities', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ parameters: { quantity: 3 } })
+        .expect(200);
+
+      expect(response.body).toHaveProperty('totalComponents');
+      expect(response.body).toHaveProperty('hasSufficientInventory');
+      expect(response.body).toHaveProperty('insufficientComponents');
+
+      const comp1 = response.body.totalComponents.find((c: any) => c.componentId === testComponent1Id);
+      expect(comp1).toBeDefined();
+      expect(comp1.plannedQuantity).toBe(5); // Fixed quantity
+      expect(comp1.availableStock).toBe(100);
+      expect(comp1.sufficient).toBe(true);
+
+      const comp2 = response.body.totalComponents.find((c: any) => c.componentId === testComponent2Id);
+      expect(comp2).toBeDefined();
+      expect(comp2.plannedQuantity).toBe(6); // quantity * 2 = 3 * 2
+      expect(comp2.availableStock).toBe(50);
+      expect(comp2.sufficient).toBe(true);
+    });
+
+    it('should preview consumption with conditional components', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ parameters: { quantity: 3, productLine: 'Respiration' } })
+        .expect(200);
+
+      const comp1 = response.body.totalComponents.find((c: any) => c.componentId === testComponent1Id);
+      expect(comp1).toBeDefined();
+      expect(comp1.plannedQuantity).toBe(8); // 5 (fixed) + 3 (conditional)
+    });
+
+    it('should exclude conditional components when condition not met', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ parameters: { quantity: 3, productLine: 'Blast' } })
+        .expect(200);
+
+      const comp1 = response.body.totalComponents.find((c: any) => c.componentId === testComponent1Id);
+      expect(comp1).toBeDefined();
+      expect(comp1.plannedQuantity).toBe(5); // Only fixed quantity, no conditional
+    });
+
+    it('should identify insufficient inventory', async () => {
+      // Update component stock to be insufficient
+      await prisma.component.update({
+        where: { id: testComponent2Id },
+        data: { currentStock: 2 },
+      });
+
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ parameters: { quantity: 3 } })
+        .expect(200);
+
+      expect(response.body.hasSufficientInventory).toBe(false);
+      expect(response.body.insufficientComponents).toContain(testComponent2Id);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '550e8400-e29b-41d4-a716-446655449999';
+      await request(app)
+        .post(`/api/v1/workflows/${fakeId}/preview-consumption`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({})
+        .expect(404);
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
+        .send({})
+        .expect(401);
+    });
+
+    it('should allow all authenticated users to preview consumption', async () => {
+      await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({})
+        .expect(200);
+    });
+  });
+
+  describe('POST /api/v1/workflows/:id/validate-resources (Story 3.3 - AC #4)', () => {
+    let testWorkflowId: string;
+    let testComponentId: string;
+
+    beforeEach(async () => {
+      // Create test component
+      const component = await prisma.component.create({
+        data: {
+          name: 'Test Component',
+          sku: 'TEST-SKU-VAL',
+          description: 'Test component',
+          unitOfMeasure: 'ea',
+          currentStock: 20,
+          reorderThreshold: 5,
+          category: 'PCB',
+        },
+      });
+      testComponentId = component.id;
+
+      // Create workflow
+      const workflowData = {
+        ...validWorkflowData,
+        name: 'Test Resource Validation Workflow',
+        steps: [
+          {
+            id: 'step-1',
+            order: 0,
+            name: 'Consume Components',
+            type: 'ResourceConsumption',
+            estimatedDuration: 30,
+            requiredComponents: [
+              {
+                componentId: testComponentId,
+                quantity: 5,
+                consumeOnComplete: true,
+              },
+            ],
+          },
+        ],
+      };
+
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(workflowData);
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    afterEach(async () => {
+      if (testComponentId) await prisma.component.delete({ where: { id: testComponentId } });
+    });
+
+    it('should validate resources for single batch', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/validate-resources`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({})
+        .expect(200);
+
+      expect(response.body.available).toBe(true);
+      expect(response.body.maxBatchSize).toBe(4); // 20 stock / 5 per batch
+      expect(response.body.components).toHaveLength(1);
+      expect(response.body.components[0]).toMatchObject({
+        componentId: testComponentId,
+        required: 5,
+        available: 20,
+        shortfall: 0,
+      });
+    });
+
+    it('should validate resources for multiple batches', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/validate-resources`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ batchSize: 3 })
+        .expect(200);
+
+      expect(response.body.available).toBe(true);
+      expect(response.body.components[0]).toMatchObject({
+        componentId: testComponentId,
+        required: 15, // 5 * 3
+        available: 20,
+        shortfall: 0,
+      });
+    });
+
+    it('should identify resource shortfall for large batch', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/validate-resources`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ batchSize: 5 })
+        .expect(200);
+
+      expect(response.body.available).toBe(false);
+      expect(response.body.components[0]).toMatchObject({
+        componentId: testComponentId,
+        required: 25, // 5 * 5
+        available: 20,
+        shortfall: 5,
+      });
+      expect(response.body.maxBatchSize).toBe(4);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '550e8400-e29b-41d4-a716-446655449999';
+      await request(app)
+        .post(`/api/v1/workflows/${fakeId}/validate-resources`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({})
+        .expect(404);
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/validate-resources`)
+        .send({})
+        .expect(401);
+    });
+  });
+
+  describe('GET /api/v1/workflows/:id/consumption-report (Story 3.3 - AC #7)', () => {
+    let testWorkflowId: string;
+    let testComponentId: string;
+    let testStrapId: string;
+
+    beforeEach(async () => {
+      // Create test component
+      const component = await prisma.component.create({
+        data: {
+          name: 'Test Report Component',
+          sku: 'TEST-SKU-REP',
+          description: 'Test component',
+          unitOfMeasure: 'ea',
+          currentStock: 100,
+          reorderThreshold: 10,
+          category: 'PCB',
+        },
+      });
+      testComponentId = component.id;
+
+      // Create workflow
+      const workflowData = {
+        ...validWorkflowData,
+        name: 'Test Report Workflow',
+        steps: [
+          {
+            id: 'step-1',
+            order: 0,
+            name: 'Consume',
+            type: 'ResourceConsumption',
+            estimatedDuration: 30,
+            requiredComponents: [
+              {
+                componentId: testComponentId,
+                quantity: 10, // Planned quantity
+                consumeOnComplete: true,
+              },
+            ],
+          },
+        ],
+      };
+
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(workflowData);
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+
+      // Create a test strap
+      const strap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-STRAP-001',
+          status: 'Complete',
+          workflowId: testWorkflowId,
+          currentStepIndex: 1,
+          workflowVersion: 1,
+          workflowSnapshot: {},
+        },
+      });
+      testStrapId = strap.uid;
+
+      // Create inventory adjustment (actual consumption)
+      await prisma.inventoryAdjustment.create({
+        data: {
+          componentId: testComponentId,
+          adjustmentType: 'Consumption',
+          previousQuantity: 100,
+          newQuantity: 88,
+          quantityChange: -12, // Actual consumption (2 more than planned)
+          reason: 'Production consumption',
+          relatedStrapId: strap.uid,
+          performedBy: engineerUser.id,
+        },
+      });
+    });
+
+    afterEach(async () => {
+      // Cleanup
+      if (testStrapId) {
+        await prisma.inventoryAdjustment.deleteMany({
+          where: { relatedStrapId: testStrapId },
+        });
+        await prisma.strap.delete({ where: { uid: testStrapId } });
+      }
+      if (testComponentId) await prisma.component.delete({ where: { id: testComponentId } });
+    });
+
+    it('should return consumption report with variance', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/consumption-report`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body).toHaveProperty('summary');
+      expect(response.body).toHaveProperty('byComponent');
+
+      expect(response.body.summary.totalPlanned).toBe(10);
+      expect(response.body.summary.totalActual).toBe(12);
+      expect(response.body.summary.overallVariancePercent).toBe(20); // 20% over
+
+      expect(response.body.byComponent).toHaveLength(1);
+      expect(response.body.byComponent[0]).toMatchObject({
+        componentId: testComponentId,
+        componentName: 'Test Report Component',
+        plannedQuantity: 10,
+        actualQuantity: 12,
+        variance: 2,
+        variancePercent: 20,
+        strapCount: 1,
+      });
+    });
+
+    it('should filter by date range', async () => {
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/consumption-report`)
+        .query({ dateFrom: tomorrow.toISOString() })
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.summary.totalActual).toBe(0); // No consumption in future
+    });
+
+    it('should filter by component', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/consumption-report`)
+        .query({ componentId: testComponentId })
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.byComponent).toHaveLength(1);
+      expect(response.body.byComponent[0].componentId).toBe(testComponentId);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '550e8400-e29b-41d4-a716-446655449999';
+      await request(app)
+        .get(`/api/v1/workflows/${fakeId}/consumption-report`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(404);
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/consumption-report`)
+        .expect(401);
+    });
+
+    it('should allow all authenticated users to view reports', async () => {
+      await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/consumption-report`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(200);
+    });
+  });
+
   describe('Workflow Versioning (AC #3)', () => {
     it('should create workflow v1, then v2 with same name, verify both exist', async () => {
       // Create v1

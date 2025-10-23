@@ -11,6 +11,12 @@ import type {
   UpdateWorkflowDTO,
   WorkflowFilters,
   WorkflowValidationResult,
+  PreviewConsumptionRequest,
+  PreviewConsumptionResponse,
+  ValidateResourcesRequest,
+  ValidateResourcesResponse,
+  ConsumptionReportRequest,
+  ConsumptionReportResponse,
 } from '@shared/types/workflow';
 
 const WORKFLOW_BASE_URL = '/workflows';
@@ -131,6 +137,48 @@ export const testWorkflow = async (
 };
 
 /**
+ * Preview consumption for a workflow (Story 3.3 - AC #3)
+ */
+export const previewConsumption = async (
+  id: string,
+  request: PreviewConsumptionRequest = {}
+): Promise<PreviewConsumptionResponse> => {
+  const response = await apiClient.post<PreviewConsumptionResponse>(
+    `${WORKFLOW_BASE_URL}/${id}/preview-consumption`,
+    request
+  );
+  return response.data;
+};
+
+/**
+ * Validate resource availability for batch production (Story 3.3 - AC #4)
+ */
+export const validateResources = async (
+  id: string,
+  request: ValidateResourcesRequest = {}
+): Promise<ValidateResourcesResponse> => {
+  const response = await apiClient.post<ValidateResourcesResponse>(
+    `${WORKFLOW_BASE_URL}/${id}/validate-resources`,
+    request
+  );
+  return response.data;
+};
+
+/**
+ * Get consumption report (Story 3.3 - AC #7)
+ */
+export const getConsumptionReport = async (
+  id: string,
+  params: ConsumptionReportRequest = {}
+): Promise<ConsumptionReportResponse> => {
+  const response = await apiClient.get<ConsumptionReportResponse>(
+    `${WORKFLOW_BASE_URL}/${id}/consumption-report`,
+    { params }
+  );
+  return response.data;
+};
+
+/**
  * Workflow Service object for easier import
  */
 export const workflowService = {
@@ -143,6 +191,9 @@ export const workflowService = {
   autosaveWorkflow,
   validateWorkflow,
   testWorkflow,
+  previewConsumption,
+  validateResources,
+  getConsumptionReport,
 };
 
 export default workflowService;

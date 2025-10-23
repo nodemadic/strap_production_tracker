@@ -4,7 +4,7 @@
  * Form for editing step properties, resource consumption, and validation rules
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import {
   Box,
@@ -17,10 +17,15 @@ import {
   Divider,
   MenuItem,
   InputAdornment,
+  Tabs,
+  Tab,
 } from '@mui/material';
-import { Add, Delete } from '@mui/icons-material';
-import type { WorkflowStep } from '@shared/types/workflow';
+import { Add, Delete, Settings, Inventory } from '@mui/icons-material';
+import type { WorkflowStep, RequiredComponent, ConditionalConsumption } from '@shared/types/workflow';
+import type { Component } from '@shared/types';
 import { useWorkflowStore } from '@/stores/workflowStore';
+import { ResourceConsumptionConfig } from './ResourceConsumptionConfig';
+import { componentService } from '@/services/api/componentService';
 
 interface StepConfigPanelProps {
   stepId: string | null;
@@ -31,11 +36,8 @@ interface StepFormData {
   type: WorkflowStep['type'];
   instructions?: string;
   estimatedDuration: number;
-  requiredComponents: {
-    componentId: string;
-    quantity: number;
-    consumeOnComplete: boolean;
-  }[];
+  requiredComponents: RequiredComponent[];
+  conditionalComponents?: ConditionalConsumption[];
 }
 
 /**
@@ -44,6 +46,10 @@ interface StepFormData {
 export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
   const { steps, updateStep } = useWorkflowStore();
   const step = stepId ? steps.get(stepId) : null;
+
+  const [activeTab, setActiveTab] = useState(0);
+  const [availableComponents, setAvailableComponents] = useState<Component[]>([]);
+  const [isLoadingComponents, setIsLoadingComponents] = useState(false);
 
   const {
     control,
@@ -59,10 +65,31 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
       instructions: '',
       estimatedDuration: 0,
       requiredComponents: [],
+      conditionalComponents: [],
     },
   });
 
   const requiredComponents = watch('requiredComponents');
+  const conditionalComponents = watch('conditionalComponents') || [];
+
+  // Fetch available components from API
+  useEffect(() => {
+    const fetchComponents = async () => {
+      setIsLoadingComponents(true);
+      try {
+        const response = await componentService.getComponents({ includeInactive: false });
+        setAvailableComponents(response.components);
+      } catch (error) {
+        console.error('Failed to fetch components:', error);
+        // Fallback to empty array if fetch fails
+        setAvailableComponents([]);
+      } finally {
+        setIsLoadingComponents(false);
+      }
+    };
+
+    fetchComponents();
+  }, []);
 
   // Load step data into form
   useEffect(() => {
@@ -73,6 +100,7 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
         instructions: step.instructions || '',
         estimatedDuration: step.estimatedDuration,
         requiredComponents: step.requiredComponents || [],
+        conditionalComponents: step.conditionalComponents || [],
       });
     }
   }, [step, reset]);
@@ -86,20 +114,16 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
       instructions: data.instructions,
       estimatedDuration: data.estimatedDuration,
       requiredComponents: data.requiredComponents,
+      conditionalComponents: data.conditionalComponents,
     });
   };
 
-  const handleAddComponent = () => {
-    const newComponents = [
-      ...requiredComponents,
-      { componentId: '', quantity: 1, consumeOnComplete: true },
-    ];
-    setValue('requiredComponents', newComponents, { shouldDirty: true });
-  };
-
-  const handleRemoveComponent = (index: number) => {
-    const newComponents = requiredComponents.filter((_, i) => i !== index);
-    setValue('requiredComponents', newComponents, { shouldDirty: true });
+  const handleResourceConsumptionChange = (
+    required: RequiredComponent[],
+    conditional: ConditionalConsumption[]
+  ) => {
+    setValue('requiredComponents', required, { shouldDirty: true });
+    setValue('conditionalComponents', conditional, { shouldDirty: true });
   };
 
   if (!step) {
@@ -121,187 +145,102 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
         Step Configuration
       </Typography>
 
+      {/* Tabs for Basic vs Resource Consumption */}
+      <Tabs value={activeTab} onChange={(_, newValue) => setActiveTab(newValue)} sx={{ mb: 2 }}>
+        <Tab icon={<Settings />} label="Basic" iconPosition="start" />
+        <Tab icon={<Inventory />} label="Resources" iconPosition="start" />
+      </Tabs>
+
       <form onSubmit={handleSubmit(onSubmit)}>
         <Stack spacing={3}>
-          {/* Step Name */}
-          <Controller
-            name="name"
-            control={control}
-            rules={{ required: 'Name is required' }}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Step Name"
-                fullWidth
-                required
-                error={!!errors.name}
-                helperText={errors.name?.message}
+          {/* Tab 0: Basic Configuration */}
+          {activeTab === 0 && (
+            <>
+              {/* Step Name */}
+              <Controller
+                name="name"
+                control={control}
+                rules={{ required: 'Name is required' }}
+                render={({ field }) => (
+                  <TextField
+                    {...field}
+                    label="Step Name"
+                    fullWidth
+                    required
+                    error={!!errors.name}
+                    helperText={errors.name?.message}
+                  />
+                )}
               />
-            )}
-          />
 
-          {/* Step Type */}
-          <Controller
-            name="type"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Step Type"
-                select
-                fullWidth
-                required
-              >
-                <MenuItem value="Manual">Manual Action</MenuItem>
-                <MenuItem value="ResourceConsumption">Resource Consumption</MenuItem>
-                <MenuItem value="QualityGate">Quality Gate</MenuItem>
-                <MenuItem value="PCBAssignment">PCB Assignment</MenuItem>
-              </TextField>
-            )}
-          />
-
-          {/* Instructions */}
-          <Controller
-            name="instructions"
-            control={control}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Instructions"
-                fullWidth
-                multiline
-                rows={3}
-                placeholder="Enter step instructions for technicians..."
+              {/* Step Type */}
+              <Controller
+                name="type"
+                control={control}
+                render={({ field }) => (
+                  <TextField
+                    {...field}
+                    label="Step Type"
+                    select
+                    fullWidth
+                    required
+                  >
+                    <MenuItem value="Manual">Manual Action</MenuItem>
+                    <MenuItem value="ResourceConsumption">Resource Consumption</MenuItem>
+                    <MenuItem value="QualityGate">Quality Gate</MenuItem>
+                    <MenuItem value="PCBAssignment">PCB Assignment</MenuItem>
+                  </TextField>
+                )}
               />
-            )}
-          />
 
-          {/* Estimated Duration */}
-          <Controller
-            name="estimatedDuration"
-            control={control}
-            rules={{ min: { value: 0, message: 'Duration must be positive' } }}
-            render={({ field }) => (
-              <TextField
-                {...field}
-                label="Estimated Duration"
-                type="number"
-                fullWidth
-                InputProps={{
-                  endAdornment: <InputAdornment position="end">seconds</InputAdornment>,
-                }}
-                error={!!errors.estimatedDuration}
-                helperText={errors.estimatedDuration?.message}
+              {/* Instructions */}
+              <Controller
+                name="instructions"
+                control={control}
+                render={({ field }) => (
+                  <TextField
+                    {...field}
+                    label="Instructions"
+                    fullWidth
+                    multiline
+                    rows={3}
+                    placeholder="Enter step instructions for technicians..."
+                  />
+                )}
               />
-            )}
-          />
 
-          <Divider />
+              {/* Estimated Duration */}
+              <Controller
+                name="estimatedDuration"
+                control={control}
+                rules={{ min: { value: 0, message: 'Duration must be positive' } }}
+                render={({ field }) => (
+                  <TextField
+                    {...field}
+                    label="Estimated Duration"
+                    type="number"
+                    fullWidth
+                    InputProps={{
+                      endAdornment: <InputAdornment position="end">seconds</InputAdornment>,
+                    }}
+                    error={!!errors.estimatedDuration}
+                    helperText={errors.estimatedDuration?.message}
+                  />
+                )}
+              />
+            </>
+          )}
 
-          {/* Required Components Section */}
-          <Box>
-            <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-              <Typography variant="subtitle2">Required Components</Typography>
-              <Button
-                size="small"
-                startIcon={<Add />}
-                onClick={handleAddComponent}
-                variant="outlined"
-              >
-                Add Component
-              </Button>
-            </Box>
+          {/* Tab 1: Resource Consumption Configuration */}
+          {activeTab === 1 && (
+            <ResourceConsumptionConfig
+              requiredComponents={requiredComponents}
+              conditionalComponents={conditionalComponents}
+              onChange={handleResourceConsumptionChange}
+              availableComponents={availableComponents.map(c => ({ id: c.id, name: c.name, sku: c.sku }))}
+            />
+          )}
 
-            <Stack spacing={2}>
-              {requiredComponents.map((_, index) => (
-                <Box key={index} sx={{ p: 2, bgcolor: 'grey.50', borderRadius: 1 }}>
-                  <Box display="flex" alignItems="flex-start" gap={1}>
-                    <Box flex={1}>
-                      <Stack spacing={2}>
-                        {/* Component ID (SKU or Name) */}
-                        <Controller
-                          name={`requiredComponents.${index}.componentId`}
-                          control={control}
-                          rules={{ required: 'Component ID is required' }}
-                          render={({ field }) => (
-                            <TextField
-                              {...field}
-                              label="Component ID/SKU"
-                              size="small"
-                              fullWidth
-                              error={!!errors.requiredComponents?.[index]?.componentId}
-                              helperText={
-                                errors.requiredComponents?.[index]?.componentId?.message
-                              }
-                              placeholder="e.g., ENC-001, PCB-RESP-V2"
-                            />
-                          )}
-                        />
-
-                        {/* Quantity */}
-                        <Controller
-                          name={`requiredComponents.${index}.quantity`}
-                          control={control}
-                          rules={{
-                            required: 'Quantity is required',
-                            min: { value: 1, message: 'Quantity must be at least 1' },
-                          }}
-                          render={({ field }) => (
-                            <TextField
-                              {...field}
-                              label="Quantity"
-                              type="number"
-                              size="small"
-                              fullWidth
-                              error={!!errors.requiredComponents?.[index]?.quantity}
-                              helperText={errors.requiredComponents?.[index]?.quantity?.message}
-                            />
-                          )}
-                        />
-
-                        {/* Consume on Complete Toggle */}
-                        <Controller
-                          name={`requiredComponents.${index}.consumeOnComplete`}
-                          control={control}
-                          render={({ field }) => (
-                            <TextField
-                              {...field}
-                              label="Consume Inventory"
-                              select
-                              size="small"
-                              fullWidth
-                              value={field.value ? 'true' : 'false'}
-                              onChange={(e) => field.onChange(e.target.value === 'true')}
-                            >
-                              <MenuItem value="true">Yes - Consume on step completion</MenuItem>
-                              <MenuItem value="false">No - Track only</MenuItem>
-                            </TextField>
-                          )}
-                        />
-                      </Stack>
-                    </Box>
-
-                    {/* Delete Button */}
-                    <IconButton
-                      size="small"
-                      color="error"
-                      onClick={() => handleRemoveComponent(index)}
-                    >
-                      <Delete />
-                    </IconButton>
-                  </Box>
-                </Box>
-              ))}
-            </Stack>
-
-            {requiredComponents.length === 0 && (
-              <Typography variant="caption" color="text.secondary">
-                No components configured. Click "Add Component" to specify required resources.
-              </Typography>
-            )}
-          </Box>
-
-          <Divider />
 
           {/* Save Button */}
           <Button

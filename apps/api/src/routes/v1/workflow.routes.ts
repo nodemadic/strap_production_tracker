@@ -71,4 +71,23 @@ router.post(
   workflowController.validateWorkflow
 );
 
+// Story 3.3: Resource Consumption Endpoints
+// Preview consumption (all authenticated users can preview)
+router.post(
+  '/:id/preview-consumption',
+  workflowController.previewConsumption
+);
+
+// Validate resources for bulk production (all authenticated users)
+router.post(
+  '/:id/validate-resources',
+  workflowController.validateResources
+);
+
+// Consumption report (all authenticated users can view reports)
+router.get(
+  '/:id/consumption-report',
+  workflowController.getConsumptionReport
+);
+
 export default router;
