@@ -161,6 +161,159 @@ export class WorkflowService {
   }
 
   /**
+   * Soft delete a workflow (Story 3.2 - AC #1)
+   */
+  async softDelete(id: string): Promise<void> {
+    // Verify workflow exists
+    await this.getById(id);
+
+    // Set isActive to false
+    await this.workflowRepository.update(id, { isActive: false });
+  }
+
+  /**
+   * Duplicate an existing workflow (Story 3.2 - AC #6)
+   */
+  async duplicate(id: string, userId: string): Promise<Workflow> {
+    const original = await this.getById(id);
+
+    // Create duplicate with incremented version or "(Copy)" suffix
+    const duplicateName = `${original.name} (Copy)`;
+
+    // Create new workflow with duplicated data
+    return this.workflowRepository.create({
+      name: duplicateName,
+      version: 1, // Start at version 1 for the copy
+      productLine: original.productLine,
+      description: original.description,
+      steps: original.steps,
+      isActive: true,
+      isDefault: false, // Copies are never default by default
+      createdBy: userId,
+      updatedBy: userId,
+    });
+  }
+
+  /**
+   * Auto-save workflow draft (Story 3.2 - AC #7)
+   * Saves partial updates without validation
+   */
+  async autosave(
+    id: string,
+    updates: {
+      name?: string;
+      description?: string;
+      steps?: any[];
+    },
+    userId: string
+  ): Promise<Workflow> {
+    // Verify workflow exists
+    await this.getById(id);
+
+    // Update without validation (draft mode)
+    return this.workflowRepository.update(id, {
+      ...updates,
+      updatedBy: userId,
+    });
+  }
+
+  /**
+   * Test workflow execution in dry-run mode (Story 3.2 - AC #5)
+   * Simulates execution without committing changes to database
+   */
+  async testWorkflowExecution(
+    id: string,
+    testParams?: {
+      mockComponents?: Record<string, number>;
+      mockQuantities?: Record<string, number>;
+    }
+  ): Promise<{
+    success: boolean;
+    steps: Array<{
+      stepId: string;
+      stepName: string;
+      order: number;
+      status: 'success' | 'warning' | 'error';
+      duration: number;
+      resourcesConsumed: Array<{
+        componentId: string;
+        quantity: number;
+      }>;
+      messages: string[];
+    }>;
+    totalDuration: number;
+    totalResourcesConsumed: Record<string, number>;
+  }> {
+    const workflow = await this.getById(id);
+
+    const stepResults: any[] = [];
+    const totalResources: Record<string, number> = {};
+    let totalDuration = 0;
+
+    // Type guard for steps
+    const steps = Array.isArray(workflow.steps) ? workflow.steps : [];
+
+    // Simulate each step execution
+    for (const stepData of steps) {
+      const step = stepData as any; // Type assertion for JSON data
+      const stepStart = Date.now();
+      const messages: string[] = [];
+      let status: 'success' | 'warning' | 'error' = 'success';
+
+      // Calculate resource consumption for this step
+      const resourcesConsumed: Array<{ componentId: string; quantity: number }> = [];
+
+      for (const component of step.requiredComponents || []) {
+        const componentId = component.componentId;
+        const quantity = component.quantity;
+
+        // Use mock data if provided
+        const availableQuantity = testParams?.mockComponents?.[componentId] ?? Infinity;
+
+        if (availableQuantity < quantity) {
+          status = 'error';
+          messages.push(
+            `Insufficient component ${componentId}: need ${quantity}, have ${availableQuantity}`
+          );
+        } else {
+          resourcesConsumed.push({ componentId, quantity });
+
+          // Accumulate total resources
+          totalResources[componentId] = (totalResources[componentId] || 0) + quantity;
+
+          if (component.consumeOnComplete) {
+            messages.push(`Would consume ${quantity} of component ${componentId}`);
+          }
+        }
+      }
+
+      // Simulate step duration
+      const stepDuration = step.estimatedDuration || 0;
+      totalDuration += stepDuration;
+
+      const stepEnd = Date.now();
+
+      stepResults.push({
+        stepId: step.id,
+        stepName: step.name,
+        order: step.order,
+        status,
+        duration: stepDuration,
+        resourcesConsumed,
+        messages,
+        simulationTime: stepEnd - stepStart,
+      });
+    }
+
+    return {
+      success: stepResults.every(s => s.status !== 'error'),
+      steps: stepResults,
+      totalDuration,
+      totalResourcesConsumed: totalResources,
+    };
+  }
+
+  /**
    * Validate workflow steps structure (AC #1, #2, #5)
    * PUBLIC METHOD - Can be used by controller for validation endpoint
    */

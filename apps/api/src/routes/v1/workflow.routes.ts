@@ -6,6 +6,8 @@
  * POST   /api/v1/workflows          - Create workflow (Engineer, Admin only)
  * GET    /api/v1/workflows/:id      - Get single workflow
  * PUT    /api/v1/workflows/:id      - Update workflow (Engineer, Admin only)
+ * DELETE /api/v1/workflows/:id      - Soft delete workflow (Engineer, Admin only)
+ * POST   /api/v1/workflows/:id/duplicate - Duplicate workflow (Engineer, Admin only)
  * POST   /api/v1/workflows/:id/validate - Validate workflow structure
  */
 
@@ -33,6 +35,33 @@ router.put(
   '/:id',
   authorize(['Engineer', 'Admin']),
   workflowController.updateWorkflow
+);
+
+router.delete(
+  '/:id',
+  authorize(['Engineer', 'Admin']),
+  workflowController.deleteWorkflow
+);
+
+// Auto-save workflow endpoint (Engineer and Admin only) - Story 3.2 AC #7
+router.patch(
+  '/:id/autosave',
+  authorize(['Engineer', 'Admin']),
+  workflowController.autosaveWorkflow
+);
+
+// Duplicate workflow endpoint (Engineer and Admin only) - Story 3.2 AC #6
+router.post(
+  '/:id/duplicate',
+  authorize(['Engineer', 'Admin']),
+  workflowController.duplicateWorkflow
+);
+
+// Test workflow endpoint (Engineer and Admin only) - Story 3.2 AC #5
+router.post(
+  '/:id/test',
+  authorize(['Engineer', 'Admin']),
+  workflowController.testWorkflow
 );
 
 // Validation endpoint (Engineer and Admin only - useful for workflow builder UI)

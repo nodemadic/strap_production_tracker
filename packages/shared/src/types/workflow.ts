@@ -74,3 +74,22 @@ export interface WorkflowFilters {
   productLine?: ProductLine;
   isActive?: boolean;
 }
+
+// Validation Types (Story 3.2 - AC #4)
+export interface ValidationError {
+  type: string;
+  message: string;
+  stepId?: string;
+}
+
+export interface ValidationWarning {
+  type: string;
+  message: string;
+  stepId?: string;
+}
+
+export interface WorkflowValidationResult {
+  valid: boolean;
+  errors: ValidationError[];
+  warnings: ValidationWarning[];
+}

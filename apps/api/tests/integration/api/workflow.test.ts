@@ -532,6 +532,141 @@ describe('Workflow Management API', () => {
     });
   });
 
+  describe('POST /api/v1/workflows/:id/duplicate (Story 3.2 - AC #6)', () => {
+    let testWorkflowId: string;
+
+    beforeEach(async () => {
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(validWorkflowData);
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    it('should duplicate workflow successfully', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/duplicate`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(201);
+
+      expect(response.body.name).toContain('(Copy)');
+      expect(response.body.id).not.toBe(testWorkflowId);
+      expect(response.body.productLine).toBe(validWorkflowData.productLine);
+      expect(response.body.steps).toHaveLength(validWorkflowData.steps.length);
+
+      createdWorkflowIds.push(response.body.id);
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/duplicate`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+  });
+
+  describe('POST /api/v1/workflows/:id/test (Story 3.2 - AC #5)', () => {
+    let testWorkflowId: string;
+
+    beforeEach(async () => {
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(validWorkflowData);
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    it('should test workflow execution successfully', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/test`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({})
+        .expect(200);
+
+      expect(response.body).toHaveProperty('success');
+      expect(response.body).toHaveProperty('steps');
+      expect(response.body).toHaveProperty('totalDuration');
+      expect(response.body).toHaveProperty('totalResourcesConsumed');
+      expect(Array.isArray(response.body.steps)).toBe(true);
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/test`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+  });
+
+  describe('PATCH /api/v1/workflows/:id/autosave (Story 3.2 - AC #7)', () => {
+    let testWorkflowId: string;
+
+    beforeEach(async () => {
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(validWorkflowData);
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    it('should autosave workflow changes without validation', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/workflows/${testWorkflowId}/autosave`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ description: 'Autosaved description' })
+        .expect(200);
+
+      expect(response.body).toHaveProperty('updatedAt');
+      expect(response.body.message).toBe('Auto-save successful');
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .patch(`/api/v1/workflows/${testWorkflowId}/autosave`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ description: 'Should fail' })
+        .expect(403);
+    });
+  });
+
+  describe('DELETE /api/v1/workflows/:id (Story 3.2 - AC #1)', () => {
+    let testWorkflowId: string;
+
+    beforeEach(async () => {
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(validWorkflowData);
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    it('should soft delete workflow (sets isActive to false)', async () => {
+      await request(app)
+        .delete(`/api/v1/workflows/${testWorkflowId}`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(204);
+
+      // Verify workflow still exists but is inactive
+      const getResponse = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(getResponse.body.isActive).toBe(false);
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .delete(`/api/v1/workflows/${testWorkflowId}`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+  });
+
   describe('Workflow Versioning (AC #3)', () => {
     it('should create workflow v1, then v2 with same name, verify both exist', async () => {
       // Create v1

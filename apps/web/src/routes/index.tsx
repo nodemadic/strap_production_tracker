@@ -8,6 +8,7 @@ import { InventoryDashboard } from '@/pages/Inventory/InventoryDashboard';
 import { InventoryDashboardTest } from '@/pages/Inventory/InventoryDashboardTest';
 import { PCBFlashingPage } from '@/pages/Inventory/PCBFlashing';
 import { CompatibilityPage } from '@/pages/Inventory/Compatibility';
+import { WorkflowBuilder } from '@/pages/Workflows/WorkflowBuilder';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -49,15 +50,26 @@ export const AppRouter = () => {
             <Route path="/inventory" element={<InventoryDashboard />} />
             <Route path="/inventory/pcb-flashing" element={<PCBFlashingPage />} />
             <Route path="/inventory/compatibility" element={<CompatibilityPage />} />
-            <Route
-              path="/workflows"
-              element={
-                <PlaceholderPage
-                  title="Workflows"
-                  description="Workflow template management"
-                />
-              }
-            />
+          </Route>
+
+          {/* Workflow routes - Engineer/Admin only */}
+          <Route element={<AuthGuard requiredRole={['Engineer', 'Admin']} />}>
+            <Route element={<MainLayout />}>
+              <Route
+                path="/workflows"
+                element={
+                  <PlaceholderPage
+                    title="Workflows"
+                    description="Workflow template management"
+                  />
+                }
+              />
+              <Route path="/workflows/new" element={<WorkflowBuilder />} />
+              <Route path="/workflows/:id/edit" element={<WorkflowBuilder />} />
+            </Route>
+          </Route>
+
+          <Route element={<MainLayout />}>
             <Route
               path="/orders"
               element={

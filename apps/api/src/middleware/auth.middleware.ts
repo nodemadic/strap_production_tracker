@@ -15,6 +15,7 @@ import { logger } from '../utils/logger';
  * Extend Express Request type to include user context
  */
 declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       user?: {
