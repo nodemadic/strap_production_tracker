@@ -12,6 +12,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { WorkflowService } from '../services/workflow.service';
 import { WorkflowValidationService } from '../services/workflow-validation.service';
+import { WorkflowTestDataService } from '../services/workflow-test-data.service';
 import {
   CreateWorkflowSchema,
   UpdateWorkflowSchema,
@@ -19,12 +20,17 @@ import {
   PreviewConsumptionSchema,
   ValidateResourcesSchema,
   ConsumptionReportQuerySchema,
+  DryRunRequestSchema,
+  TestDataRequestSchema,
+  ValidationHistoryQuerySchema,
 } from '../schemas/workflow.schema';
 import { ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger';
+import { prisma } from '../utils/prisma';
 
 const workflowService = new WorkflowService();
 const validationService = new WorkflowValidationService();
+const testDataService = new WorkflowTestDataService();
 
 /**
  * POST /api/v1/workflows
@@ -355,6 +361,162 @@ export async function getConsumptionReport(
     const report = await workflowService.getConsumptionReport(id, filters);
 
     res.status(200).json(report);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/dry-run
+ * Execute workflow in dry-run mode (Story 3.4 - AC #2, #4)
+ */
+export async function dryRunWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    // Validate request body
+    const validationResult = DryRunRequestSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    // Execute dry-run
+    const result = await validationService.executeDryRun(id, validationResult.data);
+
+    // Get workflow details for validation result
+    const workflow = await prisma.workflow.findUnique({
+      where: { id },
+      select: { version: true },
+    });
+
+    // Store validation result in database
+    await prisma.workflowValidation.create({
+      data: {
+        workflowId: id,
+        workflowVersion: workflow?.version || 1,
+        validationType: 'dry-run',
+        result: result.success ? 'passed' : 'failed',
+        errors: result.errors as any,
+        warnings: result.warnings as any,
+        executionLog: result.executionTrace as any,
+        performanceMetrics: result.performanceAnalysis as any,
+        performedBy: userId,
+      },
+    });
+
+    logger.info(`Dry-run executed: workflow=${id}, success=${result.success}`);
+
+    res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/generate-test-data
+ * Generate test data for workflow testing (Story 3.4 - AC #3)
+ */
+export async function generateTestData(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+
+    // Validate request body
+    const validationResult = TestDataRequestSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const testData = await testDataService.generateTestData(id, validationResult.data);
+
+    logger.info(`Test data generated: workflow=${id}, scenario=${validationResult.data.scenario}`);
+
+    res.status(200).json(testData);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/v1/workflows/:id/validation-history
+ * Get validation history for workflow (Story 3.4 - AC #7)
+ */
+export async function getValidationHistory(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+
+    // Validate query parameters
+    const validationResult = ValidationHistoryQuerySchema.safeParse(req.query);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const { limit = 50, offset = 0, status, validationType } = validationResult.data;
+
+    const where: any = { workflowId: id };
+    if (status) {
+      where.result = status;
+    }
+    if (validationType) {
+      where.validationType = validationType;
+    }
+
+    const validations = await prisma.workflowValidation.findMany({
+      where,
+      include: {
+        user: {
+          select: {
+            name: true,
+            email: true,
+          },
+        },
+      },
+      orderBy: {
+        performedAt: 'desc',
+      },
+      take: limit,
+      skip: offset,
+    });
+
+    const total = await prisma.workflowValidation.count({ where });
+
+    res.status(200).json({
+      data: validations.map((v) => ({
+        id: v.id,
+        workflowId: v.workflowId,
+        workflowVersion: v.workflowVersion,
+        validationType: v.validationType,
+        result: v.result,
+        errorCount: Array.isArray(v.errors) ? v.errors.length : 0,
+        warningCount: Array.isArray(v.warnings) ? v.warnings.length : 0,
+        performedAt: v.performedAt,
+        performedBy: v.performedBy,
+        performedByName: v.user?.name,
+        errors: v.errors,
+        warnings: v.warnings,
+        executionLog: v.executionLog,
+        performanceMetrics: v.performanceMetrics,
+      })),
+      total,
+      limit,
+      offset,
+    });
   } catch (error) {
     next(error);
   }

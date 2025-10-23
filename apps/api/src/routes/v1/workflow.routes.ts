@@ -90,4 +90,25 @@ router.get(
   workflowController.getConsumptionReport
 );
 
+// Story 3.4: Workflow Validation and Testing Endpoints
+// Dry-run execution (Engineer and Admin only) - AC #2, #4
+router.post(
+  '/:id/dry-run',
+  authorize(['Engineer', 'Admin']),
+  workflowController.dryRunWorkflow
+);
+
+// Generate test data (Engineer and Admin only) - AC #3
+router.post(
+  '/:id/generate-test-data',
+  authorize(['Engineer', 'Admin']),
+  workflowController.generateTestData
+);
+
+// Validation history (All authenticated users can view) - AC #7
+router.get(
+  '/:id/validation-history',
+  workflowController.getValidationHistory
+);
+
 export default router;

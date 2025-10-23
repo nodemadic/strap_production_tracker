@@ -1183,4 +1183,352 @@ describe('Workflow Management API', () => {
       // This would only fail if someone bypasses the service layer
     });
   });
+
+  /**
+   * Story 3.4: Workflow Validation and Testing
+   * AC #1, #2, #3, #4, #5, #6, #7
+   */
+  describe('POST /api/v1/workflows/:id/dry-run', () => {
+    it('should execute dry-run successfully with Engineer role', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Dry-run Test Workflow' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Execute dry-run
+      const response = await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          parameters: { quantity: 1, hasReinforcement: true },
+        })
+        .expect(200);
+
+      expect(response.body).toHaveProperty('success');
+      expect(response.body).toHaveProperty('executionTrace');
+      expect(response.body).toHaveProperty('totalExecutionTime');
+      expect(response.body).toHaveProperty('performanceAnalysis');
+      expect(response.body.executionTrace).toBeInstanceOf(Array);
+      expect(response.body.executionTrace.length).toBeGreaterThan(0);
+    });
+
+    it('should fail dry-run with Technician role', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Dry-run Auth Test Workflow' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Try to execute dry-run as technician (should fail)
+      await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({
+          parameters: { quantity: 1 },
+        })
+        .expect(403);
+    });
+
+    it('should store validation results in database', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Dry-run Storage Test' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Execute dry-run
+      await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          parameters: { quantity: 1 },
+        })
+        .expect(200);
+
+      // Check validation was stored
+      const validations = await prisma.workflowValidation.findMany({
+        where: { workflowId },
+      });
+
+      expect(validations.length).toBeGreaterThan(0);
+      expect(validations[0].validationType).toBe('dry-run');
+      expect(validations[0].performedBy).toBe(engineerUser.id);
+    });
+
+    it('should include performance analysis in dry-run results', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Performance Analysis Test' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Execute dry-run
+      const response = await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          parameters: { quantity: 1 },
+        })
+        .expect(200);
+
+      expect(response.body.performanceAnalysis).toHaveProperty('bottlenecks');
+      expect(response.body.performanceAnalysis).toHaveProperty('estimatedTotalTime');
+      expect(response.body.performanceAnalysis.bottlenecks).toBeInstanceOf(Array);
+    });
+  });
+
+  describe('POST /api/v1/workflows/:id/generate-test-data', () => {
+    it('should generate test data for normal scenario', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Test Data Generation' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Generate test data
+      const response = await request(app)
+        .post(`/api/v1/workflows/${workflowId}/generate-test-data`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          scenario: 'normal',
+        })
+        .expect(200);
+
+      expect(response.body).toHaveProperty('components');
+      expect(response.body).toHaveProperty('strap');
+      expect(response.body).toHaveProperty('parameters');
+      expect(response.body.components).toBeInstanceOf(Array);
+      expect(response.body.strap.uid).toContain('TEST-NORMAL');
+    });
+
+    it('should generate test data for edge-case scenario', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Edge Case Test Data' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Generate test data
+      const response = await request(app)
+        .post(`/api/v1/workflows/${workflowId}/generate-test-data`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          scenario: 'edge-case',
+        })
+        .expect(200);
+
+      expect(response.body.strap.uid).toContain('TEST-EDGE-CASE');
+      expect(response.body.parameters.quantity).toBe(100); // Large batch
+    });
+
+    it('should generate test data for error scenario', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Error Scenario Test' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Generate test data
+      const response = await request(app)
+        .post(`/api/v1/workflows/${workflowId}/generate-test-data`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          scenario: 'error',
+        })
+        .expect(200);
+
+      expect(response.body.strap.uid).toContain('TEST-ERROR');
+      // Error scenario should have invalid parameters
+      expect(response.body.parameters.quantity).toBeLessThan(0);
+    });
+
+    it('should fail with Technician role', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Test Data Auth Test' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Try to generate test data as technician
+      await request(app)
+        .post(`/api/v1/workflows/${workflowId}/generate-test-data`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({
+          scenario: 'normal',
+        })
+        .expect(403);
+    });
+  });
+
+  describe('GET /api/v1/workflows/:id/validation-history', () => {
+    it('should retrieve validation history', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Validation History Test' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Execute dry-run to create validation entry
+      await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          parameters: { quantity: 1 },
+        })
+        .expect(200);
+
+      // Get validation history
+      const response = await request(app)
+        .get(`/api/v1/workflows/${workflowId}/validation-history`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body).toHaveProperty('validations');
+      expect(response.body).toHaveProperty('total');
+      expect(response.body.validations).toBeInstanceOf(Array);
+      expect(response.body.validations.length).toBeGreaterThan(0);
+      expect(response.body.validations[0]).toHaveProperty('validationType');
+      expect(response.body.validations[0]).toHaveProperty('result');
+      expect(response.body.validations[0]).toHaveProperty('performedAt');
+    });
+
+    it('should filter validation history by type', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'History Filter Test' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Execute dry-run
+      await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          parameters: { quantity: 1 },
+        })
+        .expect(200);
+
+      // Get validation history filtered by type
+      const response = await request(app)
+        .get(`/api/v1/workflows/${workflowId}/validation-history?validationType=dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.validations.length).toBeGreaterThan(0);
+      expect(response.body.validations[0].validationType).toBe('dry-run');
+    });
+
+    it('should allow Technicians to view validation history', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'History View Auth Test' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Execute dry-run
+      await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          parameters: { quantity: 1 },
+        })
+        .expect(200);
+
+      // Technician should be able to view history
+      const response = await request(app)
+        .get(`/api/v1/workflows/${workflowId}/validation-history`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(200);
+
+      expect(response.body.validations).toBeInstanceOf(Array);
+    });
+
+    it('should support pagination', async () => {
+      // Create workflow
+      const workflowResponse = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ ...validWorkflowData, name: 'Pagination Test' })
+        .expect(201);
+
+      const workflowId = workflowResponse.body.id;
+      createdWorkflowIds.push(workflowId);
+
+      // Execute dry-run multiple times
+      await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ parameters: { quantity: 1 } })
+        .expect(200);
+
+      await request(app)
+        .post(`/api/v1/workflows/${workflowId}/dry-run`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ parameters: { quantity: 2 } })
+        .expect(200);
+
+      // Get first page
+      const page1 = await request(app)
+        .get(`/api/v1/workflows/${workflowId}/validation-history?limit=1&offset=0`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(page1.body.validations.length).toBe(1);
+      expect(page1.body.total).toBeGreaterThanOrEqual(2);
+
+      // Get second page
+      const page2 = await request(app)
+        .get(`/api/v1/workflows/${workflowId}/validation-history?limit=1&offset=1`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(page2.body.validations.length).toBe(1);
+      expect(page1.body.validations[0].id).not.toBe(page2.body.validations[0].id);
+    });
+  });
 });

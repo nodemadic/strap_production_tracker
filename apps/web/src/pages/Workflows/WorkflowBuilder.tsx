@@ -1,7 +1,8 @@
 /**
  * Workflow Builder Page
  * Story 3.2: Drag-and-Drop Workflow Builder - Main Page
- * Integrates canvas, library, configuration panels
+ * Story 3.4: Workflow Validation and Testing - Integration
+ * Integrates canvas, library, configuration panels, validation, and testing
  */
 
 import React, { useEffect, useState } from 'react';
@@ -15,9 +16,11 @@ import {
   Paper,
   Alert,
   Chip,
+  Tabs,
+  Tab,
 } from '@mui/material';
-import { Save, PlayArrow, CloudDone, CloudQueue, Error as ErrorIcon, ContentCopy } from '@mui/icons-material';
-import { DragEndEvent } from '@dnd-kit/core';
+import { Save, PlayArrow, CloudDone, CloudQueue, Error as ErrorIcon, ContentCopy, CheckCircle } from '@mui/icons-material';
+import { DndContext, DragEndEvent } from '@dnd-kit/core';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import { workflowService } from '@/services/api/workflowService';
 import { WorkflowCanvas } from '@/components/workflow/WorkflowCanvas';
@@ -25,9 +28,14 @@ import { StepLibrary, StepType } from '@/components/workflow/StepLibrary';
 import { StepConfigPanel } from '@/components/workflow/StepConfigPanel';
 import { ConsumptionPreview } from '@/components/workflow/ConsumptionPreview';
 import { ResourceAllocationCheck } from '@/components/workflow/ResourceAllocationCheck';
+import { WorkflowValidationPanel } from '@/components/workflow/WorkflowValidationPanel';
+import { DryRunDebugger } from '@/components/workflow/DryRunDebugger';
+import { TestDataGenerator } from '@/components/workflow/TestDataGenerator';
+import { PerformanceAnalysis } from '@/components/workflow/PerformanceAnalysis';
+import { ValidationHistory } from '@/components/workflow/ValidationHistory';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useWorkflowValidation } from '@/hooks/useWorkflowValidation';
-import type { WorkflowStep } from '@shared/types/workflow';
+import type { WorkflowStep, TestDataRequest, DryRunRequest } from '@shared/types/workflow';
 
 /**
  * WorkflowBuilder - Main page for creating/editing workflows
@@ -46,10 +54,28 @@ export const WorkflowBuilder: React.FC = () => {
     validationWarnings,
     selectedStepId,
     setSelectedStep,
+    // Story 3.4: Validation and Testing state
+    validationResult,
+    dryRunResult,
+    validationHistory,
+    isValidating,
+    isRunningDryRun,
+    isLoadingHistory,
+    setValidationResult,
+    setDryRunResult,
+    setValidationHistory,
+    setValidating,
+    setRunningDryRun,
+    setLoadingHistory,
   } = useWorkflowStore();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [testDataResult, setTestDataResult] = useState<any>(null);
+  const [isGeneratingTestData, setIsGeneratingTestData] = useState(false);
+
+  // Story 3.4: Tab state for validation/testing section
+  const [validationTab, setValidationTab] = useState(0);
 
   // AC #7: Auto-save functionality
   const saveStatus = useAutoSave(id);
@@ -161,6 +187,99 @@ export const WorkflowBuilder: React.FC = () => {
     }
   };
 
+  /**
+   * Story 3.4: Validation and Testing Handlers
+   */
+
+  const handleValidate = async () => {
+    if (!currentWorkflow) return;
+
+    try {
+      setValidating(true);
+      const result = await workflowService.validateWorkflowComprehensive(currentWorkflow.id);
+      setValidationResult(result);
+    } catch (err: any) {
+      setError(err.message || 'Failed to validate workflow');
+    } finally {
+      setValidating(false);
+    }
+  };
+
+  const handleDryRun = async () => {
+    if (!currentWorkflow) return;
+
+    try {
+      setRunningDryRun(true);
+      const result = await workflowService.executeDryRun(currentWorkflow.id, {});
+      setDryRunResult(result);
+    } catch (err: any) {
+      setError(err.message || 'Failed to execute dry-run');
+    } finally {
+      setRunningDryRun(false);
+    }
+  };
+
+  const handleGenerateTestData = async (scenario: 'normal' | 'edge-case' | 'error', parameters?: Record<string, any>) => {
+    if (!currentWorkflow) return;
+
+    try {
+      setIsGeneratingTestData(true);
+      const result = await workflowService.generateTestData(currentWorkflow.id, { scenario, parameters });
+      setTestDataResult(result);
+    } catch (err: any) {
+      setError(err.message || 'Failed to generate test data');
+    } finally {
+      setIsGeneratingTestData(false);
+    }
+  };
+
+  const handleGenerateAndRunDryRun = async (scenario: 'normal' | 'edge-case' | 'error', parameters?: Record<string, any>) => {
+    if (!currentWorkflow) return;
+
+    try {
+      setIsGeneratingTestData(true);
+      const testData = await workflowService.generateTestData(currentWorkflow.id, { scenario, parameters });
+      setTestDataResult(testData);
+
+      setIsGeneratingTestData(false);
+      setRunningDryRun(true);
+
+      const dryRunRequest: DryRunRequest = {
+        testData,
+        parameters,
+      };
+
+      const result = await workflowService.executeDryRun(currentWorkflow.id, dryRunRequest);
+      setDryRunResult(result);
+    } catch (err: any) {
+      setError(err.message || 'Failed to generate test data and run dry-run');
+    } finally {
+      setIsGeneratingTestData(false);
+      setRunningDryRun(false);
+    }
+  };
+
+  const handleRefreshHistory = async () => {
+    if (!currentWorkflow) return;
+
+    try {
+      setLoadingHistory(true);
+      const history = await workflowService.getValidationHistory(currentWorkflow.id);
+      setValidationHistory(history);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load validation history');
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  // Load validation history on mount
+  useEffect(() => {
+    if (currentWorkflow?.id) {
+      handleRefreshHistory();
+    }
+  }, [currentWorkflow?.id]);
+
   if (loading && !currentWorkflow) {
     return (
       <Container>
@@ -260,29 +379,30 @@ export const WorkflowBuilder: React.FC = () => {
           </Alert>
         )}
 
-        {/* Main Content */}
-        <Grid container spacing={3}>
-          {/* Left: Step Library */}
-          <Grid item xs={3}>
-            <StepLibrary />
-          </Grid>
+        {/* Main Content - Wrapped in DndContext for drag and drop */}
+        <DndContext onDragEnd={handleDragEnd}>
+          <Grid container spacing={3}>
+            {/* Left: Step Library */}
+            <Grid item xs={3}>
+              <StepLibrary />
+            </Grid>
 
-          {/* Center: Canvas */}
-          <Grid item xs={6}>
-            <WorkflowCanvas
-              workflowId={currentWorkflow?.id}
-              steps={Array.from(steps.values())}
-              onStepClick={setSelectedStep}
-              onDragEnd={handleDragEnd}
-              validationErrors={validationErrors}
-            />
-          </Grid>
+            {/* Center: Canvas */}
+            <Grid item xs={6}>
+              <WorkflowCanvas
+                workflowId={currentWorkflow?.id}
+                steps={Array.from(steps.values())}
+                onStepClick={setSelectedStep}
+                validationErrors={validationErrors}
+              />
+            </Grid>
 
-          {/* Right: Configuration Panel */}
-          <Grid item xs={3}>
-            <StepConfigPanel stepId={selectedStepId} />
+            {/* Right: Configuration Panel */}
+            <Grid item xs={3}>
+              <StepConfigPanel stepId={selectedStepId} />
+            </Grid>
           </Grid>
-        </Grid>
+        </DndContext>
 
         {/* Story 3.3: Resource Consumption Preview and Validation */}
         {currentWorkflow && (
@@ -301,6 +421,73 @@ export const WorkflowBuilder: React.FC = () => {
               <ResourceAllocationCheck workflowId={currentWorkflow.id} />
             </Grid>
           </Grid>
+        )}
+
+        {/* Story 3.4: Validation and Testing Section */}
+        {currentWorkflow && (
+          <Box mt={4}>
+            <Paper elevation={2} sx={{ p: 2 }}>
+              <Typography variant="h5" fontWeight="bold" gutterBottom>
+                Validation & Testing
+              </Typography>
+
+              <Tabs value={validationTab} onChange={(_e, newValue) => setValidationTab(newValue)} sx={{ borderBottom: 1, borderColor: 'divider' }}>
+                <Tab label="Validation" />
+                <Tab label="Dry-Run Debugger" />
+                <Tab label="Test Data Generator" />
+                <Tab label="Performance Analysis" />
+                <Tab label="Validation History" />
+              </Tabs>
+
+              <Box sx={{ mt: 3 }}>
+                {/* Tab 0: Validation Panel */}
+                {validationTab === 0 && (
+                  <WorkflowValidationPanel
+                    workflowId={currentWorkflow.id}
+                    validationResult={validationResult}
+                    isValidating={isValidating}
+                    onValidate={handleValidate}
+                  />
+                )}
+
+                {/* Tab 1: Dry-Run Debugger */}
+                {validationTab === 1 && (
+                  <DryRunDebugger
+                    dryRunResult={dryRunResult}
+                    isRunning={isRunningDryRun}
+                    onExecute={handleDryRun}
+                  />
+                )}
+
+                {/* Tab 2: Test Data Generator */}
+                {validationTab === 2 && (
+                  <TestDataGenerator
+                    workflowId={currentWorkflow.id}
+                    productLine={currentWorkflow.productLine}
+                    testDataResult={testDataResult}
+                    isGenerating={isGeneratingTestData}
+                    onGenerate={handleGenerateTestData}
+                    onGenerateAndRun={handleGenerateAndRunDryRun}
+                  />
+                )}
+
+                {/* Tab 3: Performance Analysis */}
+                {validationTab === 3 && (
+                  <PerformanceAnalysis dryRunResult={dryRunResult} />
+                )}
+
+                {/* Tab 4: Validation History */}
+                {validationTab === 4 && (
+                  <ValidationHistory
+                    workflowId={currentWorkflow.id}
+                    history={validationHistory}
+                    isLoading={isLoadingHistory}
+                    onRefresh={handleRefreshHistory}
+                  />
+                )}
+              </Box>
+            </Paper>
+          </Box>
         )}
       </Box>
     </Container>

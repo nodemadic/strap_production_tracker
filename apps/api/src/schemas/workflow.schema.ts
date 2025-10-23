@@ -140,6 +140,36 @@ export const AdvanceStrapSchema = z.object({
   consumptionOverrides: z.array(ConsumptionOverrideSchema).optional(),
 });
 
+// Story 3.4: Validation and Testing Schemas
+
+// Dry-Run Request Schema (AC #2, #4)
+export const DryRunRequestSchema = z.object({
+  testData: z.any().optional(),
+  parameters: z.record(z.any()).optional(),
+});
+
+// Test Data Request Schema (AC #3)
+export const TestDataRequestSchema = z.object({
+  scenario: z.enum(['normal', 'edge-case', 'error']),
+  parameters: z.record(z.any()).optional(),
+});
+
+// Validation History Query Schema (AC #7)
+export const ValidationHistoryQuerySchema = z.object({
+  limit: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .pipe(z.number().int().positive().max(100))
+    .optional(),
+  offset: z
+    .string()
+    .transform((val) => parseInt(val, 10))
+    .pipe(z.number().int().nonnegative())
+    .optional(),
+  status: z.enum(['passed', 'failed', 'warning']).optional(),
+  validationType: z.string().optional(),
+});
+
 // Export types inferred from schemas
 export type CreateWorkflowInput = z.infer<typeof CreateWorkflowSchema>;
 export type UpdateWorkflowInput = z.infer<typeof UpdateWorkflowSchema>;
@@ -149,3 +179,6 @@ export type ValidateResourcesInput = z.infer<typeof ValidateResourcesSchema>;
 export type ConsumptionReportQueryInput = z.infer<typeof ConsumptionReportQuerySchema>;
 export type ConsumptionOverrideInput = z.infer<typeof ConsumptionOverrideSchema>;
 export type AdvanceStrapInput = z.infer<typeof AdvanceStrapSchema>;
+export type DryRunRequestInput = z.infer<typeof DryRunRequestSchema>;
+export type TestDataRequestInput = z.infer<typeof TestDataRequestSchema>;
+export type ValidationHistoryQueryInput = z.infer<typeof ValidationHistoryQuerySchema>;

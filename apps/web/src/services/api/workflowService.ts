@@ -17,6 +17,12 @@ import type {
   ValidateResourcesResponse,
   ConsumptionReportRequest,
   ConsumptionReportResponse,
+  DryRunRequest,
+  DryRunResult,
+  TestDataRequest,
+  TestDataResult,
+  ValidationHistoryEntry,
+  ValidationHistoryFilters,
 } from '@shared/types/workflow';
 
 const WORKFLOW_BASE_URL = '/workflows';
@@ -179,6 +185,64 @@ export const getConsumptionReport = async (
 };
 
 /**
+ * Story 3.4: Workflow Validation and Testing
+ */
+
+/**
+ * Validate workflow comprehensively (Story 3.4 - AC #1, #6)
+ */
+export const validateWorkflowComprehensive = async (
+  id: string
+): Promise<WorkflowValidationResult> => {
+  const response = await apiClient.post<WorkflowValidationResult>(
+    `${WORKFLOW_BASE_URL}/${id}/validate`
+  );
+  return response.data;
+};
+
+/**
+ * Execute workflow in dry-run mode (Story 3.4 - AC #2, #4, #5)
+ */
+export const executeDryRun = async (
+  id: string,
+  request: DryRunRequest = {}
+): Promise<DryRunResult> => {
+  const response = await apiClient.post<DryRunResult>(
+    `${WORKFLOW_BASE_URL}/${id}/dry-run`,
+    request
+  );
+  return response.data;
+};
+
+/**
+ * Generate test data for workflow simulation (Story 3.4 - AC #3)
+ */
+export const generateTestData = async (
+  id: string,
+  request: TestDataRequest
+): Promise<TestDataResult> => {
+  const response = await apiClient.post<TestDataResult>(
+    `${WORKFLOW_BASE_URL}/${id}/generate-test-data`,
+    request
+  );
+  return response.data;
+};
+
+/**
+ * Get validation history for audit trail (Story 3.4 - AC #7)
+ */
+export const getValidationHistory = async (
+  id: string,
+  filters?: ValidationHistoryFilters
+): Promise<ValidationHistoryEntry[]> => {
+  const response = await apiClient.get<{ data: ValidationHistoryEntry[] }>(
+    `${WORKFLOW_BASE_URL}/${id}/validation-history`,
+    { params: filters }
+  );
+  return response.data.data;
+};
+
+/**
  * Workflow Service object for easier import
  */
 export const workflowService = {
@@ -194,6 +258,11 @@ export const workflowService = {
   previewConsumption,
   validateResources,
   getConsumptionReport,
+  // Story 3.4: Validation and Testing
+  validateWorkflowComprehensive,
+  executeDryRun,
+  generateTestData,
+  getValidationHistory,
 };
 
 export default workflowService;

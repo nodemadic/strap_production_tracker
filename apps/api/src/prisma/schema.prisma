@@ -115,6 +115,7 @@ model User {
   updatedOrders          Order[]                    @relation("OrderUpdater")
   createdSnapshots       InventorySnapshot[]
   compatibilityRules     ComponentCompatibility[]
+  workflowValidations    WorkflowValidation[]       @relation("ValidationPerformer")
 
   @@index([email])
   @@index([role, isActive])
@@ -218,14 +219,38 @@ model Workflow {
   updatedBy   String?  @map("updated_by")
 
   // Relations
-  creator     User?    @relation("WorkflowCreator", fields: [createdBy], references: [id])
-  updater     User?    @relation("WorkflowUpdater", fields: [updatedBy], references: [id])
+  creator     User?                @relation("WorkflowCreator", fields: [createdBy], references: [id])
+  updater     User?                @relation("WorkflowUpdater", fields: [updatedBy], references: [id])
   straps      Strap[]
+  validations WorkflowValidation[]
 
   @@unique([name, version])
   @@index([productLine, isActive], name: "idx_workflows_active")
   @@index([productLine, isDefault], name: "idx_workflows_default")
   @@map("workflows")
+}
+
+model WorkflowValidation {
+  id                 String   @id @default(uuid())
+  workflowId         String   @map("workflow_id")
+  workflowVersion    Int      @map("workflow_version")
+  validationType     String   @map("validation_type") // "full", "dry-run", "compatibility"
+  result             String   // "passed", "failed", "warning"
+  errors             Json?    // Array of error messages
+  warnings           Json?    // Array of warning messages
+  executionLog       Json?    @map("execution_log") // Dry-run execution trace (optional)
+  performanceMetrics Json?    @map("performance_metrics") // Performance analysis results
+
+  performedAt        DateTime @default(now()) @map("performed_at")
+  performedBy        String   @map("performed_by")
+
+  // Relations
+  workflow           Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  user               User     @relation("ValidationPerformer", fields: [performedBy], references: [id])
+
+  @@index([workflowId, validationType])
+  @@index([performedAt])
+  @@map("workflow_validations")
 }
 
 model Strap {

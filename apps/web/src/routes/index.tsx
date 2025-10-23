@@ -9,6 +9,7 @@ import { InventoryDashboardTest } from '@/pages/Inventory/InventoryDashboardTest
 import { PCBFlashingPage } from '@/pages/Inventory/PCBFlashing';
 import { CompatibilityPage } from '@/pages/Inventory/Compatibility';
 import { WorkflowBuilder } from '@/pages/Workflows/WorkflowBuilder';
+import { WorkflowsPage } from '@/pages/Workflows/WorkflowsPage';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -55,15 +56,7 @@ export const AppRouter = () => {
           {/* Workflow routes - Engineer/Admin only */}
           <Route element={<AuthGuard requiredRole={['Engineer', 'Admin']} />}>
             <Route element={<MainLayout />}>
-              <Route
-                path="/workflows"
-                element={
-                  <PlaceholderPage
-                    title="Workflows"
-                    description="Workflow template management"
-                  />
-                }
-              />
+              <Route path="/workflows" element={<WorkflowsPage />} />
               <Route path="/workflows/new" element={<WorkflowBuilder />} />
               <Route path="/workflows/:id/edit" element={<WorkflowBuilder />} />
             </Route>

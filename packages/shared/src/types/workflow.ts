@@ -189,3 +189,86 @@ export interface AdvanceStrapRequest {
   notes?: string;
   consumptionOverrides?: ConsumptionOverride[];
 }
+
+// Story 3.4: Workflow Validation and Testing Types
+
+// Dry-Run Types (AC #2, #4)
+export interface StepSnapshot {
+  stepIndex: number;
+  stepName: string;
+  timestamp: Date;
+  inventoryState: Record<string, number>; // componentId -> quantity
+  strapState: {
+    currentStepIndex: number;
+    status: string;
+    components: any[];
+    pcbAssigned: boolean;
+  };
+  performanceMetrics: {
+    executionTime: number; // milliseconds
+    complexityScore: number;
+  };
+}
+
+export interface DryRunRequest {
+  testData?: any;
+  parameters?: Record<string, any>;
+}
+
+export interface DryRunResult {
+  success: boolean;
+  executionTrace: StepSnapshot[];
+  totalExecutionTime: number;
+  errors: string[];
+  warnings: string[];
+  performanceAnalysis: {
+    bottlenecks: Array<{
+      stepIndex: number;
+      reason: string;
+      executionTime: number;
+    }>;
+    estimatedTotalTime: number;
+  };
+}
+
+// Test Data Generation Types (AC #3)
+export interface TestDataRequest {
+  scenario: 'normal' | 'edge-case' | 'error';
+  parameters?: Record<string, any>;
+}
+
+export interface TestDataResult {
+  components: Array<{
+    id: string;
+    sku: string;
+    name: string;
+    currentStock: number;
+  }>;
+  strap: {
+    uid?: string;
+    productLine: ProductLine;
+    parameters?: Record<string, any>;
+  };
+  parameters: Record<string, any>;
+}
+
+// Validation History Types (AC #7)
+export interface ValidationHistoryEntry {
+  id: string;
+  workflowId: string;
+  workflowVersion: number;
+  validationType: string;
+  result: 'passed' | 'failed' | 'warning';
+  errorCount: number;
+  warningCount: number;
+  performedAt: Date;
+  performedBy: string;
+  performedByName?: string;
+}
+
+export interface ValidationHistoryFilters {
+  limit?: number;
+  offset?: number;
+  status?: 'passed' | 'failed' | 'warning';
+  validationType?: string;
+}
