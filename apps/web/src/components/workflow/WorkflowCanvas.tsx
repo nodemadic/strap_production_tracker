@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { DndContext, DragEndEvent, useDroppable } from '@dnd-kit/core';
+import { useDroppable } from '@dnd-kit/core';
 import { Box, Paper } from '@mui/material';
 import type { WorkflowStep, ValidationError } from '@shared/types/workflow';
 import { StepBlock } from './StepBlock';
@@ -15,17 +15,16 @@ interface WorkflowCanvasProps {
   workflowId?: string;
   steps: WorkflowStep[];
   onStepClick: (stepId: string) => void;
-  onDragEnd: (event: DragEndEvent) => void;
   validationErrors?: ValidationError[];
 }
 
 /**
  * WorkflowCanvas - Main drag-and-drop canvas for workflow design
+ * Note: DndContext should wrap this component from parent
  */
 export const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({
   steps,
   onStepClick,
-  onDragEnd,
   validationErrors = [],
 }) => {
   const { setNodeRef } = useDroppable({
@@ -37,50 +36,48 @@ export const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({
   const sortedSteps = [...steps].sort((a, b) => a.order - b.order);
 
   return (
-    <DndContext onDragEnd={onDragEnd}>
-      <Paper
-        ref={setNodeRef}
-        sx={{
-          minHeight: '600px',
-          p: 3,
-          bgcolor: 'grey.50',
-          position: 'relative',
-        }}
-      >
-        {/* Render steps */}
-        <Box display="flex" flexDirection="column" gap={2}>
-          {sortedSteps.map((step, index) => (
-            <React.Fragment key={step.id}>
-              <StepBlock
-                step={step}
-                onClick={() => onStepClick(step.id)}
-                hasError={validationErrors.some(e => e.stepId === step.id)}
+    <Paper
+      ref={setNodeRef}
+      sx={{
+        minHeight: '600px',
+        p: 3,
+        bgcolor: 'grey.50',
+        position: 'relative',
+      }}
+    >
+      {/* Render steps */}
+      <Box display="flex" flexDirection="column" gap={2}>
+        {sortedSteps.map((step, index) => (
+          <React.Fragment key={step.id}>
+            <StepBlock
+              step={step}
+              onClick={() => onStepClick(step.id)}
+              hasError={validationErrors.some(e => e.stepId === step.id)}
+            />
+
+            {/* Connection line between steps */}
+            {index < sortedSteps.length - 1 && (
+              <ConnectionLine
+                fromStepId={step.id}
+                toStepId={sortedSteps[index + 1].id}
               />
+            )}
+          </React.Fragment>
+        ))}
+      </Box>
 
-              {/* Connection line between steps */}
-              {index < sortedSteps.length - 1 && (
-                <ConnectionLine
-                  fromStepId={step.id}
-                  toStepId={sortedSteps[index + 1].id}
-                />
-              )}
-            </React.Fragment>
-          ))}
+      {/* Empty state */}
+      {steps.length === 0 && (
+        <Box
+          display="flex"
+          alignItems="center"
+          justifyContent="center"
+          height="100%"
+          color="text.secondary"
+        >
+          Drag steps from the library to build your workflow
         </Box>
-
-        {/* Empty state */}
-        {steps.length === 0 && (
-          <Box
-            display="flex"
-            alignItems="center"
-            justifyContent="center"
-            height="100%"
-            color="text.secondary"
-          >
-            Drag steps from the library to build your workflow
-          </Box>
-        )}
-      </Paper>
-    </DndContext>
+      )}
+    </Paper>
   );
 };

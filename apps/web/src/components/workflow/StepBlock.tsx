@@ -52,8 +52,6 @@ export const StepBlock: React.FC<StepBlockProps> = React.memo(({ step, onClick, 
     <Card
       ref={setNodeRef}
       style={style}
-      {...listeners}
-      {...attributes}
       onClick={onClick}
       sx={{
         cursor: 'pointer',

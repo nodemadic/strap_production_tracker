@@ -14,6 +14,9 @@ import type {
   ValidationWarning,
   PreviewConsumptionResponse,
   ValidateResourcesResponse,
+  WorkflowValidationResult,
+  DryRunResult,
+  ValidationHistoryEntry,
 } from '@shared/types/workflow';
 
 // Enable Map/Set support in Immer
@@ -34,6 +37,14 @@ interface WorkflowState {
   consumptionPreview: PreviewConsumptionResponse | null;
   resourceValidation: ValidateResourcesResponse | null;
   isLoadingConsumption: boolean;
+
+  // Story 3.4: Validation and Testing state
+  validationResult: WorkflowValidationResult | null;
+  dryRunResult: DryRunResult | null;
+  validationHistory: ValidationHistoryEntry[];
+  isValidating: boolean;
+  isRunningDryRun: boolean;
+  isLoadingHistory: boolean;
 
   // UI state
   isDirty: boolean;
@@ -60,6 +71,14 @@ interface WorkflowState {
   setConsumptionPreview: (preview: PreviewConsumptionResponse | null) => void;
   setResourceValidation: (validation: ValidateResourcesResponse | null) => void;
   setLoadingConsumption: (isLoading: boolean) => void;
+
+  // Story 3.4: Validation and Testing actions
+  setValidationResult: (result: WorkflowValidationResult | null) => void;
+  setDryRunResult: (result: DryRunResult | null) => void;
+  setValidationHistory: (history: ValidationHistoryEntry[]) => void;
+  setValidating: (isValidating: boolean) => void;
+  setRunningDryRun: (isRunning: boolean) => void;
+  setLoadingHistory: (isLoading: boolean) => void;
 }
 
 const initialState = {
@@ -70,6 +89,13 @@ const initialState = {
   consumptionPreview: null,
   resourceValidation: null,
   isLoadingConsumption: false,
+  // Story 3.4: Validation and Testing state
+  validationResult: null,
+  dryRunResult: null,
+  validationHistory: [],
+  isValidating: false,
+  isRunningDryRun: false,
+  isLoadingHistory: false,
   isDirty: false,
   lastSaved: null,
   selectedStepId: null,
@@ -226,6 +252,43 @@ export const useWorkflowStore = create<WorkflowState>()(
     setLoadingConsumption: (isLoading) => {
       set((state) => {
         state.isLoadingConsumption = isLoading;
+      });
+    },
+
+    // Story 3.4: Validation and Testing actions
+    setValidationResult: (result) => {
+      set((state) => {
+        state.validationResult = result;
+      });
+    },
+
+    setDryRunResult: (result) => {
+      set((state) => {
+        state.dryRunResult = result;
+      });
+    },
+
+    setValidationHistory: (history) => {
+      set((state) => {
+        state.validationHistory = history;
+      });
+    },
+
+    setValidating: (isValidating) => {
+      set((state) => {
+        state.isValidating = isValidating;
+      });
+    },
+
+    setRunningDryRun: (isRunning) => {
+      set((state) => {
+        state.isRunningDryRun = isRunning;
+      });
+    },
+
+    setLoadingHistory: (isLoading) => {
+      set((state) => {
+        state.isLoadingHistory = isLoading;
       });
     },
   }))

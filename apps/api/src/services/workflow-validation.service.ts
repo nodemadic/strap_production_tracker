@@ -3,7 +3,9 @@
  * Story 3.2: Drag-and-Drop Workflow Builder
  * AC #4 - Comprehensive workflow validation with errors and warnings
  * Story 3.3: Resource Consumption Configuration
- * AC #2, #3, #4, #5 - Formula evaluation, consumption preview, resource validation
+ * AC #2, #3, #4, #5 - Formula evaluation, consumption preview, resources validation
+ * Story 3.4: Workflow Validation and Testing
+ * AC #1, #2, #4, #5, #6 - Dry-run execution, performance analysis, comprehensive validation
  */
 
 import { Parser } from 'expr-eval';
@@ -15,6 +17,9 @@ import type {
   ComponentConsumption,
   PreviewConsumptionResponse,
   ValidateResourcesResponse,
+  DryRunRequest,
+  DryRunResult,
+  StepSnapshot,
 } from '@strap-tracker/shared/types/workflow';
 import { ComponentRepository } from '../repositories/component.repository';
 import { ComponentCompatibilityRepository } from '../repositories/component-compatibility.repository';
@@ -374,19 +379,6 @@ export class WorkflowValidationService {
   }
 
   /**
-   * Builds evaluation context from workflow parameters and step history
-   */
-  private buildContext(
-    parameters?: Record<string, any>,
-    stepHistory?: any[]
-  ): Record<string, any> {
-    return {
-      ...(parameters || {}),
-      step: stepHistory || [],
-    };
-  }
-
-  /**
    * Story 3.3: Preview consumption for a workflow
    * AC #3: Consumption preview shows total resources needed before execution
    */
@@ -556,6 +548,281 @@ export class WorkflowValidationService {
       available,
       components: componentRequirements,
       maxBatchSize,
+    };
+  }
+
+  /**
+   * Story 3.4: Dry-run execution engine
+   * AC #2, #4: Execute workflow without database commits and capture state snapshots
+   */
+  async executeDryRun(
+    workflowId: string,
+    request: DryRunRequest = {}
+  ): Promise<DryRunResult> {
+    const startTime = Date.now();
+
+    // Fetch workflow
+    const workflow = await prisma.workflow.findUnique({
+      where: { id: workflowId },
+    });
+
+    if (!workflow) {
+      throw new AppError('Workflow not found', 404);
+    }
+
+    const steps = workflow.steps as unknown as WorkflowStep[];
+    const context = request.parameters || {};
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const executionTrace: StepSnapshot[] = [];
+
+    // Initialize virtual inventory state from test data or real inventory
+    const inventoryState: Record<string, number> = {};
+
+    // Load inventory state
+    if (request.testData?.components) {
+      // Use test data
+      for (const comp of request.testData.components) {
+        inventoryState[comp.id] = comp.currentStock || 0;
+      }
+    } else {
+      // Load real inventory
+      const componentIds = new Set<string>();
+      for (const step of steps) {
+        for (const rc of step.requiredComponents || []) {
+          componentIds.add(rc.componentId);
+        }
+        for (const cc of step.conditionalComponents || []) {
+          componentIds.add(cc.componentId);
+        }
+      }
+
+      const components = await prisma.component.findMany({
+        where: { id: { in: Array.from(componentIds) } },
+        select: { id: true, currentStock: true },
+      });
+
+      for (const comp of components) {
+        inventoryState[comp.id] = Number(comp.currentStock);
+      }
+    }
+
+    // Initialize strap state
+    const strapState = {
+      currentStepIndex: 0,
+      status: 'In Progress',
+      components: [] as any[],
+      pcbAssigned: false,
+    };
+
+    // Execute each step
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      const stepStartTime = Date.now();
+
+      try {
+        // Process required components
+        for (const rc of step.requiredComponents || []) {
+          if (rc.consumeOnComplete) {
+            const quantity = this.resolveQuantity(rc.quantity, context);
+
+            if (!inventoryState[rc.componentId]) {
+              inventoryState[rc.componentId] = 0;
+            }
+
+            // Check if sufficient inventory
+            if (inventoryState[rc.componentId] < quantity) {
+              errors.push(
+                `Insufficient inventory for component ${rc.componentId} at step ${i}: needed ${quantity}, available ${inventoryState[rc.componentId]}`
+              );
+            } else {
+              // Consume inventory (virtually)
+              inventoryState[rc.componentId] -= quantity;
+              strapState.components.push({
+                componentId: rc.componentId,
+                quantity,
+                stepIndex: i,
+              });
+            }
+          }
+        }
+
+        // Process conditional components
+        for (const cc of step.conditionalComponents || []) {
+          if (this.shouldConsumeComponent(cc.condition, context)) {
+            if (cc.consumeOnComplete) {
+              const quantity = this.resolveQuantity(cc.quantity, context);
+
+              if (!inventoryState[cc.componentId]) {
+                inventoryState[cc.componentId] = 0;
+              }
+
+              if (inventoryState[cc.componentId] < quantity) {
+                errors.push(
+                  `Insufficient inventory for conditional component ${cc.componentId} at step ${i}: needed ${quantity}, available ${inventoryState[cc.componentId]}`
+                );
+              } else {
+                inventoryState[cc.componentId] -= quantity;
+                strapState.components.push({
+                  componentId: cc.componentId,
+                  quantity,
+                  stepIndex: i,
+                  conditional: true,
+                });
+              }
+            }
+          }
+        }
+
+        // Handle PCB assignment
+        if (step.type === 'PCBAssignment') {
+          strapState.pcbAssigned = true;
+        }
+
+        // Update strap state
+        strapState.currentStepIndex = i;
+
+        const stepEndTime = Date.now();
+        const executionTime = stepEndTime - stepStartTime;
+
+        // Calculate complexity score
+        const complexityScore = this.calculateStepComplexity(step);
+
+        // Capture snapshot
+        executionTrace.push({
+          stepIndex: i,
+          stepName: step.name,
+          timestamp: new Date(),
+          inventoryState: { ...inventoryState },
+          strapState: { ...strapState },
+          performanceMetrics: {
+            executionTime,
+            complexityScore,
+          },
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Unknown error';
+        errors.push(`Error executing step ${i} (${step.name}): ${message}`);
+      }
+    }
+
+    const totalExecutionTime = Date.now() - startTime;
+
+    // Perform performance analysis
+    const performanceAnalysis = this.analyzePerformance(executionTrace, steps);
+
+    return {
+      success: errors.length === 0,
+      executionTrace,
+      totalExecutionTime,
+      errors,
+      warnings,
+      performanceAnalysis,
+    };
+  }
+
+  /**
+   * Story 3.4: Calculate complexity score for a step
+   * AC #5: Performance analysis
+   */
+  private calculateStepComplexity(step: WorkflowStep): number {
+    let complexity = 1; // Base complexity
+
+    // Add complexity for required components
+    complexity += (step.requiredComponents?.length || 0) * 2;
+
+    // Add complexity for conditional components
+    complexity += (step.conditionalComponents?.length || 0) * 3;
+
+    // Add complexity for formulas
+    for (const rc of step.requiredComponents || []) {
+      if (typeof rc.quantity === 'string') {
+        complexity += rc.quantity.length / 10; // Formula complexity
+      }
+    }
+
+    for (const cc of step.conditionalComponents || []) {
+      if (typeof cc.quantity === 'string') {
+        complexity += cc.quantity.length / 10;
+      }
+      complexity += cc.condition.length / 10; // Condition complexity
+    }
+
+    return Math.round(complexity);
+  }
+
+  /**
+   * Story 3.4: Analyze performance and identify bottlenecks
+   * AC #5: Performance analysis identifies potential bottlenecks
+   */
+  private analyzePerformance(
+    executionTrace: StepSnapshot[],
+    steps: WorkflowStep[]
+  ): DryRunResult['performanceAnalysis'] {
+    const bottlenecks: Array<{
+      stepIndex: number;
+      reason: string;
+      executionTime: number;
+    }> = [];
+
+    // Calculate threshold for bottleneck (e.g., > 500ms or > 2x average)
+    const avgExecutionTime =
+      executionTrace.reduce(
+        (sum, snapshot) => sum + snapshot.performanceMetrics.executionTime,
+        0
+      ) / executionTrace.length;
+    const threshold = Math.max(500, avgExecutionTime * 2);
+
+    // Identify bottlenecks
+    for (const snapshot of executionTrace) {
+      const step = steps[snapshot.stepIndex];
+      const reasons: string[] = [];
+
+      // Check execution time
+      if (snapshot.performanceMetrics.executionTime > threshold) {
+        reasons.push(
+          `High execution time: ${snapshot.performanceMetrics.executionTime}ms`
+        );
+      }
+
+      // Check complexity
+      if (snapshot.performanceMetrics.complexityScore > 20) {
+        reasons.push(
+          `High complexity score: ${snapshot.performanceMetrics.complexityScore}`
+        );
+      }
+
+      // Check for large component lists
+      if ((step.requiredComponents?.length || 0) > 50) {
+        reasons.push(`Large inventory check: ${step.requiredComponents?.length} components`);
+      }
+
+      // Check for complex formulas
+      for (const rc of step.requiredComponents || []) {
+        if (typeof rc.quantity === 'string' && rc.quantity.length > 100) {
+          reasons.push('Complex formula detected');
+          break;
+        }
+      }
+
+      if (reasons.length > 0) {
+        bottlenecks.push({
+          stepIndex: snapshot.stepIndex,
+          reason: reasons.join('; '),
+          executionTime: snapshot.performanceMetrics.executionTime,
+        });
+      }
+    }
+
+    // Calculate estimated total time
+    const estimatedTotalTime = steps.reduce(
+      (sum, step) => sum + step.estimatedDuration,
+      0
+    );
+
+    return {
+      bottlenecks,
+      estimatedTotalTime,
     };
   }
 }

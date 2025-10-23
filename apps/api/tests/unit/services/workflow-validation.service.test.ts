@@ -436,4 +436,199 @@ describe('WorkflowValidationService', () => {
   });
 
   // Note: validateStepStructure is a private method, tested indirectly through validateWorkflow
+
+  describe('executeDryRun', () => {
+    const mockWorkflow = {
+      id: 'workflow-1',
+      name: 'Test Workflow',
+      steps: [
+        {
+          id: 'step-1',
+          order: 0,
+          name: 'Assembly',
+          type: StepType.ResourceConsumption,
+          requiredComponents: [
+            { componentId: 'comp-1', quantity: 5, consumeOnComplete: true },
+            { componentId: 'comp-2', quantity: 3, consumeOnComplete: true }
+          ],
+          estimatedDuration: 30
+        },
+        {
+          id: 'step-2',
+          order: 1,
+          name: 'Testing',
+          type: StepType.QualityGate,
+          requiredComponents: [],
+          estimatedDuration: 15
+        },
+        {
+          id: 'step-3',
+          order: 2,
+          name: 'PCB Assignment',
+          type: StepType.PCBAssignment,
+          requiredComponents: [
+            { componentId: 'comp-1', quantity: 2, consumeOnComplete: true }
+          ],
+          estimatedDuration: 10
+        }
+      ]
+    };
+
+    beforeEach(() => {
+      (prisma.workflow.findUnique as jest.Mock).mockResolvedValue(mockWorkflow);
+    });
+
+    it('should execute workflow dry-run without database commits', async () => {
+      const testData = {
+        components: [
+          { id: 'comp-1', currentStock: 100 },
+          { id: 'comp-2', currentStock: 50 }
+        ]
+      };
+
+      const result = await service.executeDryRun('workflow-1', { testData });
+
+      expect(result.success).toBe(true);
+      expect(result.executionTrace).toHaveLength(3);
+      expect(result.errors).toHaveLength(0);
+    });
+
+    it('should capture state snapshots at each step', async () => {
+      const testData = {
+        components: [
+          { id: 'comp-1', currentStock: 100 },
+          { id: 'comp-2', currentStock: 50 }
+        ]
+      };
+
+      const result = await service.executeDryRun('workflow-1', { testData });
+
+      expect(result.executionTrace[0]).toMatchObject({
+        stepIndex: 0,
+        stepName: 'Assembly',
+      });
+      expect(result.executionTrace[0].inventoryState['comp-1']).toBe(95); // 100 - 5
+      expect(result.executionTrace[0].inventoryState['comp-2']).toBe(47); // 50 - 3
+
+      expect(result.executionTrace[2]).toMatchObject({
+        stepIndex: 2,
+        stepName: 'PCB Assignment',
+      });
+      expect(result.executionTrace[2].strapState.pcbAssigned).toBe(true);
+    });
+
+    it('should detect insufficient inventory during dry-run', async () => {
+      const testData = {
+        components: [
+          { id: 'comp-1', currentStock: 3 }, // Not enough
+          { id: 'comp-2', currentStock: 50 }
+        ]
+      };
+
+      const result = await service.executeDryRun('workflow-1', { testData });
+
+      expect(result.success).toBe(false);
+      expect(result.errors.length).toBeGreaterThan(0);
+      expect(result.errors[0]).toContain('Insufficient inventory');
+    });
+
+    it('should evaluate formulas during dry-run', async () => {
+      const workflowWithFormula = {
+        ...mockWorkflow,
+        steps: [
+          {
+            ...mockWorkflow.steps[0],
+            requiredComponents: [
+              { componentId: 'comp-1', quantity: '2 * quantity', consumeOnComplete: true }
+            ]
+          }
+        ]
+      };
+      (prisma.workflow.findUnique as jest.Mock).mockResolvedValue(workflowWithFormula);
+
+      const testData = {
+        components: [
+          { id: 'comp-1', currentStock: 100 }
+        ]
+      };
+
+      const result = await service.executeDryRun('workflow-1', {
+        testData,
+        parameters: { quantity: 5 }
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.executionTrace[0].inventoryState['comp-1']).toBe(90); // 100 - (2*5)
+    });
+
+    it('should handle conditional components during dry-run', async () => {
+      const workflowWithConditional = {
+        ...mockWorkflow,
+        steps: [
+          {
+            ...mockWorkflow.steps[0],
+            conditionalComponents: [
+              {
+                condition: 'productLine == "Respiration"',
+                componentId: 'comp-3',
+                quantity: 2,
+                consumeOnComplete: true
+              }
+            ]
+          }
+        ]
+      };
+      (prisma.workflow.findUnique as jest.Mock).mockResolvedValue(workflowWithConditional);
+
+      const testData = {
+        components: [
+          { id: 'comp-1', currentStock: 100 },
+          { id: 'comp-2', currentStock: 50 },
+          { id: 'comp-3', currentStock: 10 }
+        ]
+      };
+
+      const result = await service.executeDryRun('workflow-1', {
+        testData,
+        parameters: { productLine: 'Respiration' }
+      });
+
+      expect(result.success).toBe(true);
+      expect(result.executionTrace[0].inventoryState['comp-3']).toBe(8); // 10 - 2
+    });
+
+    it('should provide performance analysis', async () => {
+      const testData = {
+        components: [
+          { id: 'comp-1', currentStock: 100 },
+          { id: 'comp-2', currentStock: 50 }
+        ]
+      };
+
+      const result = await service.executeDryRun('workflow-1', { testData });
+
+      expect(result.performanceAnalysis).toBeDefined();
+      expect(result.performanceAnalysis.estimatedTotalTime).toBe(55); // 30 + 15 + 10
+      expect(result.totalExecutionTime).toBeGreaterThan(0);
+    });
+
+    it('should use real inventory when no test data provided', async () => {
+      (prisma.component.findMany as jest.Mock).mockResolvedValue([
+        { id: 'comp-1', currentStock: 100 },
+        { id: 'comp-2', currentStock: 50 }
+      ]);
+
+      const result = await service.executeDryRun('workflow-1', {});
+
+      expect(result.success).toBe(true);
+      expect(prisma.component.findMany).toHaveBeenCalled();
+    });
+
+    it('should throw error if workflow not found', async () => {
+      (prisma.workflow.findUnique as jest.Mock).mockResolvedValue(null);
+
+      await expect(service.executeDryRun('invalid-id', {}))
+        .rejects.toThrow(AppError);
+    });
+  });
 });
