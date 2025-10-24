@@ -366,14 +366,14 @@ export const WorkflowBuilder: React.FC = () => {
         )}
 
         {/* Validation Errors */}
-        {validationErrors.length > 0 && (
+        {validationErrors && validationErrors.length > 0 && (
           <Alert severity="error" sx={{ mb: 2 }}>
             {validationErrors.length} validation error(s) found
           </Alert>
         )}
 
         {/* Validation Warnings */}
-        {validationWarnings.length > 0 && (
+        {validationWarnings && validationWarnings.length > 0 && (
           <Alert severity="warning" sx={{ mb: 2 }}>
             {validationWarnings.length} warning(s)
           </Alert>

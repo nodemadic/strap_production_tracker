@@ -8,9 +8,9 @@
   - [x] Audit all test files for import statement errors
   - [x] Update imports to match actual component exports
   - [x] Document all fixed import paths
-- [ ] Task 3: Fix WorkflowValidation test state initialization
-  - [ ] Add proper mock data setup for missing state
-  - [ ] Ensure all required props are provided to components
+- [x] Task 3: Fix WorkflowValidation test state initialization
+  - [x] Add proper mock data setup for missing state (validationErrors, validationWarnings)
+  - [x] Ensure all required props are provided to components (added defensive checks)
 - [x] Task 4: Fix unhandled promise rejections (AC: 4)
   - [x] Add `setLoadingHistory` state hook to WorkflowBuilder component or remove usage
   - [x] Wrap async operations in try-catch blocks
