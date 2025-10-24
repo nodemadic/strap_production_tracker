@@ -49,6 +49,7 @@ export interface WorkflowStep {
 }
 
 // Workflow Model (AC #1, #3)
+// Story 3.5: Extended with library management fields
 export interface Workflow {
   id: string;
   name: string;
@@ -62,6 +63,10 @@ export interface Workflow {
   createdBy?: string;
   updatedAt: Date;
   updatedBy?: string;
+  // Story 3.5: Library management fields
+  status?: WorkflowStatus;
+  documentation?: string;
+  tags?: string[];
 }
 
 // DTOs for API operations
@@ -271,4 +276,70 @@ export interface ValidationHistoryFilters {
   offset?: number;
   status?: 'passed' | 'failed' | 'warning';
   validationType?: string;
+}
+
+// Story 3.5: Workflow Library Management Types
+
+// Workflow Status (AC #3)
+export enum WorkflowStatus {
+  Draft = 'Draft',
+  Published = 'Published',
+  Archived = 'Archived',
+}
+
+// Extend Workflow interface with library management fields (AC #3, #7)
+export interface WorkflowLibraryFields {
+  status: WorkflowStatus;
+  documentation?: string;
+  tags: string[];
+}
+
+// Workflow Library Filters (AC #1, #4)
+export interface WorkflowLibraryFilters {
+  productLine?: ProductLine;
+  status?: WorkflowStatus;
+  searchQuery?: string;
+  tags?: string[];
+}
+
+// Workflow Analytics (AC #5)
+export interface WorkflowAnalytics {
+  workflowId: string;
+  workflowName: string;
+  workflowVersion: number;
+  totalStraps: number;
+  completedStraps: number;
+  inProgressStraps: number;
+  successRate: number; // percentage (0-100)
+  averageCompletionTime?: number; // minutes
+  lastUsed?: Date;
+}
+
+// Workflow Version History (AC #2)
+export interface WorkflowVersion {
+  id: string;
+  name: string;
+  version: number;
+  status: WorkflowStatus;
+  createdAt: Date;
+  createdBy: string;
+  createdByName?: string;
+  description?: string;
+  isActive: boolean;
+}
+
+// Workflow Export Format (AC #6)
+export interface WorkflowExport {
+  workflow: Workflow & WorkflowLibraryFields;
+  exportedAt: Date;
+  exportedBy: string;
+  exportedByName?: string;
+  version: string; // export format version (e.g., "1.0")
+}
+
+// Analytics Time Range Filter (AC #5)
+export interface AnalyticsTimeRange {
+  from?: Date;
+  to?: Date;
+  preset?: 'last30days' | 'last60days' | 'last90days' | 'alltime';
 }

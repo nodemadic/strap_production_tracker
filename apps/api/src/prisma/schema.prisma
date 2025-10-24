@@ -73,6 +73,12 @@ enum OrderStatus {
   Cancelled
 }
 
+enum WorkflowStatus {
+  Draft
+  Published
+  Archived
+}
+
 enum AdjustmentType {
   Increment
   Decrement
@@ -203,30 +209,36 @@ model PCB {
 }
 
 model Workflow {
-  id          String   @id @default(uuid())
-  name        String
-  version     Int      @default(1)
-  productLine String   @map("product_line")
-  steps       Json     // Array of WorkflowStep objects
-  isActive    Boolean  @default(true) @map("is_active")
-  isDefault   Boolean  @default(false) @map("is_default")
-  description String?
+  id             String         @id @default(uuid())
+  name           String
+  version        Int            @default(1)
+  productLine    String         @map("product_line")
+  steps          Json           // Array of WorkflowStep objects
+  isActive       Boolean        @default(true) @map("is_active")
+  isDefault      Boolean        @default(false) @map("is_default")
+  description    String?
+
+  // Story 3.5: Library management fields
+  status         WorkflowStatus @default(Draft)
+  documentation  String?        @db.Text
+  tags           Json           @default("[]") // Array of strings
 
   // Audit fields
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  createdBy   String?  @map("created_by")
-  updatedBy   String?  @map("updated_by")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+  createdBy      String?        @map("created_by")
+  updatedBy      String?        @map("updated_by")
 
   // Relations
-  creator     User?                @relation("WorkflowCreator", fields: [createdBy], references: [id])
-  updater     User?                @relation("WorkflowUpdater", fields: [updatedBy], references: [id])
-  straps      Strap[]
-  validations WorkflowValidation[]
+  creator        User?                @relation("WorkflowCreator", fields: [createdBy], references: [id])
+  updater        User?                @relation("WorkflowUpdater", fields: [updatedBy], references: [id])
+  straps         Strap[]
+  validations    WorkflowValidation[]
 
   @@unique([name, version])
   @@index([productLine, isActive], name: "idx_workflows_active")
   @@index([productLine, isDefault], name: "idx_workflows_default")
+  @@index([status], name: "idx_workflows_status")
   @@map("workflows")
 }
 

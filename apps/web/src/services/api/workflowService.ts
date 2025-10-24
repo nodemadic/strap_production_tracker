@@ -23,6 +23,10 @@ import type {
   TestDataResult,
   ValidationHistoryEntry,
   ValidationHistoryFilters,
+  WorkflowLibraryFilters,
+  WorkflowAnalytics,
+  WorkflowVersion,
+  WorkflowExport,
 } from '@shared/types/workflow';
 
 const WORKFLOW_BASE_URL = '/workflows';
@@ -243,6 +247,116 @@ export const getValidationHistory = async (
 };
 
 /**
+ * Story 3.5: Workflow Library Management
+ */
+
+/**
+ * Get workflow library with filters (Story 3.5 - AC #1, #3, #4)
+ */
+export const getWorkflowLibrary = async (
+  filters?: WorkflowLibraryFilters
+): Promise<{ workflows: Workflow[]; total: number }> => {
+  const response = await apiClient.get<{ workflows: Workflow[]; total: number }>(
+    `${WORKFLOW_BASE_URL}/library`,
+    { params: filters }
+  );
+  return response.data;
+};
+
+/**
+ * Archive workflow (Story 3.5 - AC #3)
+ */
+export const archiveWorkflow = async (id: string): Promise<Workflow> => {
+  const response = await apiClient.patch<Workflow>(
+    `${WORKFLOW_BASE_URL}/${id}/archive`
+  );
+  return response.data;
+};
+
+/**
+ * Publish workflow (Story 3.5 - AC #3)
+ */
+export const publishWorkflow = async (id: string): Promise<Workflow> => {
+  const response = await apiClient.post<Workflow>(
+    `${WORKFLOW_BASE_URL}/${id}/publish`
+  );
+  return response.data;
+};
+
+/**
+ * Get version history for workflow (Story 3.5 - AC #2)
+ */
+export const getVersionHistory = async (
+  id: string
+): Promise<{ versions: WorkflowVersion[] }> => {
+  const response = await apiClient.get<{ versions: WorkflowVersion[] }>(
+    `${WORKFLOW_BASE_URL}/${id}/versions`
+  );
+  return response.data;
+};
+
+/**
+ * Rollback workflow to specific version (Story 3.5 - AC #2)
+ */
+export const rollbackWorkflow = async (
+  id: string,
+  targetVersion: number
+): Promise<Workflow> => {
+  const response = await apiClient.post<Workflow>(
+    `${WORKFLOW_BASE_URL}/${id}/rollback/${targetVersion}`
+  );
+  return response.data;
+};
+
+/**
+ * Export workflow as JSON (Story 3.5 - AC #6)
+ */
+export const exportWorkflow = async (id: string): Promise<WorkflowExport> => {
+  const response = await apiClient.get<WorkflowExport>(
+    `${WORKFLOW_BASE_URL}/${id}/export`
+  );
+  return response.data;
+};
+
+/**
+ * Import workflow from JSON file (Story 3.5 - AC #6)
+ */
+export const importWorkflow = async (data: WorkflowExport): Promise<Workflow> => {
+  const response = await apiClient.post<Workflow>(
+    `${WORKFLOW_BASE_URL}/import`,
+    data
+  );
+  return response.data;
+};
+
+/**
+ * Get workflow analytics (Story 3.5 - AC #5)
+ */
+export const getAnalytics = async (
+  id: string,
+  timeRange?: number
+): Promise<WorkflowAnalytics> => {
+  const response = await apiClient.get<WorkflowAnalytics>(
+    `${WORKFLOW_BASE_URL}/${id}/analytics`,
+    { params: timeRange ? { timeRange } : undefined }
+  );
+  return response.data;
+};
+
+/**
+ * Search workflows by component (Story 3.5 - AC #4)
+ */
+export const searchByComponent = async (
+  componentId: string
+): Promise<{ workflows: Workflow[] }> => {
+  const response = await apiClient.post<{ workflows: Workflow[] }>(
+    `${WORKFLOW_BASE_URL}/search`,
+    { componentId }
+  );
+  return response.data;
+};
+
+/**
  * Workflow Service object for easier import
  */
 export const workflowService = {
@@ -263,6 +377,16 @@ export const workflowService = {
   executeDryRun,
   generateTestData,
   getValidationHistory,
+  // Story 3.5: Library Management
+  getWorkflowLibrary,
+  archiveWorkflow,
+  publishWorkflow,
+  getVersionHistory,
+  rollbackWorkflow,
+  exportWorkflow,
+  importWorkflow,
+  getAnalytics,
+  searchByComponent,
 };
 
 export default workflowService;

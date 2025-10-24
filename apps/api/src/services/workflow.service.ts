@@ -13,6 +13,11 @@ import type {
   ConsumptionReportResponse,
   ConsumptionReportEntry,
   WorkflowStep,
+  WorkflowLibraryFilters,
+  WorkflowAnalytics,
+  WorkflowVersion,
+  WorkflowExport,
+  WorkflowStatus,
 } from '@strap-tracker/shared/types/workflow';
 
 export class WorkflowService {
@@ -551,5 +556,320 @@ export class WorkflowService {
       },
       byComponent,
     };
+  }
+
+  /**
+   * Story 3.5: Get workflow library with filtering
+   * Task 2.1: AC #1, #3, #4 - Get workflows with filters
+   */
+  async getWorkflowLibrary(filters?: WorkflowLibraryFilters): Promise<Workflow[]> {
+    const whereClause: any = {};
+
+    // Filter by product line
+    if (filters?.productLine) {
+      whereClause.productLine = filters.productLine;
+    }
+
+    // Filter by status
+    if (filters?.status) {
+      whereClause.status = filters.status;
+    }
+
+    // Search by name or description
+    if (filters?.searchQuery) {
+      whereClause.OR = [
+        { name: { contains: filters.searchQuery, mode: 'insensitive' } },
+        { description: { contains: filters.searchQuery, mode: 'insensitive' } },
+      ];
+    }
+
+    // Filter by tags (JSONB array contains)
+    if (filters?.tags && filters.tags.length > 0) {
+      // PostgreSQL JSONB contains operation
+      whereClause.tags = {
+        array_contains: filters.tags,
+      };
+    }
+
+    return prisma.workflow.findMany({
+      where: whereClause,
+      orderBy: [{ updatedAt: 'desc' }, { name: 'asc' }],
+      include: {
+        creator: {
+          select: { id: true, name: true, email: true },
+        },
+      },
+    });
+  }
+
+  /**
+   * Story 3.5: Archive workflow
+   * Task 2.2: AC #3 - Soft delete by setting isActive=false and status='Archived'
+   */
+  async archiveWorkflow(id: string, userId: string): Promise<Workflow> {
+    // Verify workflow exists
+    await this.getById(id);
+
+    // Verify user is creator or has Admin role (authorization check done in controller)
+
+    // Archive workflow
+    return this.workflowRepository.update(id, {
+      isActive: false,
+      status: 'Archived' as any,
+      updatedBy: userId,
+    });
+  }
+
+  /**
+   * Story 3.5: Publish workflow
+   * Task 2.3: AC #3 - Validate and mark workflow as published
+   */
+  async publishWorkflow(id: string, userId: string): Promise<Workflow> {
+    // Verify workflow exists
+    const workflow = await this.getById(id);
+
+    // Validate workflow before publishing
+    const steps = Array.isArray(workflow.steps) ? workflow.steps : [];
+    this.validateWorkflowSteps(steps);
+
+    // Publish workflow
+    return this.workflowRepository.update(id, {
+      status: 'Published' as WorkflowStatus,
+      isActive: true,
+      updatedBy: userId,
+    });
+  }
+
+  /**
+   * Story 3.5: Get workflow version history
+   * Task 2.4: AC #2 - Retrieve all versions of a workflow by name
+   */
+  async getWorkflowVersionHistory(name: string): Promise<WorkflowVersion[]> {
+    const workflows = await prisma.workflow.findMany({
+      where: { name },
+      orderBy: { version: 'desc' },
+      include: {
+        creator: {
+          select: { id: true, name: true },
+        },
+      },
+    });
+
+    return workflows.map(w => ({
+      id: w.id,
+      name: w.name,
+      version: w.version,
+      status: w.status as WorkflowStatus,
+      createdAt: w.createdAt,
+      createdBy: w.createdBy || '',
+      createdByName: w.creator?.name,
+      description: w.description || undefined,
+      isActive: w.isActive,
+    }));
+  }
+
+  /**
+   * Story 3.5: Rollback workflow to previous version
+   * Task 2.5: AC #2 - Create new version from previous version
+   */
+  async rollbackWorkflow(
+    id: string,
+    targetVersion: number,
+    userId: string
+  ): Promise<Workflow> {
+    // Get current workflow
+    const current = await this.getById(id);
+
+    // Get target version
+    const target = await prisma.workflow.findFirst({
+      where: {
+        name: current.name,
+        version: targetVersion,
+      },
+    });
+
+    if (!target) {
+      throw new NotFoundError('Workflow version', `${current.name} v${targetVersion}`);
+    }
+
+    // Create new version based on target
+    const nextVersion = current.version + 1;
+
+    return this.workflowRepository.create({
+      name: current.name,
+      version: nextVersion,
+      productLine: target.productLine,
+      description: `Rolled back from v${current.version} to v${targetVersion}`,
+      steps: target.steps,
+      status: 'Draft' as WorkflowStatus,
+      documentation: target.documentation,
+      tags: target.tags,
+      isActive: true,
+      isDefault: false,
+      createdBy: userId,
+      updatedBy: userId,
+    });
+  }
+
+  /**
+   * Story 3.5: Export workflow
+   * Task 2.6: AC #6 - Serialize workflow to WorkflowExport JSON format
+   */
+  async exportWorkflow(id: string, userId: string): Promise<WorkflowExport> {
+    const workflow = await this.getById(id);
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true },
+    });
+
+    return {
+      workflow: {
+        ...workflow,
+        status: (workflow.status || 'Draft') as any,
+        documentation: workflow.documentation || undefined,
+        tags: (workflow.tags as any) || [],
+      } as any,
+      exportedAt: new Date(),
+      exportedBy: userId,
+      exportedByName: user?.name,
+      version: '1.0',
+    };
+  }
+
+  /**
+   * Story 3.5: Import workflow
+   * Task 2.7: AC #6 - Deserialize and validate workflow JSON with security checks
+   */
+  async importWorkflow(data: WorkflowExport, userId: string): Promise<Workflow> {
+    // Validate export format version
+    if (data.version !== '1.0') {
+      throw new ValidationError(`Unsupported export format version: ${data.version}`);
+    }
+
+    // Validate workflow structure
+    this.validateWorkflowSteps(data.workflow.steps as any[]);
+
+    // Security check: validate tags are strings
+    if (data.workflow.tags) {
+      if (!Array.isArray(data.workflow.tags)) {
+        throw new ValidationError('Tags must be an array');
+      }
+      for (const tag of data.workflow.tags) {
+        if (typeof tag !== 'string') {
+          throw new ValidationError('All tags must be strings');
+        }
+      }
+    }
+
+    // Check if workflow with same name exists
+    const existing = await this.workflowRepository.getLatestVersion(data.workflow.name);
+    const version = existing ? existing.version + 1 : 1;
+
+    // Create workflow from import
+    return this.workflowRepository.create({
+      name: data.workflow.name,
+      version,
+      productLine: data.workflow.productLine,
+      description: data.workflow.description,
+      steps: data.workflow.steps,
+      status: 'Draft' as WorkflowStatus, // Always import as Draft for safety
+      documentation: data.workflow.documentation,
+      tags: data.workflow.tags || [],
+      isActive: true,
+      isDefault: false,
+      createdBy: userId,
+      updatedBy: userId,
+    });
+  }
+
+  /**
+   * Story 3.5: Get workflow analytics
+   * Task 2.8: AC #5 - Compute usage frequency and success rate from straps data
+   */
+  async getWorkflowAnalytics(
+    id: string,
+    timeRange?: { from?: Date; to?: Date }
+  ): Promise<WorkflowAnalytics> {
+    const workflow = await this.getById(id);
+
+    // Build date filter
+    const dateFilter: any = { workflowId: id };
+    if (timeRange?.from || timeRange?.to) {
+      dateFilter.createdAt = {};
+      if (timeRange.from) dateFilter.createdAt.gte = timeRange.from;
+      if (timeRange.to) dateFilter.createdAt.lte = timeRange.to;
+    }
+
+    // Get strap statistics
+    const straps = await prisma.strap.findMany({
+      where: dateFilter,
+      select: {
+        status: true,
+        startedAt: true,
+        completedAt: true,
+        createdAt: true,
+      },
+    });
+
+    const totalStraps = straps.length;
+    const completedStraps = straps.filter(s => s.status === 'Complete').length;
+    const inProgressStraps = straps.filter(s =>
+      s.status === 'InProgress' || s.status === 'Queued' || s.status === 'Blocked'
+    ).length;
+
+    // Calculate success rate
+    const successRate = totalStraps > 0 ? (completedStraps / totalStraps) * 100 : 0;
+
+    // Calculate average completion time (in minutes)
+    const completedWithTimes = straps.filter(s => s.startedAt && s.completedAt);
+    let averageCompletionTime: number | undefined;
+
+    if (completedWithTimes.length > 0) {
+      const totalTime = completedWithTimes.reduce((sum, s) => {
+        const diff = s.completedAt!.getTime() - s.startedAt!.getTime();
+        return sum + diff;
+      }, 0);
+      averageCompletionTime = totalTime / completedWithTimes.length / 60000; // Convert to minutes
+    }
+
+    // Get last used date
+    const lastUsed = straps.length > 0
+      ? straps.reduce((latest, s) => s.createdAt > latest ? s.createdAt : latest, straps[0].createdAt)
+      : undefined;
+
+    return {
+      workflowId: workflow.id,
+      workflowName: workflow.name,
+      workflowVersion: workflow.version,
+      totalStraps,
+      completedStraps,
+      inProgressStraps,
+      successRate,
+      averageCompletionTime,
+      lastUsed,
+    };
+  }
+
+  /**
+   * Story 3.5: Search workflows by component
+   * Task 2.9: AC #4 - Find workflows using specific components
+   */
+  async searchWorkflowsByComponent(componentId: string): Promise<Workflow[]> {
+    // Get all active workflows
+    const workflows = await prisma.workflow.findMany({
+      where: { isActive: true },
+    });
+
+    // Filter workflows that use this component
+    const matchingWorkflows = workflows.filter(workflow => {
+      const steps = Array.isArray(workflow.steps) ? workflow.steps : [];
+      return steps.some((step: any) => {
+        const requiredComponents = step.requiredComponents || [];
+        return requiredComponents.some((rc: any) => rc.componentId === componentId);
+      });
+    });
+
+    return matchingWorkflows;
   }
 }

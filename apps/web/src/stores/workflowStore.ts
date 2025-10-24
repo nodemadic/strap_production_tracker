@@ -17,6 +17,9 @@ import type {
   WorkflowValidationResult,
   DryRunResult,
   ValidationHistoryEntry,
+  WorkflowLibraryFilters,
+  WorkflowAnalytics,
+  WorkflowVersion,
 } from '@shared/types/workflow';
 
 // Enable Map/Set support in Immer
@@ -45,6 +48,14 @@ interface WorkflowState {
   isValidating: boolean;
   isRunningDryRun: boolean;
   isLoadingHistory: boolean;
+
+  // Story 3.5: Library Management state
+  workflowLibrary: Workflow[];
+  libraryTotal: number;
+  libraryFilters: WorkflowLibraryFilters;
+  isLoadingLibrary: boolean;
+  analytics: Record<string, WorkflowAnalytics>; // Cached analytics by workflow ID
+  versionHistory: Record<string, WorkflowVersion[]>; // Cached version history by workflow ID
 
   // UI state
   isDirty: boolean;
@@ -79,6 +90,15 @@ interface WorkflowState {
   setValidating: (isValidating: boolean) => void;
   setRunningDryRun: (isRunning: boolean) => void;
   setLoadingHistory: (isLoading: boolean) => void;
+
+  // Story 3.5: Library Management actions
+  setWorkflowLibrary: (workflows: Workflow[], total: number) => void;
+  setLibraryFilters: (filters: WorkflowLibraryFilters) => void;
+  setLoadingLibrary: (isLoading: boolean) => void;
+  updateWorkflowInLibrary: (workflow: Workflow) => void;
+  removeWorkflowFromLibrary: (id: string) => void;
+  setAnalytics: (workflowId: string, analytics: WorkflowAnalytics) => void;
+  setVersionHistory: (workflowId: string, versions: WorkflowVersion[]) => void;
 }
 
 const initialState = {
@@ -96,6 +116,13 @@ const initialState = {
   isValidating: false,
   isRunningDryRun: false,
   isLoadingHistory: false,
+  // Story 3.5: Library Management state
+  workflowLibrary: [],
+  libraryTotal: 0,
+  libraryFilters: {},
+  isLoadingLibrary: false,
+  analytics: {},
+  versionHistory: {},
   isDirty: false,
   lastSaved: null,
   selectedStepId: null,
@@ -289,6 +316,54 @@ export const useWorkflowStore = create<WorkflowState>()(
     setLoadingHistory: (isLoading) => {
       set((state) => {
         state.isLoadingHistory = isLoading;
+      });
+    },
+
+    // Story 3.5: Library Management actions
+    setWorkflowLibrary: (workflows, total) => {
+      set((state) => {
+        state.workflowLibrary = workflows;
+        state.libraryTotal = total;
+      });
+    },
+
+    setLibraryFilters: (filters) => {
+      set((state) => {
+        state.libraryFilters = filters;
+      });
+    },
+
+    setLoadingLibrary: (isLoading) => {
+      set((state) => {
+        state.isLoadingLibrary = isLoading;
+      });
+    },
+
+    updateWorkflowInLibrary: (workflow) => {
+      set((state) => {
+        const index = state.workflowLibrary.findIndex(w => w.id === workflow.id);
+        if (index !== -1) {
+          state.workflowLibrary[index] = workflow;
+        }
+      });
+    },
+
+    removeWorkflowFromLibrary: (id) => {
+      set((state) => {
+        state.workflowLibrary = state.workflowLibrary.filter(w => w.id !== id);
+        state.libraryTotal = Math.max(0, state.libraryTotal - 1);
+      });
+    },
+
+    setAnalytics: (workflowId, analytics) => {
+      set((state) => {
+        state.analytics[workflowId] = analytics;
+      });
+    },
+
+    setVersionHistory: (workflowId, versions) => {
+      set((state) => {
+        state.versionHistory[workflowId] = versions;
       });
     },
   }))

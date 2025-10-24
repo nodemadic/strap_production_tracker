@@ -68,11 +68,13 @@ describe('Workflow Management API', () => {
   };
 
   beforeAll(async () => {
-    // Create test users with different roles
+    // Create test users with different roles (use upsert for idempotency)
     const passwordHash = await bcrypt.hash('Test123!', 10);
 
-    engineerUser = await prisma.user.create({
-      data: {
+    engineerUser = await prisma.user.upsert({
+      where: { email: 'engineer-workflow-test@example.com' },
+      update: {},
+      create: {
         email: 'engineer-workflow-test@example.com',
         name: 'Engineer User',
         passwordHash,
@@ -81,8 +83,10 @@ describe('Workflow Management API', () => {
       },
     });
 
-    adminUser = await prisma.user.create({
-      data: {
+    adminUser = await prisma.user.upsert({
+      where: { email: 'admin-workflow-test@example.com' },
+      update: {},
+      create: {
         email: 'admin-workflow-test@example.com',
         name: 'Admin User',
         passwordHash,
@@ -91,8 +95,10 @@ describe('Workflow Management API', () => {
       },
     });
 
-    technicianUser = await prisma.user.create({
-      data: {
+    technicianUser = await prisma.user.upsert({
+      where: { email: 'technician-workflow-test@example.com' },
+      update: {},
+      create: {
         email: 'technician-workflow-test@example.com',
         name: 'Technician User',
         passwordHash,
@@ -137,17 +143,18 @@ describe('Workflow Management API', () => {
   });
 
   afterEach(async () => {
-    // Clean up workflows created during tests
-    if (createdWorkflowIds.length > 0) {
+    // Clean up workflows created during tests (filter out undefined IDs)
+    const validIds = createdWorkflowIds.filter((id) => id !== undefined);
+    if (validIds.length > 0) {
       await prisma.workflow.deleteMany({
         where: {
           id: {
-            in: createdWorkflowIds,
+            in: validIds,
           },
         },
       });
-      createdWorkflowIds = [];
     }
+    createdWorkflowIds = [];
   });
 
   describe('POST /api/v1/workflows', () => {
@@ -1529,6 +1536,861 @@ describe('Workflow Management API', () => {
 
       expect(page2.body.validations.length).toBe(1);
       expect(page1.body.validations[0].id).not.toBe(page2.body.validations[0].id);
+    });
+  });
+
+  /**
+   * Story 3.5: Workflow Library Management
+   * AC #1, #2, #3, #4, #5, #6, #7
+   */
+  describe('GET /api/v1/workflows/library (Story 3.5 - AC #1, #3, #4)', () => {
+    beforeEach(async () => {
+      // Create test workflows with different statuses and product lines
+      const workflow1 = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Library Test Workflow 1',
+          productLine: 'Respiration',
+          description: 'Published respiration workflow',
+          status: 'Published',
+          tags: ['certified', 'high-priority'],
+        });
+      createdWorkflowIds.push(workflow1.body.id);
+
+      // Publish it
+      await request(app)
+        .post(`/api/v1/workflows/${workflow1.body.id}/publish`)
+        .set('Authorization', `Bearer ${engineerToken}`);
+
+      const workflow2 = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Library Test Workflow 2',
+          productLine: 'Blast',
+          description: 'Draft blast workflow',
+          tags: ['experimental'],
+        });
+      createdWorkflowIds.push(workflow2.body.id);
+
+      const workflow3 = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Library Test Workflow 3',
+          productLine: 'Internal',
+          description: 'Archived internal workflow',
+        });
+      createdWorkflowIds.push(workflow3.body.id);
+
+      // Archive it
+      await request(app)
+        .patch(`/api/v1/workflows/${workflow3.body.id}/archive`)
+        .set('Authorization', `Bearer ${engineerToken}`);
+    });
+
+    it('should return workflow library with all workflows', async () => {
+      const response = await request(app)
+        .get('/api/v1/workflows/library')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body).toHaveProperty('workflows');
+      expect(response.body).toHaveProperty('total');
+      expect(Array.isArray(response.body.workflows)).toBe(true);
+      expect(response.body.workflows.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('should filter by productLine', async () => {
+      const response = await request(app)
+        .get('/api/v1/workflows/library?productLine=Respiration')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(Array.isArray(response.body.workflows)).toBe(true);
+      response.body.workflows.forEach((workflow: any) => {
+        expect(workflow.productLine).toBe('Respiration');
+      });
+    });
+
+    it('should filter by status (Published)', async () => {
+      const response = await request(app)
+        .get('/api/v1/workflows/library?status=Published')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(Array.isArray(response.body.workflows)).toBe(true);
+      response.body.workflows.forEach((workflow: any) => {
+        expect(workflow.status).toBe('Published');
+      });
+    });
+
+    it('should filter by status (Draft)', async () => {
+      const response = await request(app)
+        .get('/api/v1/workflows/library?status=Draft')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(Array.isArray(response.body.workflows)).toBe(true);
+      response.body.workflows.forEach((workflow: any) => {
+        expect(workflow.status).toBe('Draft');
+      });
+    });
+
+    it('should filter by status (Archived)', async () => {
+      const response = await request(app)
+        .get('/api/v1/workflows/library?status=Archived')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(Array.isArray(response.body.workflows)).toBe(true);
+      response.body.workflows.forEach((workflow: any) => {
+        expect(workflow.status).toBe('Archived');
+      });
+    });
+
+    it('should search by workflow name', async () => {
+      const response = await request(app)
+        .get('/api/v1/workflows/library?search=Library Test Workflow 1')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.workflows.length).toBeGreaterThan(0);
+      expect(response.body.workflows[0].name).toContain('Library Test Workflow 1');
+    });
+
+    it('should search by description (case-insensitive)', async () => {
+      const response = await request(app)
+        .get('/api/v1/workflows/library?search=respiration')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.workflows.length).toBeGreaterThan(0);
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .get('/api/v1/workflows/library')
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .get('/api/v1/workflows/library')
+        .expect(401);
+    });
+  });
+
+  describe('PATCH /api/v1/workflows/:id/archive (Story 3.5 - AC #3)', () => {
+    let testWorkflowId: string;
+
+    beforeEach(async () => {
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Archive Test Workflow',
+        });
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    it('should archive workflow successfully', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/workflows/${testWorkflowId}/archive`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.status).toBe('Archived');
+      expect(response.body.isActive).toBe(false);
+    });
+
+    it('should allow Admin to archive any workflow', async () => {
+      const response = await request(app)
+        .patch(`/api/v1/workflows/${testWorkflowId}/archive`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      expect(response.body.status).toBe('Archived');
+    });
+
+    it('should prevent non-owner Engineer from archiving', async () => {
+      // Create another engineer user
+      const passwordHash = await bcrypt.hash('Test123!', 10);
+      const otherEngineer = await prisma.user.create({
+        data: {
+          email: 'other-engineer@example.com',
+          name: 'Other Engineer',
+          passwordHash,
+          role: 'Engineer',
+          isActive: true,
+        },
+      });
+
+      const otherRes = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: 'other-engineer@example.com', password: 'Test123!' });
+      const otherToken = otherRes.body.token;
+
+      await request(app)
+        .patch(`/api/v1/workflows/${testWorkflowId}/archive`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .expect(403);
+
+      // Cleanup
+      await prisma.user.delete({ where: { id: otherEngineer.id } });
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .patch(`/api/v1/workflows/${testWorkflowId}/archive`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '550e8400-e29b-41d4-a716-446655449999';
+      await request(app)
+        .patch(`/api/v1/workflows/${fakeId}/archive`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(404);
+    });
+  });
+
+  describe('POST /api/v1/workflows/:id/publish (Story 3.5 - AC #3)', () => {
+    let testWorkflowId: string;
+
+    beforeEach(async () => {
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Publish Test Workflow',
+        });
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    it('should publish workflow successfully', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/publish`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.status).toBe('Published');
+    });
+
+    it('should allow Admin to publish any workflow', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/publish`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+
+      expect(response.body.status).toBe('Published');
+    });
+
+    it('should prevent non-owner Engineer from publishing', async () => {
+      // Create another engineer user
+      const passwordHash = await bcrypt.hash('Test123!', 10);
+      const otherEngineer = await prisma.user.create({
+        data: {
+          email: 'other-engineer-pub@example.com',
+          name: 'Other Engineer Pub',
+          passwordHash,
+          role: 'Engineer',
+          isActive: true,
+        },
+      });
+
+      const otherRes = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: 'other-engineer-pub@example.com', password: 'Test123!' });
+      const otherToken = otherRes.body.token;
+
+      await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/publish`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .expect(403);
+
+      // Cleanup
+      await prisma.user.delete({ where: { id: otherEngineer.id } });
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .post(`/api/v1/workflows/${testWorkflowId}/publish`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '550e8400-e29b-41d4-a716-446655449999';
+      await request(app)
+        .post(`/api/v1/workflows/${fakeId}/publish`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(404);
+    });
+  });
+
+  describe('GET /api/v1/workflows/:id/versions (Story 3.5 - AC #2)', () => {
+    let workflowName: string;
+    let v1Id: string;
+    let v2Id: string;
+
+    beforeEach(async () => {
+      workflowName = `Version Test Workflow ${Date.now()}`;
+
+      // Create v1
+      const v1 = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: workflowName,
+          description: 'Version 1',
+        });
+      v1Id = v1.body.id;
+      createdWorkflowIds.push(v1Id);
+
+      // Create v2
+      const v2 = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: workflowName,
+          description: 'Version 2',
+        });
+      v2Id = v2.body.id;
+      createdWorkflowIds.push(v2Id);
+    });
+
+    it('should retrieve version history', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${v2Id}/versions`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body).toHaveProperty('versions');
+      expect(Array.isArray(response.body.versions)).toBe(true);
+      expect(response.body.versions.length).toBe(2);
+      expect(response.body.versions[0].version).toBe(2);
+      expect(response.body.versions[1].version).toBe(1);
+    });
+
+    it('should include workflow metadata in version history', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${v2Id}/versions`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      response.body.versions.forEach((v: any) => {
+        expect(v).toHaveProperty('id');
+        expect(v).toHaveProperty('name');
+        expect(v).toHaveProperty('version');
+        expect(v).toHaveProperty('createdAt');
+        expect(v).toHaveProperty('createdBy');
+      });
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .get(`/api/v1/workflows/${v2Id}/versions`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '550e8400-e29b-41d4-a716-446655449999';
+      await request(app)
+        .get(`/api/v1/workflows/${fakeId}/versions`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(404);
+    });
+  });
+
+  describe('POST /api/v1/workflows/:id/rollback/:version (Story 3.5 - AC #2)', () => {
+    let workflowName: string;
+    let v1Id: string;
+    let v2Id: string;
+
+    beforeEach(async () => {
+      workflowName = `Rollback Test Workflow ${Date.now()}`;
+
+      // Create v1
+      const v1 = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: workflowName,
+          description: 'Version 1 - Original',
+        });
+      v1Id = v1.body.id;
+      createdWorkflowIds.push(v1Id);
+
+      // Create v2
+      const v2 = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: workflowName,
+          description: 'Version 2 - Updated',
+        });
+      v2Id = v2.body.id;
+      createdWorkflowIds.push(v2Id);
+    });
+
+    it('should rollback to previous version successfully', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${v2Id}/rollback/1`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(201);
+
+      expect(response.body.version).toBe(3);
+      expect(response.body.description).toBe('Version 1 - Original');
+      expect(response.body.name).toBe(workflowName);
+      createdWorkflowIds.push(response.body.id);
+    });
+
+    it('should allow Admin to rollback any workflow', async () => {
+      const response = await request(app)
+        .post(`/api/v1/workflows/${v2Id}/rollback/1`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(201);
+
+      expect(response.body.version).toBe(3);
+      createdWorkflowIds.push(response.body.id);
+    });
+
+    it('should prevent non-owner Engineer from rolling back', async () => {
+      // Create another engineer user
+      const passwordHash = await bcrypt.hash('Test123!', 10);
+      const otherEngineer = await prisma.user.create({
+        data: {
+          email: 'other-engineer-rb@example.com',
+          name: 'Other Engineer RB',
+          passwordHash,
+          role: 'Engineer',
+          isActive: true,
+        },
+      });
+
+      const otherRes = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: 'other-engineer-rb@example.com', password: 'Test123!' });
+      const otherToken = otherRes.body.token;
+
+      await request(app)
+        .post(`/api/v1/workflows/${v2Id}/rollback/1`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .expect(403);
+
+      // Cleanup
+      await prisma.user.delete({ where: { id: otherEngineer.id } });
+    });
+
+    it('should return 404 for non-existent version', async () => {
+      await request(app)
+        .post(`/api/v1/workflows/${v2Id}/rollback/999`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(404);
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .post(`/api/v1/workflows/${v2Id}/rollback/1`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+  });
+
+  describe('POST /api/v1/workflows/search (Story 3.5 - AC #4)', () => {
+    let testWorkflowId: string;
+    let testComponentId: string;
+
+    beforeEach(async () => {
+      // Create test component
+      const component = await prisma.component.create({
+        data: {
+          name: 'Search Test Component',
+          sku: 'SEARCH-SKU-001',
+          description: 'Test component',
+          unitOfMeasure: 'ea',
+          currentStock: 100,
+          reorderThreshold: 10,
+          category: 'PCB',
+        },
+      });
+      testComponentId = component.id;
+
+      // Create workflow with component
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Component Search Test Workflow',
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Use Component',
+              type: 'ResourceConsumption',
+              estimatedDuration: 30,
+              requiredComponents: [
+                {
+                  componentId: testComponentId,
+                  quantity: 5,
+                  consumeOnComplete: true,
+                },
+              ],
+            },
+          ],
+        });
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    afterEach(async () => {
+      if (testComponentId) await prisma.component.delete({ where: { id: testComponentId } });
+    });
+
+    it('should find workflows using specific component', async () => {
+      const response = await request(app)
+        .post('/api/v1/workflows/search')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ componentId: testComponentId })
+        .expect(200);
+
+      expect(response.body).toHaveProperty('workflows');
+      expect(Array.isArray(response.body.workflows)).toBe(true);
+      expect(response.body.workflows.length).toBeGreaterThan(0);
+
+      const foundWorkflow = response.body.workflows.find((w: any) => w.id === testWorkflowId);
+      expect(foundWorkflow).toBeDefined();
+    });
+
+    it('should return empty array for unused component', async () => {
+      // Create unused component
+      const unusedComponent = await prisma.component.create({
+        data: {
+          name: 'Unused Component',
+          sku: 'UNUSED-001',
+          description: 'Unused',
+          unitOfMeasure: 'ea',
+          currentStock: 100,
+          reorderThreshold: 10,
+          category: 'Material',
+        },
+      });
+
+      const response = await request(app)
+        .post('/api/v1/workflows/search')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ componentId: unusedComponent.id })
+        .expect(200);
+
+      expect(response.body.workflows).toHaveLength(0);
+
+      await prisma.component.delete({ where: { id: unusedComponent.id } });
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .post('/api/v1/workflows/search')
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ componentId: testComponentId })
+        .expect(403);
+    });
+  });
+
+  describe('GET /api/v1/workflows/:id/export (Story 3.5 - AC #6)', () => {
+    let testWorkflowId: string;
+
+    beforeEach(async () => {
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Export Test Workflow',
+          documentation: '## Test Documentation\nThis is a test workflow.',
+          tags: ['test', 'export'],
+        });
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+    });
+
+    it('should export workflow in WorkflowExport format', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/export`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body).toHaveProperty('workflow');
+      expect(response.body).toHaveProperty('exportedAt');
+      expect(response.body).toHaveProperty('exportedBy');
+      expect(response.body).toHaveProperty('version');
+      expect(response.body.version).toBe('1.0');
+    });
+
+    it('should include all workflow fields in export', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/export`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      const workflow = response.body.workflow;
+      expect(workflow.name).toBe('Export Test Workflow');
+      expect(workflow.documentation).toContain('Test Documentation');
+      expect(workflow.tags).toEqual(['test', 'export']);
+      expect(workflow.steps).toHaveLength(4);
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/export`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '550e8400-e29b-41d4-a716-446655449999';
+      await request(app)
+        .get(`/api/v1/workflows/${fakeId}/export`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(404);
+    });
+  });
+
+  describe('POST /api/v1/workflows/import (Story 3.5 - AC #6)', () => {
+    let exportedWorkflow: any;
+
+    beforeEach(async () => {
+      // Create and export a workflow first
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Import Test Workflow',
+          documentation: '## Import Test\nTest workflow for import.',
+          tags: ['import', 'test'],
+        });
+      createdWorkflowIds.push(workflow.body.id);
+
+      const exportResponse = await request(app)
+        .get(`/api/v1/workflows/${workflow.body.id}/export`)
+        .set('Authorization', `Bearer ${engineerToken}`);
+
+      exportedWorkflow = exportResponse.body;
+    });
+
+    it('should import valid workflow successfully', async () => {
+      // Modify name to avoid conflict
+      exportedWorkflow.workflow.name = 'Imported Test Workflow';
+
+      const response = await request(app)
+        .post('/api/v1/workflows/import')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(exportedWorkflow)
+        .expect(201);
+
+      expect(response.body.name).toBe('Imported Test Workflow');
+      expect(response.body.documentation).toContain('Import Test');
+      expect(response.body.tags).toEqual(['import', 'test']);
+      createdWorkflowIds.push(response.body.id);
+    });
+
+    it('should reject invalid export format version', async () => {
+      exportedWorkflow.version = '99.0';
+
+      await request(app)
+        .post('/api/v1/workflows/import')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(exportedWorkflow)
+        .expect(400);
+    });
+
+    it('should reject malformed workflow structure', async () => {
+      delete exportedWorkflow.workflow.steps;
+
+      await request(app)
+        .post('/api/v1/workflows/import')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(exportedWorkflow)
+        .expect(400);
+    });
+
+    it('should reject invalid workflow data', async () => {
+      exportedWorkflow.workflow.steps = [
+        {
+          id: 'invalid',
+          order: 0,
+          name: 'Invalid',
+          type: 'InvalidType', // Invalid type
+          estimatedDuration: 10,
+        },
+      ];
+
+      await request(app)
+        .post('/api/v1/workflows/import')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send(exportedWorkflow)
+        .expect(400);
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      exportedWorkflow.workflow.name = 'Auth Test Import';
+
+      await request(app)
+        .post('/api/v1/workflows/import')
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send(exportedWorkflow)
+        .expect(403);
+    });
+  });
+
+  describe('GET /api/v1/workflows/:id/analytics (Story 3.5 - AC #5)', () => {
+    let testWorkflowId: string;
+    let testStrapId1: string;
+    let testStrapId2: string;
+
+    beforeEach(async () => {
+      // Create workflow
+      const workflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'Analytics Test Workflow',
+        });
+      testWorkflowId = workflow.body.id;
+      createdWorkflowIds.push(testWorkflowId);
+
+      // Create test straps
+      const strap1 = await prisma.strap.create({
+        data: {
+          uid: `ANALYTICS-TEST-001-${Date.now()}`,
+          status: 'Complete',
+          workflowId: testWorkflowId,
+          currentStepIndex: 4,
+          workflowVersion: 1,
+          workflowSnapshot: {},
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+      testStrapId1 = strap1.uid;
+
+      const strap2 = await prisma.strap.create({
+        data: {
+          uid: `ANALYTICS-TEST-002-${Date.now()}`,
+          status: 'InProgress',
+          workflowId: testWorkflowId,
+          currentStepIndex: 2,
+          workflowVersion: 1,
+          workflowSnapshot: {},
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+      testStrapId2 = strap2.uid;
+    });
+
+    afterEach(async () => {
+      if (testStrapId1) await prisma.strap.delete({ where: { uid: testStrapId1 } });
+      if (testStrapId2) await prisma.strap.delete({ where: { uid: testStrapId2 } });
+    });
+
+    it('should return analytics with usage stats', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/analytics`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body).toHaveProperty('workflowId');
+      expect(response.body).toHaveProperty('workflowName');
+      expect(response.body).toHaveProperty('totalStraps');
+      expect(response.body).toHaveProperty('completedStraps');
+      expect(response.body).toHaveProperty('successRate');
+      expect(response.body).toHaveProperty('inProgressCount');
+
+      expect(response.body.totalStraps).toBe(2);
+      expect(response.body.completedStraps).toBe(1);
+      expect(response.body.successRate).toBe(50);
+      expect(response.body.inProgressCount).toBe(1);
+    });
+
+    it('should filter analytics by time range (30 days)', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/analytics?timeRange=30`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.totalStraps).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should filter analytics by time range (60 days)', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/analytics?timeRange=60`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.totalStraps).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should filter analytics by time range (90 days)', async () => {
+      const response = await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/analytics?timeRange=90`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.totalStraps).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should return 0 success rate for workflows with no completed straps', async () => {
+      // Create workflow with no completed straps
+      const newWorkflow = await request(app)
+        .post('/api/v1/workflows')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          ...validWorkflowData,
+          name: 'No Completed Straps Workflow',
+        });
+      createdWorkflowIds.push(newWorkflow.body.id);
+
+      const response = await request(app)
+        .get(`/api/v1/workflows/${newWorkflow.body.id}/analytics`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body.successRate).toBe(0);
+      expect(response.body.totalStraps).toBe(0);
+    });
+
+    it('should require Engineer or Admin role', async () => {
+      await request(app)
+        .get(`/api/v1/workflows/${testWorkflowId}/analytics`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(403);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '550e8400-e29b-41d4-a716-446655449999';
+      await request(app)
+        .get(`/api/v1/workflows/${fakeId}/analytics`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(404);
     });
   });
 });
