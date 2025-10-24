@@ -44,6 +44,19 @@ vi.mock('@/stores/workflowStore', () => ({
     isLoadingConsumption: false,
     setLoadingConsumption: vi.fn(),
     markSaved: vi.fn(),
+    // Story 3.4: Validation and Testing state
+    validationResult: null,
+    dryRunResult: null,
+    validationHistory: [],
+    isValidating: false,
+    isRunningDryRun: false,
+    isLoadingHistory: false,
+    setValidationResult: vi.fn(),
+    setDryRunResult: vi.fn(),
+    setValidationHistory: vi.fn(),
+    setValidating: vi.fn(),
+    setRunningDryRun: vi.fn(),
+    setLoadingHistory: vi.fn(),
   })),
 }));
 
