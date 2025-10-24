@@ -224,7 +224,7 @@ describe('ComponentService', () => {
       mockRepository.findBySku.mockResolvedValue(null);
       mockRepository.create.mockResolvedValue({} as any);
 
-      const result = await componentService.bulkImport(validCSVData, 'user-123');
+      const result = await componentService.bulkImport({ components: validCSVData }, 'user-123');
 
       expect(result.success).toBe(true);
       expect(result.importedCount).toBe(2);
@@ -239,7 +239,7 @@ describe('ComponentService', () => {
 
       mockRepository.findBySku.mockResolvedValue(null);
 
-      const result = await componentService.bulkImport(duplicateCSVData, 'user-123');
+      const result = await componentService.bulkImport({ components: duplicateCSVData }, 'user-123');
 
       expect(result.success).toBe(false);
       expect(result.importedCount).toBe(0);
@@ -259,7 +259,7 @@ describe('ComponentService', () => {
         return Promise.resolve(null);
       });
 
-      const result = await componentService.bulkImport(validCSVData, 'user-123');
+      const result = await componentService.bulkImport({ components: validCSVData }, 'user-123');
 
       expect(result.success).toBe(false);
       expect(result.importedCount).toBe(0);

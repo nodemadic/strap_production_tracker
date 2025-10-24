@@ -15,14 +15,16 @@ jest.mock('../../../src/utils/logger');
 describe('PCBLifecycleService', () => {
   let lifecycleService: PCBLifecycleService;
   let mockPCBRepository: jest.Mocked<PCBRepository>;
-  let mockPrisma: jest.Mocked<PrismaClient>;
+  let mockPrisma: any;
+  let mockPCBFindUnique: jest.Mock;
+  let mockPCBUpdate: jest.Mock;
 
   beforeEach(() => {
     jest.clearAllMocks();
 
     // Create mock Prisma client with user queries
-    const mockPCBFindUnique = jest.fn();
-    const mockPCBUpdate = jest.fn();
+    mockPCBFindUnique = jest.fn();
+    mockPCBUpdate = jest.fn();
     const mockUserFindUnique = jest.fn().mockResolvedValue({ id: 'user-1', name: 'Test User' });
 
     mockPrisma = {
@@ -34,7 +36,7 @@ describe('PCBLifecycleService', () => {
         findUnique: mockPCBFindUnique,
         update: mockPCBUpdate,
       },
-    } as any;
+    };
 
     // Create service instance
     lifecycleService = new PCBLifecycleService(mockPrisma);
@@ -102,7 +104,7 @@ describe('PCBLifecycleService', () => {
     };
 
     it('should successfully transition PCB state with history entry', async () => {
-      mockPrisma.pCB.findUnique.mockResolvedValue(mockPCB as any);
+      mockPCBFindUnique.mockResolvedValue(mockPCB as any);
       mockPCBRepository.updateState.mockResolvedValue({ ...mockPCB, status: PCBStatus.Available } as any);
 
       const result = await lifecycleService.transitionPCBState(
@@ -131,7 +133,7 @@ describe('PCBLifecycleService', () => {
     });
 
     it('should throw error if PCB not found', async () => {
-      mockPrisma.pCB.findUnique.mockResolvedValue(null);
+      mockPCBFindUnique.mockResolvedValue(null);
 
       await expect(
         lifecycleService.transitionPCBState('pcb-999', PCBStatus.Available, 'user-1')
@@ -144,7 +146,7 @@ describe('PCBLifecycleService', () => {
 
     it('should throw error for invalid transition', async () => {
       const failedPCB = { ...mockPCB, status: PCBStatus.Failed };
-      mockPrisma.pCB.findUnique.mockResolvedValue(failedPCB as any);
+      mockPCBFindUnique.mockResolvedValue(failedPCB as any);
 
       await expect(
         lifecycleService.transitionPCBState('pcb-123', PCBStatus.Assigned, 'user-1')
@@ -157,7 +159,7 @@ describe('PCBLifecycleService', () => {
 
     it('should require quarantine reason for Quarantined state', async () => {
       const inUsePCB = { ...mockPCB, status: PCBStatus.InUse };
-      mockPrisma.pCB.findUnique.mockResolvedValue(inUsePCB as any);
+      mockPCBFindUnique.mockResolvedValue(inUsePCB as any);
 
       await expect(
         lifecycleService.transitionPCBState('pcb-123', PCBStatus.Quarantined, 'user-1')
@@ -169,7 +171,7 @@ describe('PCBLifecycleService', () => {
     });
 
     it('should include strapId in history when provided', async () => {
-      mockPrisma.pCB.findUnique.mockResolvedValue(mockPCB as any);
+      mockPCBFindUnique.mockResolvedValue(mockPCB as any);
       mockPCBRepository.updateState.mockResolvedValue({ ...mockPCB, status: PCBStatus.Available } as any);
 
       await lifecycleService.transitionPCBState(
@@ -197,7 +199,7 @@ describe('PCBLifecycleService', () => {
       const pcb2 = { id: 'pcb-2', status: PCBStatus.Flashed, history: [] };
 
       mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-        mockPrisma.pCB.findUnique
+        mockPCBFindUnique
           .mockResolvedValueOnce(pcb1 as any)
           .mockResolvedValueOnce(pcb2 as any);
         return callback(mockPrisma);
@@ -221,7 +223,7 @@ describe('PCBLifecycleService', () => {
       const pcb1 = { id: 'pcb-1', status: PCBStatus.Failed, history: [] };
 
       mockPrisma.$transaction.mockImplementation(async (callback: any) => {
-        mockPrisma.pCB.findUnique.mockResolvedValueOnce(pcb1 as any);
+        mockPCBFindUnique.mockResolvedValueOnce(pcb1 as any);
         await callback(mockPrisma);
         // Simulate transaction rollback by throwing
         throw new AppError('Some PCB transitions failed', 400);
@@ -250,7 +252,7 @@ describe('PCBLifecycleService', () => {
         },
       ];
 
-      mockPrisma.pCB.findUnique.mockResolvedValue({ id: 'pcb-1', history } as any);
+      mockPCBFindUnique.mockResolvedValue({ id: 'pcb-1', history } as any);
 
       const result = await lifecycleService.getPCBHistory('pcb-1');
 
@@ -258,7 +260,7 @@ describe('PCBLifecycleService', () => {
     });
 
     it('should throw error if PCB not found', async () => {
-      mockPrisma.pCB.findUnique.mockResolvedValue(null);
+      mockPCBFindUnique.mockResolvedValue(null);
 
       await expect(lifecycleService.getPCBHistory('pcb-999')).rejects.toThrow(AppError);
     });
@@ -266,7 +268,7 @@ describe('PCBLifecycleService', () => {
 
   describe('getPCBWarnings', () => {
     it('should return no warning for non-salvaged PCB', async () => {
-      mockPrisma.pCB.findUnique.mockResolvedValue({
+      mockPCBFindUnique.mockResolvedValue({
         id: 'pcb-1',
         status: PCBStatus.Available,
         history: [],
@@ -298,7 +300,7 @@ describe('PCBLifecycleService', () => {
         },
       ];
 
-      mockPrisma.pCB.findUnique.mockResolvedValue({
+      mockPCBFindUnique.mockResolvedValue({
         id: 'pcb-1',
         status: PCBStatus.Salvaged,
         history,
@@ -312,7 +314,7 @@ describe('PCBLifecycleService', () => {
     });
 
     it('should return warning for salvaged PCB with no strap assignments', async () => {
-      mockPrisma.pCB.findUnique.mockResolvedValue({
+      mockPCBFindUnique.mockResolvedValue({
         id: 'pcb-1',
         status: PCBStatus.Salvaged,
         history: [],
@@ -329,12 +331,12 @@ describe('PCBLifecycleService', () => {
   describe('quarantinePCB', () => {
     it('should quarantine PCB with reason', async () => {
       const pcb = { id: 'pcb-1', status: PCBStatus.InUse, history: [] };
-      mockPrisma.pCB.findUnique.mockResolvedValue(pcb as any);
+      mockPCBFindUnique.mockResolvedValue(pcb as any);
       mockPCBRepository.updateState.mockResolvedValue({
         ...pcb,
         status: PCBStatus.Quarantined,
       } as any);
-      mockPrisma.pCB.update.mockResolvedValue({} as any);
+      mockPCBUpdate.mockResolvedValue({} as any);
 
       const result = await lifecycleService.quarantinePCB('pcb-1', 'Failed QA', 'user-1');
 
