@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BulkSerialAssignment } from '@/components/pcb/BulkSerialAssignment';
@@ -52,7 +52,7 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
@@ -67,15 +67,14 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '150');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '150' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -94,15 +93,14 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '3');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '3' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -121,15 +119,14 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '999998',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '3');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '3' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -149,16 +146,15 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
       // Generate batch
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '2');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '2' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -186,16 +182,15 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
       // Generate batch
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '2');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '2' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -227,15 +222,14 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '2');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '2' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -261,15 +255,14 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '1');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '1' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -323,16 +316,15 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
       // Generate batch
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '2');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '2' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -387,16 +379,15 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
       // Generate and fill batch (simplified for test)
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '1');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '1' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -445,16 +436,15 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
       // Generate batch
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '1');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '1' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);
@@ -492,16 +482,15 @@ describe('BulkSerialAssignment Component', () => {
         serialNumber: '000001',
       });
 
-      render(<BulkSerialAssignment />, { wrapper: createWrapper() });
+      const { container } = render(<BulkSerialAssignment />, { wrapper: createWrapper() });
 
       await waitFor(() => {
         expect(screen.getByLabelText(/batch size/i)).toBeInTheDocument();
       });
 
       // Generate batch
-      const batchSizeInput = screen.getByLabelText(/batch size/i);
-      await user.clear(batchSizeInput);
-      await user.type(batchSizeInput, '1');
+      const batchSizeInput = container.querySelector('input[value="5"]') as HTMLInputElement;
+      fireEvent.change(batchSizeInput, { target: { value: '1' } });
 
       const generateButton = screen.getByRole('button', { name: /generate batch/i });
       await user.click(generateButton);

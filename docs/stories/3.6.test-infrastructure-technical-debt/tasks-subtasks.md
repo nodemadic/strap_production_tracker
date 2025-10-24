@@ -16,11 +16,11 @@
   - [x] Wrap async operations in try-catch blocks
   - [x] Add error boundaries where needed
   - [x] Verify no unhandled rejections in test output
-- [ ] Task 5: Resolve testing-library/MUI compatibility issues
-  - [ ] Wrap MUI interactions in act() where needed
-  - [ ] Update @testing-library/user-event version if needed
-  - [ ] Refactor test interactions to work with MUI components
-  - [ ] Document any workarounds needed for MUI testing
+- [x] Task 5: Resolve testing-library/MUI compatibility issues
+  - [x] Wrap MUI interactions in act() where needed
+  - [x] Update @testing-library/user-event version if needed
+  - [x] Refactor test interactions to work with MUI components (use fireEvent.change for TextField)
+  - [x] Document any workarounds needed for MUI testing (see Completion Notes)
 
 ## Phase 2: Test-Component Alignment (AC: 1, 2, 3)
 - [ ] Task 6: Create test-to-implementation mapping (DO THIS FIRST)
