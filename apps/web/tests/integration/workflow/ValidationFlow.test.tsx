@@ -43,6 +43,8 @@ vi.mock('@/stores/workflowStore', () => ({
     steps: new Map(),
     isDirty: false,
     loadWorkflow: vi.fn(),
+    validationErrors: [],
+    validationWarnings: [],
     validationResult: null,
     dryRunResult: null,
     validationHistory: [],
