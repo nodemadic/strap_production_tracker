@@ -170,6 +170,80 @@ export const ValidationHistoryQuerySchema = z.object({
   validationType: z.string().optional(),
 });
 
+// Story 3.5: Workflow Library Management Schemas
+
+// Workflow Status Enum (AC #3)
+export const WorkflowStatusSchema = z.enum(['Draft', 'Published', 'Archived']);
+
+// Workflow Library Filters Schema (AC #1, #4)
+export const WorkflowLibraryFiltersSchema = z.object({
+  productLine: ProductLineSchema.optional(),
+  status: WorkflowStatusSchema.optional(),
+  searchQuery: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+// Workflow Export Schema (AC #6)
+export const WorkflowExportSchema = z.object({
+  workflow: z.object({
+    id: z.string().uuid(),
+    name: z.string(),
+    version: z.number().int().positive(),
+    productLine: ProductLineSchema,
+    description: z.string().optional(),
+    steps: z.array(WorkflowStepSchema),
+    status: WorkflowStatusSchema,
+    documentation: z.string().optional(),
+    tags: z.array(z.string()),
+    isActive: z.boolean(),
+    isDefault: z.boolean(),
+    createdAt: z.date().or(z.string().datetime()),
+    updatedAt: z.date().or(z.string().datetime()),
+    createdBy: z.string().optional(),
+    updatedBy: z.string().optional(),
+  }),
+  exportedAt: z.date().or(z.string().datetime()),
+  exportedBy: z.string(),
+  exportedByName: z.string().optional(),
+  version: z.string(),
+});
+
+// Workflow Import Schema (AC #6)
+// Security: validates structure and content before import
+export const WorkflowImportSchema = WorkflowExportSchema.refine(
+  (data) => {
+    // Validate export format version
+    if (data.version !== '1.0') {
+      return false;
+    }
+    // Validate all tags are strings (prevent JSONB injection)
+    if (data.workflow.tags) {
+      return data.workflow.tags.every((tag) => typeof tag === 'string');
+    }
+    return true;
+  },
+  {
+    message: 'Invalid workflow export format or version',
+  }
+);
+
+// Analytics Time Range Schema (AC #5)
+export const AnalyticsTimeRangeSchema = z.object({
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  preset: z.enum(['last30days', 'last60days', 'last90days', 'alltime']).optional(),
+});
+
+// Rollback Request Schema (AC #2)
+export const RollbackRequestSchema = z.object({
+  targetVersion: z.number().int().positive('Target version must be a positive integer'),
+});
+
+// Component Search Request Schema (AC #4)
+export const ComponentSearchSchema = z.object({
+  componentId: z.string().uuid('Component ID must be a valid UUID'),
+});
+
 // Export types inferred from schemas
 export type CreateWorkflowInput = z.infer<typeof CreateWorkflowSchema>;
 export type UpdateWorkflowInput = z.infer<typeof UpdateWorkflowSchema>;
@@ -182,3 +256,8 @@ export type AdvanceStrapInput = z.infer<typeof AdvanceStrapSchema>;
 export type DryRunRequestInput = z.infer<typeof DryRunRequestSchema>;
 export type TestDataRequestInput = z.infer<typeof TestDataRequestSchema>;
 export type ValidationHistoryQueryInput = z.infer<typeof ValidationHistoryQuerySchema>;
+export type WorkflowLibraryFiltersInput = z.infer<typeof WorkflowLibraryFiltersSchema>;
+export type WorkflowExportInput = z.infer<typeof WorkflowExportSchema>;
+export type AnalyticsTimeRangeInput = z.infer<typeof AnalyticsTimeRangeSchema>;
+export type RollbackRequestInput = z.infer<typeof RollbackRequestSchema>;
+export type ComponentSearchInput = z.infer<typeof ComponentSearchSchema>;

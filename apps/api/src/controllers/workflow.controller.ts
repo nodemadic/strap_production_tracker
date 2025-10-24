@@ -23,6 +23,10 @@ import {
   DryRunRequestSchema,
   TestDataRequestSchema,
   ValidationHistoryQuerySchema,
+  WorkflowLibraryFiltersSchema,
+  WorkflowImportSchema,
+  AnalyticsTimeRangeSchema,
+  ComponentSearchSchema,
 } from '../schemas/workflow.schema';
 import { ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -516,6 +520,307 @@ export async function getValidationHistory(
       total,
       limit,
       offset,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Story 3.5: Workflow Library Management Controller Methods
+ */
+
+/**
+ * GET /api/v1/workflows/library
+ * Get workflow library with filtering (Story 3.5 - Task 3.1: AC #1, #3, #4)
+ */
+export async function getWorkflowLibrary(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    // Validate query parameters
+    const validationResult = WorkflowLibraryFiltersSchema.safeParse(req.query);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const workflows = await workflowService.getWorkflowLibrary(validationResult.data as any);
+
+    res.status(200).json({
+      data: workflows,
+      count: workflows.length,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * PATCH /api/v1/workflows/:id/archive
+ * Archive workflow (Story 3.5 - Task 3.2: AC #3)
+ */
+export async function archiveWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    // Authorization check: user must be workflow creator or Admin
+    const workflow = await workflowService.getById(id);
+    if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
+      throw new ValidationError('Only workflow creator or Admin can archive workflows');
+    }
+
+    const archivedWorkflow = await workflowService.archiveWorkflow(id, userId);
+
+    logger.info(`Workflow archived: ID=${id}, name=${archivedWorkflow.name}`);
+
+    res.status(200).json(archivedWorkflow);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/publish
+ * Publish workflow (Story 3.5 - Task 3.3: AC #3)
+ */
+export async function publishWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    // Authorization check: user must be workflow creator or Admin
+    const workflow = await workflowService.getById(id);
+    if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
+      throw new ValidationError('Only workflow creator or Admin can publish workflows');
+    }
+
+    const publishedWorkflow = await workflowService.publishWorkflow(id, userId);
+
+    logger.info(`Workflow published: ID=${id}, name=${publishedWorkflow.name}`);
+
+    res.status(200).json(publishedWorkflow);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/v1/workflows/:id/versions
+ * Get workflow version history (Story 3.5 - Task 3.4: AC #2)
+ */
+export async function getWorkflowVersionHistory(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+
+    // Get workflow to find its name
+    const workflow = await workflowService.getById(id);
+    const versions = await workflowService.getWorkflowVersionHistory(workflow.name);
+
+    res.status(200).json({
+      data: versions,
+      count: versions.length,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/rollback/:version
+ * Rollback workflow to specific version (Story 3.5 - Task 3.5: AC #2)
+ */
+export async function rollbackWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id, version } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    // Authorization check: user must be workflow creator or Admin
+    const workflow = await workflowService.getById(id);
+    if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
+      throw new ValidationError('Only workflow creator or Admin can rollback workflows');
+    }
+
+    const targetVersion = parseInt(version, 10);
+    if (isNaN(targetVersion) || targetVersion < 1) {
+      throw new ValidationError('Invalid version number');
+    }
+
+    const rolledBackWorkflow = await workflowService.rollbackWorkflow(id, targetVersion, userId);
+
+    logger.info(`Workflow rolled back: ID=${id}, from v${workflow.version} to v${targetVersion}, new ID=${rolledBackWorkflow.id}`);
+
+    res.status(201).json(rolledBackWorkflow);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/v1/workflows/:id/export
+ * Export workflow as JSON (Story 3.5 - Task 3.6: AC #6)
+ */
+export async function exportWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    const exportData = await workflowService.exportWorkflow(id, userId);
+
+    logger.info(`Workflow exported: ID=${id}, name=${exportData.workflow.name}`);
+
+    // Set headers for file download
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="workflow-${exportData.workflow.name}-v${exportData.workflow.version}.json"`);
+
+    res.status(200).json(exportData);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/import
+ * Import workflow from JSON (Story 3.5 - Task 3.7: AC #6)
+ */
+export async function importWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    // Validate import data
+    const validationResult = WorkflowImportSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const importedWorkflow = await workflowService.importWorkflow(validationResult.data as any, userId);
+
+    logger.info(`Workflow imported: name=${importedWorkflow.name}, v${importedWorkflow.version}, ID=${importedWorkflow.id}`);
+
+    res.status(201).json(importedWorkflow);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/v1/workflows/:id/analytics
+ * Get workflow analytics (Story 3.5 - Task 3.8: AC #5)
+ */
+export async function getWorkflowAnalytics(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+
+    // Validate query parameters
+    const validationResult = AnalyticsTimeRangeSchema.safeParse(req.query);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    let timeRange: { from?: Date; to?: Date } | undefined;
+
+    if (validationResult.data.preset) {
+      const now = new Date();
+      switch (validationResult.data.preset) {
+        case 'last30days':
+          timeRange = { from: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) };
+          break;
+        case 'last60days':
+          timeRange = { from: new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000) };
+          break;
+        case 'last90days':
+          timeRange = { from: new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000) };
+          break;
+        case 'alltime':
+          timeRange = undefined;
+          break;
+      }
+    } else if (validationResult.data.from || validationResult.data.to) {
+      timeRange = {
+        from: validationResult.data.from ? new Date(validationResult.data.from) : undefined,
+        to: validationResult.data.to ? new Date(validationResult.data.to) : undefined,
+      };
+    }
+
+    const analytics = await workflowService.getWorkflowAnalytics(id, timeRange);
+
+    res.status(200).json(analytics);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/search
+ * Search workflows by component (Story 3.5 - Task 3.9: AC #4)
+ */
+export async function searchWorkflowsByComponent(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    // Validate request body
+    const validationResult = ComponentSearchSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const workflows = await workflowService.searchWorkflowsByComponent(validationResult.data.componentId);
+
+    res.status(200).json({
+      data: workflows,
+      count: workflows.length,
     });
   } catch (error) {
     next(error);

@@ -20,27 +20,40 @@ const router = Router();
 // All workflow routes require authentication
 router.use(authenticate);
 
-// Public read routes (all authenticated users can view workflows)
-router.get('/', workflowController.listWorkflows);
-router.get('/:id', workflowController.getWorkflow);
+// CRITICAL: Static routes (without :id parameter) MUST come before parametrized routes
+// Otherwise Express will match /:id first and static routes will never be reached
 
-// Write routes (Engineer and Admin only)
+// Story 3.5: Workflow Library Management - Static Routes (must be before /:id routes)
+
+// Get workflow library with filtering (Engineer and Admin only) - Task 3.1: AC #1, #3, #4
+router.get(
+  '/library',
+  authorize(['Engineer', 'Admin']),
+  workflowController.getWorkflowLibrary
+);
+
+// Import workflow from JSON (Engineer and Admin only) - Task 3.7: AC #6
+router.post(
+  '/import',
+  authorize(['Engineer', 'Admin']),
+  workflowController.importWorkflow
+);
+
+// Search workflows by component (Engineer and Admin only) - Task 3.9: AC #4
+router.post(
+  '/search',
+  authorize(['Engineer', 'Admin']),
+  workflowController.searchWorkflowsByComponent
+);
+
+// List all workflows (all authenticated users can view)
+router.get('/', workflowController.listWorkflows);
+
+// Create workflow (Engineer and Admin only)
 router.post(
   '/',
   authorize(['Engineer', 'Admin']),
   workflowController.createWorkflow
-);
-
-router.put(
-  '/:id',
-  authorize(['Engineer', 'Admin']),
-  workflowController.updateWorkflow
-);
-
-router.delete(
-  '/:id',
-  authorize(['Engineer', 'Admin']),
-  workflowController.deleteWorkflow
 );
 
 // Auto-save workflow endpoint (Engineer and Admin only) - Story 3.2 AC #7
@@ -50,11 +63,25 @@ router.patch(
   workflowController.autosaveWorkflow
 );
 
+// Archive workflow (Engineer and Admin only, owner or Admin) - Story 3.5 Task 3.2: AC #3
+router.patch(
+  '/:id/archive',
+  authorize(['Engineer', 'Admin']),
+  workflowController.archiveWorkflow
+);
+
 // Duplicate workflow endpoint (Engineer and Admin only) - Story 3.2 AC #6
 router.post(
   '/:id/duplicate',
   authorize(['Engineer', 'Admin']),
   workflowController.duplicateWorkflow
+);
+
+// Publish workflow (Engineer and Admin only, owner or Admin) - Story 3.5 Task 3.3: AC #3
+router.post(
+  '/:id/publish',
+  authorize(['Engineer', 'Admin']),
+  workflowController.publishWorkflow
 );
 
 // Test workflow endpoint (Engineer and Admin only) - Story 3.2 AC #5
@@ -84,12 +111,6 @@ router.post(
   workflowController.validateResources
 );
 
-// Consumption report (all authenticated users can view reports)
-router.get(
-  '/:id/consumption-report',
-  workflowController.getConsumptionReport
-);
-
 // Story 3.4: Workflow Validation and Testing Endpoints
 // Dry-run execution (Engineer and Admin only) - AC #2, #4
 router.post(
@@ -105,10 +126,64 @@ router.post(
   workflowController.generateTestData
 );
 
-// Validation history (All authenticated users can view) - AC #7
+// Rollback workflow to version (Engineer and Admin only, owner or Admin) - Story 3.5 Task 3.5: AC #2
+router.post(
+  '/:id/rollback/:version',
+  authorize(['Engineer', 'Admin']),
+  workflowController.rollbackWorkflow
+);
+
+// Get workflow version history (Engineer and Admin only) - Story 3.5 Task 3.4: AC #2
+router.get(
+  '/:id/versions',
+  authorize(['Engineer', 'Admin']),
+  workflowController.getWorkflowVersionHistory
+);
+
+// Consumption report (all authenticated users can view reports)
+router.get(
+  '/:id/consumption-report',
+  workflowController.getConsumptionReport
+);
+
+// Validation history (All authenticated users can view) - Story 3.4 AC #7
 router.get(
   '/:id/validation-history',
   workflowController.getValidationHistory
+);
+
+// Export workflow as JSON (Engineer and Admin only) - Story 3.5 Task 3.6: AC #6
+router.get(
+  '/:id/export',
+  authorize(['Engineer', 'Admin']),
+  workflowController.exportWorkflow
+);
+
+// Get workflow analytics (Engineer and Admin only) - Story 3.5 Task 3.8: AC #5
+router.get(
+  '/:id/analytics',
+  authorize(['Engineer', 'Admin']),
+  workflowController.getWorkflowAnalytics
+);
+
+// IMPORTANT: These generic parametrized routes MUST come last
+// They will match any path, so all specific routes (like /:id/analytics, /:id/validate, etc.) must be defined first
+
+// Get single workflow by ID (all authenticated users can view)
+router.get('/:id', workflowController.getWorkflow);
+
+// Update workflow (Engineer and Admin only)
+router.put(
+  '/:id',
+  authorize(['Engineer', 'Admin']),
+  workflowController.updateWorkflow
+);
+
+// Delete workflow (Engineer and Admin only)
+router.delete(
+  '/:id',
+  authorize(['Engineer', 'Admin']),
+  workflowController.deleteWorkflow
 );
 
 export default router;

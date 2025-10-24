@@ -10,6 +10,8 @@ import { PCBFlashingPage } from '@/pages/Inventory/PCBFlashing';
 import { CompatibilityPage } from '@/pages/Inventory/Compatibility';
 import { WorkflowBuilder } from '@/pages/Workflows/WorkflowBuilder';
 import { WorkflowsPage } from '@/pages/Workflows/WorkflowsPage';
+import { WorkflowLibrary } from '@/pages/Workflows/WorkflowLibrary';
+import { WorkflowImport } from '@/pages/Workflows/WorkflowImport';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -57,8 +59,28 @@ export const AppRouter = () => {
           <Route element={<AuthGuard requiredRole={['Engineer', 'Admin']} />}>
             <Route element={<MainLayout />}>
               <Route path="/workflows" element={<WorkflowsPage />} />
+              <Route path="/workflows/library" element={<WorkflowLibrary />} />
+              <Route path="/workflows/import" element={<WorkflowImport />} />
               <Route path="/workflows/new" element={<WorkflowBuilder />} />
               <Route path="/workflows/:id/edit" element={<WorkflowBuilder />} />
+              <Route
+                path="/workflows/:id/analytics"
+                element={
+                  <PlaceholderPage
+                    title="Workflow Analytics"
+                    description="Analytics page - integrate WorkflowAnalytics component"
+                  />
+                }
+              />
+              <Route
+                path="/workflows/:id/versions"
+                element={
+                  <PlaceholderPage
+                    title="Version History"
+                    description="Version history page - integrate WorkflowVersionHistory component"
+                  />
+                }
+              />
             </Route>
           </Route>
 

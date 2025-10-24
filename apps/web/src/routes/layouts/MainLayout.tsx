@@ -22,6 +22,7 @@ import CategoryIcon from '@mui/icons-material/Category';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
+import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuthStore } from '@/stores/authStore';
@@ -72,6 +73,12 @@ const menuItems: MenuItem[] = [
     label: 'Workflows',
     path: '/workflows',
     icon: <AccountTreeIcon />,
+    allowedRoles: ['Engineer', 'Admin'],
+  },
+  {
+    label: 'Workflow Library',
+    path: '/workflows/library',
+    icon: <LibraryBooksIcon />,
     allowedRoles: ['Engineer', 'Admin'],
   },
   {
