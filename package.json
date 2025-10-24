@@ -15,7 +15,15 @@
     "logs": "docker-compose -f docker/dev/docker-compose.yml logs -f",
     "api:logs": "docker-compose -f docker/dev/docker-compose.yml logs -f api",
     "web:logs": "docker-compose -f docker/dev/docker-compose.yml logs -f web",
-    "db:logs": "docker-compose -f docker/dev/docker-compose.yml logs -f db"
+    "db:logs": "docker-compose -f docker/dev/docker-compose.yml logs -f db",
+    "test:api": "docker exec -w /app/apps/api strap-tracker-api npm test",
+    "test:web": "docker exec -w /app/apps/web strap-tracker-web npm test -- --run",
+    "test:all": "npm run test:api && npm run test:web",
+    "test:regression": "npm run test:regression:2.2 && npm run test:regression:2.5 && npm run test:regression:3.4 && npm run test:regression:3.5",
+    "test:regression:2.2": "docker exec -w /app/apps/api strap-tracker-api npm test -- tests/unit/services/pcb.service.test.ts tests/unit/repositories/pcb.repository.test.ts tests/integration/api/pcb.test.ts",
+    "test:regression:2.5": "docker exec -w /app/apps/api strap-tracker-api npm test -- tests/unit/services/pcb-lifecycle.service.test.ts tests/unit/schemas/pcb-lifecycle.schema.test.ts tests/integration/api/pcb-lifecycle.test.ts",
+    "test:regression:3.4": "docker exec -w /app/apps/api strap-tracker-api npm test -- tests/unit/services/workflow-validation.service.test.ts tests/unit/services/workflow-test-data.service.test.ts tests/integration/api/workflow.test.ts",
+    "test:regression:3.5": "docker exec -w /app/apps/api strap-tracker-api npm test -- tests/integration/api/workflow.test.ts --testNamePattern=\"template|library\""
   },
   "devDependencies": {
     "pnpm": "^8.14.1"
