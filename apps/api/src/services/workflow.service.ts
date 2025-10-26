@@ -391,12 +391,22 @@ export class WorkflowService {
             );
           }
 
-          if (
-            typeof component.quantity !== 'number' ||
-            component.quantity <= 0
-          ) {
+          // Story 3.3: Allow both numeric quantities and formula strings
+          if (typeof component.quantity === 'number') {
+            if (component.quantity <= 0) {
+              throw new ValidationError(
+                'Component quantity must be > 0'
+              );
+            }
+          } else if (typeof component.quantity === 'string') {
+            if (component.quantity.trim().length === 0) {
+              throw new ValidationError(
+                'Component quantity formula cannot be empty'
+              );
+            }
+          } else {
             throw new ValidationError(
-              'Component quantity must be > 0'
+              'Component quantity must be a positive number or formula string'
             );
           }
 

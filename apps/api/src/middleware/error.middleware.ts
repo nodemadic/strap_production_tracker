@@ -6,6 +6,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
+import { ZodError } from 'zod';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
 
@@ -29,7 +30,7 @@ interface ApiErrorResponse {
  * This should be the last middleware in the Express app
  */
 export function errorHandler(
-  error: Error | AppError,
+  error: Error | AppError | ZodError,
   req: Request,
   res: Response,
   _next: NextFunction
@@ -43,10 +44,22 @@ export function errorHandler(
   let message = 'Internal server error';
   let details: Record<string, any> | undefined;
 
-  if (error instanceof AppError) {
+  // Handle Zod validation errors
+  if (error instanceof ZodError) {
+    statusCode = 400;
+    code = 'VALIDATION_ERROR';
+    message = 'Validation failed';
+    details = {
+      errors: error.errors.map((err) => ({
+        path: err.path.join('.'),
+        message: err.message,
+      })),
+    };
+  } else if (error instanceof AppError) {
     statusCode = error.statusCode;
     code = error.code || 'APP_ERROR';
     message = error.message;
+    details = error.details;
   }
 
   // Log error
