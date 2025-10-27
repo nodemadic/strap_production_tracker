@@ -1,0 +1,224 @@
+name: Test Suite
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  test-api:
+    name: API Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: strap_tracker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: apps/api
+
+      - name: Generate Prisma Client
+        run: npx prisma generate --schema=src/prisma/schema.prisma
+        working-directory: apps/api
+
+      - name: Run migrations
+        run: npx prisma migrate deploy --schema=src/prisma/schema.prisma
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/strap_tracker
+
+      - name: Run API tests
+        run: npm test
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/strap_tracker
+          REDIS_URL: redis://localhost:6379
+          JWT_SECRET: test-secret-key-for-ci
+          NODE_ENV: test
+
+      - name: Upload API test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-test-results
+          path: apps/api/coverage/
+          retention-days: 7
+
+  test-web:
+    name: Web Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: apps/web
+
+      - name: Run Web tests
+        run: npm test -- --run --coverage
+        working-directory: apps/web
+
+      - name: Upload Web test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-test-results
+          path: apps/web/coverage/
+          retention-days: 7
+
+  test-regression:
+    name: Regression Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [test-api, test-web]
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: strap_tracker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    strategy:
+      fail-fast: false
+      matrix:
+        story: ['2.2', '2.5', '3.4', '3.5']
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: apps/api
+
+      - name: Generate Prisma Client
+        run: npx prisma generate --schema=src/prisma/schema.prisma
+        working-directory: apps/api
+
+      - name: Run migrations
+        run: npx prisma migrate deploy --schema=src/prisma/schema.prisma
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/strap_tracker
+
+      - name: Run regression tests for Story ${{ matrix.story }}
+        run: |
+          case "${{ matrix.story }}" in
+            "2.2")
+              npm test -- tests/unit/services/pcb.service.test.ts tests/unit/repositories/pcb.repository.test.ts tests/integration/api/pcb.test.ts
+              ;;
+            "2.5")
+              npm test -- tests/unit/services/pcb-lifecycle.service.test.ts tests/unit/schemas/pcb-lifecycle.schema.test.ts tests/integration/api/pcb-lifecycle.test.ts
+              ;;
+            "3.4")
+              npm test -- tests/unit/services/workflow-validation.service.test.ts tests/unit/services/workflow-test-data.service.test.ts tests/integration/api/workflow.test.ts
+              ;;
+            "3.5")
+              npm test -- tests/integration/api/workflow.test.ts --testNamePattern="template|library"
+              ;;
+          esac
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/strap_tracker
+          REDIS_URL: redis://localhost:6379
+          JWT_SECRET: test-secret-key-for-ci
+          NODE_ENV: test
+
+      - name: Upload regression test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-test-results-${{ matrix.story }}
+          path: apps/api/coverage/
+          retention-days: 7
+
+  test-summary:
+    name: Test Summary
+    runs-on: ubuntu-latest
+    needs: [test-api, test-web, test-regression]
+    if: always()
+
+    steps:
+      - name: Check test results
+        run: |
+          if [ "${{ needs.test-api.result }}" != "success" ]; then
+            echo "❌ API tests failed"
+            exit 1
+          fi
+          if [ "${{ needs.test-web.result }}" != "success" ]; then
+            echo "❌ Web tests failed"
+            exit 1
+          fi
+          if [ "${{ needs.test-regression.result }}" != "success" ]; then
+            echo "❌ Regression tests failed"
+            exit 1
+          fi
+          echo "✅ All tests passed"

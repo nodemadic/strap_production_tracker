@@ -9,6 +9,7 @@ import { config } from '../utils/config';
 
 /**
  * General API rate limiter
+ * - Test: Disabled (tests make many rapid requests)
  * - Development: 100 requests per minute (generous for testing)
  * - Production: Configurable via API_RATE_LIMIT environment variable
  */
@@ -29,6 +30,8 @@ export const apiRateLimiter = rateLimit({
   keyGenerator: (req) => {
     return req.ip || 'unknown';
   },
+  // Skip rate limiting in test environment
+  skip: () => config.nodeEnv === 'test',
 });
 
 /**
@@ -52,4 +55,6 @@ export const authRateLimiter = rateLimit({
     return req.ip || 'unknown';
   },
   skipSuccessfulRequests: true, // Don't count successful auth requests
+  // Skip rate limiting in test environment
+  skip: () => config.nodeEnv === 'test',
 });

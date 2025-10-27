@@ -7,6 +7,7 @@ import request from 'supertest';
 import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
+import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('Component Management API', () => {
   let engineerUser: any;
@@ -17,7 +18,10 @@ describe('Component Management API', () => {
   let technicianToken: string;
   let testComponent: any;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    // Clean database for test isolation
+    await cleanupDatabase();
+
     // Create test users with different roles
     const passwordHash = await bcrypt.hash('Test123!', 10);
 
@@ -68,59 +72,9 @@ describe('Component Management API', () => {
     technicianToken = technicianRes.body.token;
   });
 
-  afterAll(async () => {
-    // Cleanup test data - order matters due to foreign key constraints
-
-    // Step 1: Delete any PCBs that reference TEST components
-    await prisma.pCB.deleteMany({
-      where: {
-        component: {
-          sku: {
-            startsWith: 'TEST-',
-          },
-        },
-      },
-    });
-
-    // Step 2: Delete components
-    await prisma.component.deleteMany({
-      where: {
-        sku: {
-          startsWith: 'TEST-',
-        },
-      },
-    });
-
-    // Step 3: Cleanup users
-    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } });
-    if (adminUser) await prisma.user.delete({ where: { id: adminUser.id } });
-    if (technicianUser) await prisma.user.delete({ where: { id: technicianUser.id } });
-
-    await prisma.$disconnect();
-  });
-
   afterEach(async () => {
-    // Clean up test data - order matters due to foreign key constraints
-
-    // Step 1: Delete any PCBs that reference TEST components
-    await prisma.pCB.deleteMany({
-      where: {
-        component: {
-          sku: {
-            startsWith: 'TEST-',
-          },
-        },
-      },
-    });
-
-    // Step 2: Now safe to delete the components
-    await prisma.component.deleteMany({
-      where: {
-        sku: {
-          startsWith: 'TEST-',
-        },
-      },
-    });
+    // Cleanup after each test
+    await cleanupDatabase();
   });
 
   describe('POST /api/v1/components', () => {
@@ -299,6 +253,17 @@ describe('Component Management API', () => {
             createdBy: engineerUser.id,
           },
         ],
+      });
+    });
+
+    afterEach(async () => {
+      // Clean up test components created by this describe block
+      await prisma.component.deleteMany({
+        where: {
+          sku: {
+            in: ['TEST-ENC-A', 'TEST-PCB-B', 'TEST-FIB-C', 'TEST-INACTIVE'],
+          },
+        },
       });
     });
 
@@ -578,7 +543,7 @@ describe('Component Management API', () => {
         .set('Authorization', `Bearer ${engineerToken}`)
         .send({ components: bulkData });
 
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(201); // 201 Created is correct for bulk import
       expect(response.body.success).toBe(true);
       expect(response.body.importedCount).toBe(3);
     });

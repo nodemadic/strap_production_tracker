@@ -139,9 +139,9 @@ export class InventoryService {
     userId: string
   ): Promise<InventorySnapshot> {
     // Fetch all active components with current inventory levels
-    const components = await this.componentRepo.findMany({
-      where: { isActive: true },
-    });
+    const components = await this.componentRepo.findMany(
+      { isActive: true }
+    );
 
     const snapshotData: SnapshotData = {
       snapshotDate: new Date(),

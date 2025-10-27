@@ -10,7 +10,20 @@ module.exports = {
     '!src/prisma/seed.ts',
   ],
   coverageDirectory: 'coverage',
-  setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
+  coverageThreshold: {
+    global: {
+      branches: 70,
+      functions: 70,
+      lines: 70,
+      statements: 70,
+    },
+  },
+  globalSetup: '<rootDir>/tests/setup/globalSetup.ts',
+  globalTeardown: '<rootDir>/tests/setup/globalTeardown.ts',
+  setupFilesAfterEnv: [
+    '<rootDir>/tests/setup.ts',
+    '<rootDir>/tests/setup/setupTests.ts',
+  ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^@shared/(.*)$': '<rootDir>/../../packages/shared/$1',
@@ -24,4 +37,5 @@ module.exports = {
     }],
   },
   testTimeout: 30000, // 30 seconds for database operations
+  maxWorkers: 1, // Run tests serially to avoid database conflicts
 };

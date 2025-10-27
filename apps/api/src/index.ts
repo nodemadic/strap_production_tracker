@@ -15,3 +15,4 @@ if (config.nodeEnv !== 'test') {
 }
 
 export default app;
+// Test pre-commit hook

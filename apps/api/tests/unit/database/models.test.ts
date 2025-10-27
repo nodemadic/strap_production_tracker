@@ -5,7 +5,7 @@
  * Tests model validations, constraints, and basic CRUD operations
  */
 
-import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus } from '@prisma/client';
+import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
@@ -97,8 +97,8 @@ describe('Database Models', () => {
 
       expect(component.id).toBeDefined();
       expect(component.sku).toBe('TEST-001');
-      expect(component.currentStock).toBe(100);
-      expect(component.reorderThreshold).toBe(20);
+      expect(component.currentStock.toNumber()).toBe(100);
+      expect(component.reorderThreshold.toNumber()).toBe(20);
       expect(component.isActive).toBe(true);
     });
 

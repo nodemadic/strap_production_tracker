@@ -7,6 +7,7 @@ import request from 'supertest';
 import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
+import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('Inventory Management API', () => {
   let engineerUser: any;
@@ -17,7 +18,10 @@ describe('Inventory Management API', () => {
   let technicianToken: string;
   let testComponent: any;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    // Clean database for test isolation
+    await cleanupDatabase();
+
     // Create test users with different roles
     const passwordHash = await bcrypt.hash('Test123!', 10);
 
@@ -83,65 +87,9 @@ describe('Inventory Management API', () => {
     });
   });
 
-  afterAll(async () => {
-    // Cleanup test data - order matters due to foreign key constraints
-
-    // Step 1: Delete inventory adjustments
-    await prisma.inventoryAdjustment.deleteMany({
-      where: {
-        component: {
-          sku: {
-            startsWith: 'TEST-INV-',
-          },
-        },
-      },
-    });
-
-    // Step 2: Delete inventory snapshots
-    await prisma.inventorySnapshot.deleteMany({
-      where: {
-        createdBy: {
-          in: [engineerUser.id, adminUser.id, technicianUser.id],
-        },
-      },
-    });
-
-    // Step 3: Delete components
-    await prisma.component.deleteMany({
-      where: {
-        sku: {
-          startsWith: 'TEST-INV-',
-        },
-      },
-    });
-
-    // Step 4: Cleanup users
-    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } });
-    if (adminUser) await prisma.user.delete({ where: { id: adminUser.id } });
-    if (technicianUser) await prisma.user.delete({ where: { id: technicianUser.id } });
-
-    await prisma.$disconnect();
-  });
-
   afterEach(async () => {
-    // Clean up inventory adjustments created during tests
-    await prisma.inventoryAdjustment.deleteMany({
-      where: {
-        component: {
-          sku: {
-            startsWith: 'TEST-INV-',
-          },
-        },
-      },
-    });
-
-    // Reset component stock to default
-    if (testComponent) {
-      await prisma.component.update({
-        where: { id: testComponent.id },
-        data: { currentStock: 100 },
-      });
-    }
+    // Cleanup after each test
+    await cleanupDatabase();
   });
 
   describe('POST /api/v1/components/:id/adjust', () => {
@@ -285,7 +233,7 @@ describe('Inventory Management API', () => {
     let component2: any;
     let component3: any;
 
-    beforeAll(async () => {
+    beforeEach(async () => {
       component2 = await prisma.component.create({
         data: {
           sku: 'TEST-INV-002',

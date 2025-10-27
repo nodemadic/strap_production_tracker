@@ -88,3 +88,5 @@ export const PCBFlashingPage = () => {
     </Box>
   );
 };
+
+export default PCBFlashingPage;

@@ -410,9 +410,9 @@ describe('InventoryService', () => {
 
       const result = await inventoryService.createSnapshot(snapshotName, snapshotDescription, userId);
 
-      expect(mockComponentRepo.findMany).toHaveBeenCalledWith({
-        where: { isActive: true },
-      });
+      expect(mockComponentRepo.findMany).toHaveBeenCalledWith(
+        { isActive: true } // First parameter is where clause directly
+      );
       expect(mockSnapshotRepo.createSnapshot).toHaveBeenCalledWith(
         snapshotName,
         snapshotDescription,

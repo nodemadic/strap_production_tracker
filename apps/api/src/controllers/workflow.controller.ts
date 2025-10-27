@@ -22,6 +22,7 @@ import {
   ConsumptionReportQuerySchema,
   DryRunRequestSchema,
   TestDataRequestSchema,
+  ValidateWorkflowRequestSchema,
   ValidationHistoryQuerySchema,
   WorkflowLibraryFiltersSchema,
   WorkflowImportSchema,
@@ -257,16 +258,16 @@ export async function validateWorkflow(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { steps } = req.body;
-
-    if (!Array.isArray(steps)) {
-      throw new ValidationError('Steps must be an array');
-    }
+    // Validate request body with Zod schema - will throw ValidationError for invalid step types
+    const validatedData = ValidateWorkflowRequestSchema.parse(req.body);
 
     // Use comprehensive validation service
-    const validationResult = await validationService.validateWorkflow(steps);
+    // Type cast needed: Zod schema validates structure, service uses Prisma types
+    const validationResult = await validationService.validateWorkflow(validatedData.steps as any);
 
-    res.status(200).json(validationResult);
+    // Return 400 if validation failed, 200 if valid
+    const statusCode = validationResult.valid ? 200 : 400;
+    res.status(statusCode).json(validationResult);
   } catch (error) {
     next(error);
   }

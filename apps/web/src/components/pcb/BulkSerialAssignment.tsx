@@ -21,6 +21,7 @@ import {
   IconButton,
   Chip,
   LinearProgress,
+  FormHelperText,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -46,14 +47,15 @@ interface BulkSerialAssignmentProps {
  * Story 2.2: PCB Serial Number Assignment System
  */
 export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) => {
+  const [batchSize, setBatchSize] = useState<string>('5');
+  const [batchSizeError, setBatchSizeError] = useState<string>('');
   const [rows, setRows] = useState<PCBRow[]>([]);
   const [commonFirmware, setCommonFirmware] = useState('');
   const [commonComponent, setCommonComponent] = useState('');
-  const [useCommonValues, setUseCommonValues] = useState(true);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   // Fetch next available serial number
-  const { data: nextSerialData, isLoading: isLoadingSerial } = useNextSerial();
+  const { data: nextSerialData, isLoading: isLoadingSerial, error: serialError } = useNextSerial();
 
   // Fetch PCB components for dropdown
   const { data: pcbComponents, isLoading: isLoadingComponents } = useComponentsByCategory('PCB');
@@ -61,20 +63,30 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
   // Bulk create PCBs mutation
   const bulkCreateMutation = useBulkCreatePCBs();
 
-  // Initialize with 5 rows when next serial is available
-  useEffect(() => {
-    if (nextSerialData?.serialNumber && rows.length === 0) {
-      initializeRows(5);
-    }
-  }, [nextSerialData]);
+  const handleGenerateBatch = () => {
+    const size = parseInt(batchSize, 10);
 
-  const initializeRows = (count: number) => {
-    if (!nextSerialData?.serialNumber) return;
+    if (isNaN(size) || size < 1) {
+      setBatchSizeError('Batch size must be at least 1');
+      return;
+    }
+
+    if (size > 100) {
+      setBatchSizeError('Batch size cannot exceed 100');
+      return;
+    }
+
+    setBatchSizeError('');
+
+    if (!nextSerialData?.serialNumber) {
+      setBatchSizeError('Failed to load next serial number');
+      return;
+    }
 
     const startSerial = parseInt(nextSerialData.serialNumber, 10);
     const newRows: PCBRow[] = [];
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < size; i++) {
       const serial = String(startSerial + i).padStart(6, '0');
       newRows.push({
         id: `row-${Date.now()}-${i}`,
@@ -85,9 +97,14 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
     }
 
     setRows(newRows);
+    setValidationErrors({});
   };
 
   const addRow = () => {
+    if (rows.length >= 100) {
+      return;
+    }
+
     const lastSerial = rows.length > 0 ? rows[rows.length - 1].serialNumber : nextSerialData?.serialNumber || '000001';
     const nextSerial = String(parseInt(lastSerial, 10) + 1).padStart(6, '0');
 
@@ -96,14 +113,19 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
       {
         id: `row-${Date.now()}`,
         serialNumber: nextSerial,
-        firmwareVersion: useCommonValues ? commonFirmware : '',
-        componentId: useCommonValues ? commonComponent : '',
+        firmwareVersion: commonFirmware,
+        componentId: commonComponent,
       },
     ]);
   };
 
   const removeRow = (id: string) => {
     setRows(rows.filter((row) => row.id !== id));
+    setValidationErrors((prev) => {
+      const newErrors = { ...prev };
+      delete newErrors[id];
+      return newErrors;
+    });
   };
 
   const updateRow = (id: string, field: keyof PCBRow, value: string) => {
@@ -123,25 +145,31 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
     const serialNumbers = new Set<string>();
 
     rows.forEach((row) => {
+      let hasError = false;
+
       // Validate serial format
       if (!/^[0-9]{6}$/.test(row.serialNumber)) {
-        errors[row.id] = 'Invalid serial format (must be 6 digits)';
+        errors[row.id] = 'Serial number must be exactly 6 digits';
+        hasError = true;
       }
       // Check for duplicate serials in batch
       else if (serialNumbers.has(row.serialNumber)) {
         errors[row.id] = 'Duplicate serial number in batch';
+        hasError = true;
       } else {
         serialNumbers.add(row.serialNumber);
       }
 
       // Validate firmware version
-      if (!row.firmwareVersion.trim()) {
-        errors[row.id] = errors[row.id] || 'Firmware version required';
+      if (!hasError && !row.firmwareVersion.trim()) {
+        errors[row.id] = 'Firmware version is required';
+        hasError = true;
       }
 
       // Validate component
-      if (!row.componentId) {
-        errors[row.id] = errors[row.id] || 'Component selection required';
+      if (!hasError && !row.componentId) {
+        errors[row.id] = 'Component selection is required';
+        hasError = true;
       }
     });
 
@@ -155,7 +183,7 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
     }
 
     if (rows.length > 100) {
-      alert('Maximum 100 PCBs per batch');
+      setBatchSizeError('Batch size cannot exceed 100');
       return;
     }
 
@@ -174,14 +202,10 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
 
       // Reset form
       setRows([]);
+      setBatchSize('');
       setCommonFirmware('');
       setCommonComponent('');
       setValidationErrors({});
-
-      // Reinitialize with new serials
-      if (nextSerialData?.serialNumber) {
-        initializeRows(5);
-      }
 
       // Call success callback
       if (onSuccess) {
@@ -213,6 +237,12 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
         Register multiple PCBs at once (maximum 100 per batch)
       </Typography>
 
+      {serialError && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          Failed to load next serial number
+        </Alert>
+      )}
+
       {bulkCreateMutation.error && (
         <Alert severity="error" sx={{ mb: 3 }}>
           {(bulkCreateMutation.error as any)?.response?.data?.error?.message ||
@@ -226,52 +256,75 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
         </Alert>
       )}
 
-      {/* Common Values Section */}
-      <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
-        <Typography variant="subtitle2" gutterBottom>
-          Common Values (Apply to All)
-        </Typography>
-        <Stack direction="row" spacing={2} alignItems="center">
-          <TextField
-            label="Firmware Version"
-            value={commonFirmware}
-            onChange={(e) => setCommonFirmware(e.target.value)}
-            size="small"
-            sx={{ flex: 1 }}
-            placeholder="e.g., v2.1.3"
-          />
-          <FormControl size="small" sx={{ flex: 1 }}>
-            <InputLabel>PCB Component</InputLabel>
-            <Select
-              value={commonComponent}
-              onChange={(e) => setCommonComponent(e.target.value)}
-              label="PCB Component"
-              disabled={isLoadingComponents}
+      {/* Batch Size Input */}
+      {rows.length === 0 && (
+        <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
+          <Stack direction="row" spacing={2} alignItems="flex-start">
+            <TextField
+              label="Batch Size"
+              value={batchSize}
+              onChange={(e) => {
+                setBatchSize(e.target.value);
+                setBatchSizeError('');
+              }}
+              size="small"
+              error={!!batchSizeError}
+              helperText={batchSizeError || 'Enter number of PCBs to register (1-100)'}
+              disabled={isLoadingSerial}
+            />
+            <Button
+              variant="contained"
+              onClick={handleGenerateBatch}
+              disabled={!batchSize || isLoadingSerial}
             >
-              {pcbComponents?.map((component) => (
-                <MenuItem key={component.id} value={component.id}>
-                  {component.sku} - {component.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <Button
-            variant="outlined"
-            onClick={applyCommonValues}
-            disabled={!commonFirmware || !commonComponent}
-          >
-            Apply to All
-          </Button>
-        </Stack>
-      </Paper>
+              Generate Batch
+            </Button>
+          </Stack>
+        </Paper>
+      )}
 
-      {/* Batch Table */}
-      {isLoading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', p: 3 }}>
-          <CircularProgress />
-        </Box>
-      ) : (
+      {rows.length > 0 && (
         <>
+          {/* Common Values Section */}
+          <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
+            <Typography variant="subtitle2" gutterBottom>
+              Common Values (Apply to All)
+            </Typography>
+            <Stack direction="row" spacing={2} alignItems="center">
+              <TextField
+                label="Common Firmware Version"
+                value={commonFirmware}
+                onChange={(e) => setCommonFirmware(e.target.value)}
+                size="small"
+                sx={{ flex: 1 }}
+                placeholder="e.g., v2.1.3"
+              />
+              <FormControl size="small" sx={{ flex: 1 }}>
+                <InputLabel>Common Component</InputLabel>
+                <Select
+                  value={commonComponent}
+                  onChange={(e) => setCommonComponent(e.target.value)}
+                  label="Common Component"
+                  disabled={isLoadingComponents}
+                >
+                  {pcbComponents?.map((component) => (
+                    <MenuItem key={component.id} value={component.id}>
+                      {component.sku} - {component.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              <Button
+                variant="outlined"
+                onClick={applyCommonValues}
+                disabled={!commonFirmware || !commonComponent}
+              >
+                Apply to All
+              </Button>
+            </Stack>
+          </Paper>
+
+          {/* Batch Table */}
           <TableContainer sx={{ maxHeight: 400, mb: 2 }}>
             <Table stickyHeader size="small">
               <TableHead>
@@ -334,7 +387,7 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
 
           {Object.keys(validationErrors).length > 0 && (
             <Alert severity="error" sx={{ mb: 2 }}>
-              Please fix validation errors in highlighted rows
+              {Object.values(validationErrors)[0]}
             </Alert>
           )}
 
@@ -354,10 +407,10 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
               }
               onClick={handleSubmit}
               disabled={
-                rows.length === 0 || bulkCreateMutation.isLoading || Object.keys(validationErrors).length > 0
+                rows.length === 0 || bulkCreateMutation.isLoading
               }
             >
-              Flash & Register {rows.length} PCBs
+              Flash Batch
             </Button>
           </Stack>
 

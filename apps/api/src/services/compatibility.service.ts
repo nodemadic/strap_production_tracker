@@ -119,11 +119,9 @@ export class CompatibilityService {
 
     // Find all components matching category filter
     const categoryComponents = await this.componentRepo.findMany({
-      where: {
-        category: validated.categoryFilter.category,
-        subCategory: validated.categoryFilter.subCategory || undefined,
-        isActive: true,
-      },
+      category: validated.categoryFilter.category,
+      subCategory: validated.categoryFilter.subCategory || undefined,
+      isActive: true,
     });
 
     if (categoryComponents.length === 0) {

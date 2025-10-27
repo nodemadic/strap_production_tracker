@@ -11,6 +11,7 @@
  */
 
 import { Request, Response, NextFunction } from 'express';
+import { Component } from '@prisma/client';
 import { ComponentService } from '../services/component.service';
 import {
   createComponentSchema,
@@ -22,6 +23,18 @@ import { ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger';
 
 const componentService = new ComponentService();
+
+/**
+ * Serialize component to ensure Decimal fields are converted to numbers
+ */
+function serializeComponent(component: Component): any {
+  return {
+    ...component,
+    currentStock: component.currentStock ? Number(component.currentStock) : 0,
+    reorderThreshold: component.reorderThreshold ? Number(component.reorderThreshold) : 0,
+    unitCost: component.unitCost ? Number(component.unitCost) : null,
+  };
+}
 
 /**
  * POST /api/v1/components
@@ -44,7 +57,7 @@ export async function createComponent(
 
     logger.info(`Component created: SKU=${component.sku}, ID=${component.id}`);
 
-    res.status(201).json(component);
+    res.status(201).json(serializeComponent(component));
   } catch (error) {
     next(error);
   }
@@ -72,7 +85,7 @@ export async function listComponents(
     if (lowStock) {
       const components = await componentService.getLowStock();
       res.status(200).json({
-        data: components,
+        data: components.map(serializeComponent),
         pagination: {
           total: components.length,
           page: 1,
@@ -86,7 +99,7 @@ export async function listComponents(
     const result = await componentService.getAll(options);
 
     res.status(200).json({
-      data: result.components,
+      data: result.components.map(serializeComponent),
       pagination: {
         total: result.total,
         page: options.page || 1,
@@ -111,7 +124,7 @@ export async function getComponent(
     const { id } = req.params;
     const component = await componentService.getById(id);
 
-    res.status(200).json(component);
+    res.status(200).json(serializeComponent(component));
   } catch (error) {
     next(error);
   }
@@ -140,7 +153,7 @@ export async function updateComponent(
 
     logger.info(`Component updated: SKU=${component.sku}, ID=${component.id}`);
 
-    res.status(200).json(component);
+    res.status(200).json(serializeComponent(component));
   } catch (error) {
     next(error);
   }
@@ -161,7 +174,7 @@ export async function deleteComponent(
 
     logger.info(`Component soft deleted: SKU=${component.sku}, ID=${component.id}`);
 
-    res.status(200).json({ message: `Component ${component.sku} successfully deleted`, component });
+    res.status(200).json({ message: `Component ${component.sku} successfully deleted`, component: serializeComponent(component) });
   } catch (error) {
     next(error);
   }

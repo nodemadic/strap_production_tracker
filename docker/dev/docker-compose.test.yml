@@ -1,0 +1,26 @@
+version: '3.8'
+
+# Override file for running tests without health check dependencies
+# Use with: docker-compose -f docker/dev/docker-compose.yml -f docker/dev/docker-compose.test.yml up
+
+services:
+  web:
+    # Remove health check dependency for testing
+    depends_on:
+      - api
+    # Add test-specific environment variables if needed
+    environment:
+      VITE_API_URL: http://localhost:3000/api/v1
+      VITE_WS_URL: ws://localhost:3000
+      VITE_ENV: test
+      VITE_ENABLE_DEBUG: "true"
+      NODE_ENV: test
+
+  api:
+    # Simplify health check for testing
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
