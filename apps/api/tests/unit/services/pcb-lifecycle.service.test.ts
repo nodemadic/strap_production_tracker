@@ -128,7 +128,8 @@ describe('PCBLifecycleService', () => {
           userId: 'user-1',
           userName: 'Test User',
           notes: 'Test notes',
-        })
+        }),
+        expect.anything() // Transaction client parameter
       );
     });
 
@@ -188,7 +189,8 @@ describe('PCBLifecycleService', () => {
         PCBStatus.Available,
         expect.objectContaining({
           strapId: 'strap-456',
-        })
+        }),
+        expect.anything() // Transaction client parameter
       );
     });
   });
@@ -332,19 +334,30 @@ describe('PCBLifecycleService', () => {
     it('should quarantine PCB with reason', async () => {
       const pcb = { id: 'pcb-1', status: PCBStatus.InUse, history: [] };
       mockPCBFindUnique.mockResolvedValue(pcb as any);
-      mockPCBRepository.updateState.mockResolvedValue({
+      const quarantinedPCB = {
         ...pcb,
         status: PCBStatus.Quarantined,
-      } as any);
-      mockPCBUpdate.mockResolvedValue({} as any);
+        quarantineReason: 'Failed QA',
+      };
+      mockPCBRepository.updateState.mockResolvedValue(quarantinedPCB as any);
+      // Mock the tx.pCB.update call that sets quarantine reason
+      mockPCBUpdate.mockResolvedValue(quarantinedPCB as any);
 
       const result = await lifecycleService.quarantinePCB('pcb-1', 'Failed QA', 'user-1');
 
       expect(result.status).toBe(PCBStatus.Quarantined);
-      expect(mockPrisma.pCB.update).toHaveBeenCalledWith({
-        where: { id: 'pcb-1' },
-        data: { quarantineReason: 'Failed QA' },
-      });
+      // Verify transitionPCBState was called with quarantine details
+      expect(mockPCBRepository.updateState).toHaveBeenCalledWith(
+        'pcb-1',
+        PCBStatus.Quarantined,
+        expect.objectContaining({
+          fromState: PCBStatus.InUse,
+          toState: PCBStatus.Quarantined,
+          userId: 'user-1',
+          notes: 'Quarantined: Failed QA',
+        }),
+        expect.anything()
+      );
     });
 
     it('should throw error if reason is empty', async () => {

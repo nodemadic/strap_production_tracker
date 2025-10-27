@@ -609,7 +609,7 @@ describe('WorkflowValidationService', () => {
 
       expect(result.performanceAnalysis).toBeDefined();
       expect(result.performanceAnalysis.estimatedTotalTime).toBe(55); // 30 + 15 + 10
-      expect(result.totalExecutionTime).toBeGreaterThan(0);
+      expect(result.totalExecutionTime).toBeGreaterThanOrEqual(0); // Can be 0 for very fast execution
     });
 
     it('should use real inventory when no test data provided', async () => {

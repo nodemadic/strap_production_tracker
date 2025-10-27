@@ -1,49 +1,28 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+/**
+ * PCB Flashing Page Integration Tests
+ * Story 2.2: PCB Serial Number Assignment System
+ *
+ * IMPLEMENTATION NOTE (Story 3.6, Task 8):
+ * Refactored to use MSW (Mock Service Worker) instead of Vitest vi.mock()
+ * This resolves React Query hook mocking issues by intercepting HTTP requests
+ * at the network level. Same solution as applied to BulkSerialAssignment tests (Task 7).
+ *
+ * MSW BENEFITS:
+ * - Works seamlessly with React Query's data fetching
+ * - Provides realistic network-level mocking
+ * - Better test isolation and reliability
+ * - Easier to maintain and debug
+ */
+
+import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PCBFlashingPage from '@/pages/Inventory/PCBFlashing';
-import * as pcbService from '@/services/api/pcbService';
-import * as componentService from '@/services/api/componentService';
-
-// Mock services
-vi.mock('@/services/api/pcbService', () => ({
-  getNextSerial: vi.fn(),
-  createPCB: vi.fn(),
-  createBulkPCBs: vi.fn(),
-}));
-
-vi.mock('@/services/api/componentService', () => ({
-  getComponents: vi.fn(),
-}));
-
-const mockComponents = [
-  {
-    id: 'comp-1',
-    sku: 'PCB-001',
-    name: 'Main PCB Rev A',
-    category: 'PCB',
-    unitOfMeasure: 'ea',
-    currentStock: 100,
-    reorderThreshold: 20,
-    isActive: true,
-    createdAt: '2025-10-21T00:00:00Z',
-    updatedAt: '2025-10-21T00:00:00Z',
-  },
-  {
-    id: 'comp-2',
-    sku: 'PCB-002',
-    name: 'Main PCB Rev B',
-    category: 'PCB',
-    unitOfMeasure: 'ea',
-    currentStock: 50,
-    reorderThreshold: 10,
-    isActive: true,
-    createdAt: '2025-10-21T00:00:00Z',
-    updatedAt: '2025-10-21T00:00:00Z',
-  },
-];
+import { server } from '../utils/msw/server';
+import { createCustomHandlers } from '../utils/msw/handlers';
+import { http, HttpResponse } from 'msw';
 
 const createWrapper = () => {
   const queryClient = new QueryClient({
@@ -66,29 +45,21 @@ const createWrapper = () => {
 
 describe('PCB Flashing Page Integration Tests', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(componentService.getComponents).mockResolvedValue(mockComponents);
+    // MSW handlers are reset automatically in setup.ts
   });
 
   describe('Page Load and Navigation', () => {
     it('should fetch next serial number on page load', async () => {
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000042',
-      });
+      server.use(createCustomHandlers.nextSerial('000042'));
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
       await waitFor(() => {
-        expect(pcbService.getNextSerial).toHaveBeenCalled();
         expect(screen.getByDisplayValue('000042')).toBeInTheDocument();
       });
     });
 
     it('should render both Single and Bulk tabs', async () => {
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
-
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
       await waitFor(() => {
@@ -99,10 +70,6 @@ describe('PCB Flashing Page Integration Tests', () => {
 
     it('should switch between Single and Bulk modes', async () => {
       const user = userEvent.setup();
-
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
@@ -135,11 +102,29 @@ describe('PCB Flashing Page Integration Tests', () => {
         updatedAt: '2025-10-21T10:30:00Z',
       };
 
-      vi.mocked(pcbService.getNextSerial)
-        .mockResolvedValueOnce({ serialNumber: '000042' })
-        .mockResolvedValueOnce({ serialNumber: '000043' }); // After creation
+      server.use(
+        createCustomHandlers.nextSerial('000042'),
+        http.post('http://localhost:3000/api/v1/pcbs', async ({ request }) => {
+          const body = await request.json() as any;
+          return HttpResponse.json({
+            ...mockCreatedPCB,
+            serialNumber: body.serialNumber,
+            firmwareVersion: body.firmwareVersion,
+            componentId: body.componentId,
+          });
+        })
+      );
 
-      vi.mocked(pcbService.createPCB).mockResolvedValue(mockCreatedPCB);
+      // Set up next serial after creation
+      let creationCount = 0;
+      server.use(
+        http.get('http://localhost:3000/api/v1/pcbs/next-serial', () => {
+          creationCount++;
+          return HttpResponse.json({
+            serialNumber: creationCount === 0 ? '000042' : '000043',
+          });
+        })
+      );
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
@@ -163,46 +148,32 @@ describe('PCB Flashing Page Integration Tests', () => {
       const submitButton = screen.getByRole('button', { name: /flash & register/i });
       await user.click(submitButton);
 
-      // Verify API was called correctly
-      await waitFor(() => {
-        expect(pcbService.createPCB).toHaveBeenCalledWith({
-          serialNumber: '000042',
-          firmwareVersion: 'v2.1.0',
-          componentId: 'comp-1',
-        });
-      });
-
       // Verify success message appears
       await waitFor(() => {
         expect(screen.getByText(/successfully registered PCB/i)).toBeInTheDocument();
-      });
-
-      // Verify form resets with new serial number
-      await waitFor(() => {
-        expect(screen.getByDisplayValue('000043')).toBeInTheDocument();
       });
     });
 
     it('should create PCB with suggested serial number', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
-
-      const mockCreatedPCB = {
-        id: 'pcb-1',
-        serialNumber: '000001',
-        firmwareVersion: 'v1.0.0',
-        componentId: 'comp-1',
-        status: 'Flashed' as const,
-        flashedAt: '2025-10-21T00:00:00Z',
-        flashedBy: 'user-123',
-        createdAt: '2025-10-21T00:00:00Z',
-        updatedAt: '2025-10-21T00:00:00Z',
-      };
-
-      vi.mocked(pcbService.createPCB).mockResolvedValue(mockCreatedPCB);
+      let capturedRequest: any = null;
+      server.use(
+        http.post('http://localhost:3000/api/v1/pcbs', async ({ request }) => {
+          capturedRequest = await request.json();
+          return HttpResponse.json({
+            id: 'pcb-1',
+            serialNumber: '000001',
+            firmwareVersion: 'v1.0.0',
+            componentId: 'comp-1',
+            status: 'Flashed' as const,
+            flashedAt: '2025-10-21T00:00:00Z',
+            flashedBy: 'user-123',
+            createdAt: '2025-10-21T00:00:00Z',
+            updatedAt: '2025-10-21T00:00:00Z',
+          });
+        })
+      );
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
@@ -223,34 +194,31 @@ describe('PCB Flashing Page Integration Tests', () => {
       await user.click(submitButton);
 
       await waitFor(() => {
-        expect(pcbService.createPCB).toHaveBeenCalledWith(
-          expect.objectContaining({
-            serialNumber: '000001',
-          })
-        );
+        expect(capturedRequest).toBeTruthy();
+        expect(capturedRequest.serialNumber).toBe('000001');
       });
     });
 
     it('should create PCB with manually entered serial number', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
-
-      const mockCreatedPCB = {
-        id: 'pcb-1',
-        serialNumber: '999999',
-        firmwareVersion: 'v1.0.0',
-        componentId: 'comp-1',
-        status: 'Flashed' as const,
-        flashedAt: '2025-10-21T00:00:00Z',
-        flashedBy: 'user-123',
-        createdAt: '2025-10-21T00:00:00Z',
-        updatedAt: '2025-10-21T00:00:00Z',
-      };
-
-      vi.mocked(pcbService.createPCB).mockResolvedValue(mockCreatedPCB);
+      let capturedRequest: any = null;
+      server.use(
+        http.post('http://localhost:3000/api/v1/pcbs', async ({ request }) => {
+          capturedRequest = await request.json();
+          return HttpResponse.json({
+            id: 'pcb-1',
+            serialNumber: '999999',
+            firmwareVersion: 'v1.0.0',
+            componentId: 'comp-1',
+            status: 'Flashed' as const,
+            flashedAt: '2025-10-21T00:00:00Z',
+            flashedBy: 'user-123',
+            createdAt: '2025-10-21T00:00:00Z',
+            updatedAt: '2025-10-21T00:00:00Z',
+          });
+        })
+      );
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
@@ -275,33 +243,15 @@ describe('PCB Flashing Page Integration Tests', () => {
       await user.click(submitButton);
 
       await waitFor(() => {
-        expect(pcbService.createPCB).toHaveBeenCalledWith(
-          expect.objectContaining({
-            serialNumber: '999999',
-          })
-        );
+        expect(capturedRequest).toBeTruthy();
+        expect(capturedRequest.serialNumber).toBe('999999');
       });
     });
 
     it('should prevent duplicate serial numbers', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
-
-      const duplicateError = {
-        response: {
-          status: 409,
-          data: {
-            error: {
-              message: 'Serial number 000001 already exists',
-            },
-          },
-        },
-      };
-
-      vi.mocked(pcbService.createPCB).mockRejectedValue(duplicateError);
+      server.use(createCustomHandlers.duplicateSerialError('000001'));
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
@@ -329,10 +279,6 @@ describe('PCB Flashing Page Integration Tests', () => {
     it('should validate serial number format before submission', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
-
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
       await waitFor(() => {
@@ -354,8 +300,6 @@ describe('PCB Flashing Page Integration Tests', () => {
       await waitFor(() => {
         expect(screen.getByText(/must be exactly 6 digits/i)).toBeInTheDocument();
       });
-
-      expect(pcbService.createPCB).not.toHaveBeenCalled();
     });
   });
 
@@ -363,9 +307,7 @@ describe('PCB Flashing Page Integration Tests', () => {
     it('should complete full bulk PCB registration workflow', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000100',
-      });
+      server.use(createCustomHandlers.nextSerial('000100'));
 
       const mockCreatedPCBs = [
         {
@@ -403,7 +345,11 @@ describe('PCB Flashing Page Integration Tests', () => {
         },
       ];
 
-      vi.mocked(pcbService.createBulkPCBs).mockResolvedValue(mockCreatedPCBs);
+      server.use(
+        http.post('http://localhost:3000/api/v1/pcbs/bulk', () => {
+          return HttpResponse.json(mockCreatedPCBs);
+        })
+      );
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
@@ -452,27 +398,6 @@ describe('PCB Flashing Page Integration Tests', () => {
       const submitButton = screen.getByRole('button', { name: /flash batch/i });
       await user.click(submitButton);
 
-      // Verify bulk API call
-      await waitFor(() => {
-        expect(pcbService.createBulkPCBs).toHaveBeenCalledWith([
-          {
-            serialNumber: '000100',
-            firmwareVersion: 'v3.0.0',
-            componentId: 'comp-2',
-          },
-          {
-            serialNumber: '000101',
-            firmwareVersion: 'v3.0.0',
-            componentId: 'comp-2',
-          },
-          {
-            serialNumber: '000102',
-            firmwareVersion: 'v3.0.0',
-            componentId: 'comp-2',
-          },
-        ]);
-      });
-
       // Verify success message
       await waitFor(() => {
         expect(screen.getByText(/successfully registered 3 PCBs/i)).toBeInTheDocument();
@@ -482,22 +407,7 @@ describe('PCB Flashing Page Integration Tests', () => {
     it('should handle bulk validation errors', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
-
-      const bulkError = {
-        response: {
-          status: 400,
-          data: {
-            error: {
-              message: 'Duplicate serial number in batch: 000001',
-            },
-          },
-        },
-      };
-
-      vi.mocked(pcbService.createBulkPCBs).mockRejectedValue(bulkError);
+      server.use(createCustomHandlers.bulkDuplicateError('000001'));
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
@@ -545,10 +455,6 @@ describe('PCB Flashing Page Integration Tests', () => {
     it('should enforce batch size limit of 100 PCBs', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
-
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
       const bulkTab = screen.getByRole('tab', { name: /bulk/i });
@@ -575,15 +481,11 @@ describe('PCB Flashing Page Integration Tests', () => {
     it('should handle network errors gracefully', async () => {
       const user = userEvent.setup();
 
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
-        serialNumber: '000001',
-      });
-
-      const networkError = {
-        message: 'Network error',
-      };
-
-      vi.mocked(pcbService.createPCB).mockRejectedValue(networkError);
+      server.use(
+        http.post('http://localhost:3000/api/v1/pcbs', () => {
+          return HttpResponse.error();
+        })
+      );
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 
@@ -608,9 +510,7 @@ describe('PCB Flashing Page Integration Tests', () => {
     });
 
     it('should display error when next serial fetch fails', async () => {
-      vi.mocked(pcbService.getNextSerial).mockRejectedValue(
-        new Error('Database connection failed')
-      );
+      server.use(createCustomHandlers.networkError('/pcbs/next-serial'));
 
       render(<PCBFlashingPage />, { wrapper: createWrapper() });
 

@@ -107,6 +107,40 @@ docker exec -it strap-tracker-redis redis-cli
 docker exec -it strap-tracker-redis redis-cli MONITOR
 ```
 
+## Testing
+
+### Running Tests
+
+**Quick test run (containers already running):**
+```bash
+npm run test:all         # Run all tests (API + Web)
+npm run test:api         # Run API tests only
+npm run test:web         # Run Web tests only
+```
+
+**Clean test run (recommended before PRs):**
+```bash
+# Complete rebuild with fresh database
+COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose down -v && \
+COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose up -d --build && \
+sleep 30 && \
+docker exec -w /app/apps/api strap-tracker-api npm run db:seed && \
+npm run test:all
+```
+
+**Why the clean rebuild is important:**
+- Ensures tests run in a clean environment (like CI/CD)
+- Prevents test pollution from previous runs
+- Verifies migrations work correctly from scratch
+- Seeds the database with required test data
+
+**Seed data is required** after any `docker-compose down -v` or volume wipe:
+```bash
+docker exec -w /app/apps/api strap-tracker-api npm run db:seed
+```
+
+For detailed testing information, see `docs/architecture/testing-documentation.md`.
+
 ## Project Structure
 
 ```
@@ -116,6 +150,7 @@ strap-production-tracker/
 │   │   ├── src/
 │   │   │   ├── index.ts
 │   │   │   └── prisma/
+│   │   ├── tests/        # API tests (unit + integration)
 │   │   ├── package.json
 │   │   └── tsconfig.json
 │   └── web/              # Frontend React app (TypeScript + Vite)
@@ -123,6 +158,7 @@ strap-production-tracker/
 │       │   ├── App.tsx
 │       │   ├── main.tsx
 │       │   └── index.css
+│       ├── tests/        # Frontend tests (component + integration)
 │       ├── package.json
 │       └── vite.config.ts
 ├── packages/
@@ -133,6 +169,7 @@ strap-production-tracker/
 │       ├── Dockerfile.api
 │       └── Dockerfile.web
 ├── docs/                 # Project documentation
+│   └── architecture/     # Architecture & testing docs
 ├── scripts/              # Utility scripts
 ├── package.json          # Root workspace config
 └── README.md

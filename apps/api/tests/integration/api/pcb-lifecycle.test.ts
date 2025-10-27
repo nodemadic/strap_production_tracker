@@ -8,6 +8,7 @@ import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { PCBStatus } from '@prisma/client';
+import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('PCB Lifecycle API', () => {
   let engineerUser: any;
@@ -15,7 +16,10 @@ describe('PCB Lifecycle API', () => {
   let testComponent: any;
   let testPCB: any;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    // Clean database for test isolation
+    await cleanupDatabase();
+
     const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
@@ -45,16 +49,7 @@ describe('PCB Lifecycle API', () => {
         createdBy: engineerUser.id,
       },
     });
-  });
 
-  afterAll(async () => {
-    await prisma.pCB.deleteMany({ where: { componentId: testComponent.id } });
-    if (testComponent) await prisma.component.delete({ where: { id: testComponent.id } });
-    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } });
-    await prisma.$disconnect();
-  });
-
-  beforeEach(async () => {
     testPCB = await prisma.pCB.create({
       data: {
         serialNumber: '999001',
@@ -68,7 +63,8 @@ describe('PCB Lifecycle API', () => {
   });
 
   afterEach(async () => {
-    await prisma.pCB.deleteMany({ where: { componentId: testComponent.id } });
+    // Cleanup after each test
+    await cleanupDatabase();
   });
 
   describe('POST /api/v1/pcbs/:id/transition', () => {

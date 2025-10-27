@@ -95,13 +95,16 @@ export class ComponentCompatibilityRepository extends BaseRepository<ComponentCo
     const client = (tx || this.prisma) as PrismaClient;
 
     const where: Prisma.ComponentCompatibilityWhereInput = {};
+    const andConditions: Prisma.ComponentCompatibilityWhereInput[] = [];
 
     // Filter by component
     if (filters?.componentId) {
-      where.OR = [
-        { componentAId: filters.componentId },
-        { componentBId: filters.componentId },
-      ];
+      andConditions.push({
+        OR: [
+          { componentAId: filters.componentId },
+          { componentBId: filters.componentId },
+        ],
+      });
     }
 
     // Filter by compatibility status
@@ -111,22 +114,27 @@ export class ComponentCompatibilityRepository extends BaseRepository<ComponentCo
 
     // Filter out expired rules unless specifically included
     if (!filters?.includeExpired) {
-      where.OR = [
-        { expiryDate: null },
-        { expiryDate: { gt: new Date() } },
-      ];
+      andConditions.push({
+        OR: [
+          { expiryDate: null },
+          { expiryDate: { gt: new Date() } },
+        ],
+      });
     }
 
     // Add category filter to where clause if specified
     if (filters?.category) {
-      where.AND = [
-        {
-          OR: [
-            { componentA: { category: filters.category } },
-            { componentB: { category: filters.category } },
-          ],
-        },
-      ];
+      andConditions.push({
+        OR: [
+          { componentA: { category: filters.category } },
+          { componentB: { category: filters.category } },
+        ],
+      });
+    }
+
+    // Combine all conditions
+    if (andConditions.length > 0) {
+      where.AND = andConditions;
     }
 
     return client.componentCompatibility.findMany({

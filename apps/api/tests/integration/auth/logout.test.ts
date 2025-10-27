@@ -8,12 +8,16 @@ import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { redisClient } from '../../../src/utils/redis';
 import { prisma } from '../../../src/utils/prisma';
+import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('POST /api/v1/auth/logout', () => {
   let testUser: any;
   let refreshToken: string;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    // Clean database for test isolation
+    await cleanupDatabase();
+
     // Create test user
     const passwordHash = await bcrypt.hash('Test123!', 10);
     testUser = await prisma.user.create({
@@ -25,10 +29,8 @@ describe('POST /api/v1/auth/logout', () => {
         isActive: true,
       },
     });
-  });
 
-  beforeEach(async () => {
-    // Get fresh tokens before each test
+    // Get fresh tokens for this test
     const response = await request(app)
       .post('/api/v1/auth/login')
       .send({
@@ -39,11 +41,9 @@ describe('POST /api/v1/auth/logout', () => {
     refreshToken = response.body.refreshToken;
   });
 
-  afterAll(async () => {
-    if (testUser) {
-      await prisma.user.delete({ where: { id: testUser.id } });
-    }
-    await prisma.$disconnect();
+  afterEach(async () => {
+    // Cleanup after each test
+    await cleanupDatabase();
   });
 
   it('should successfully logout and clear refresh token', async () => {

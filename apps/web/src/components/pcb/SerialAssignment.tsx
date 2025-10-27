@@ -116,15 +116,21 @@ export const SerialAssignment = ({ onSuccess }: SerialAssignmentProps) => {
         Flash and register a new PCB with a unique serial number
       </Typography>
 
-      {error && (
+      {serialError && (
         <Alert severity="error" sx={{ mb: 3 }}>
-          {(error as any)?.response?.data?.error?.message || 'Failed to process PCB'}
+          Failed to load next serial number
+        </Alert>
+      )}
+
+      {createPCBMutation.error && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          {(createPCBMutation.error as any)?.response?.data?.error?.message || 'Failed to register PCB'}
         </Alert>
       )}
 
       {createPCBMutation.isSuccess && (
         <Alert severity="success" sx={{ mb: 3 }}>
-          PCB successfully registered and flashed!
+          Successfully registered PCB {watch('serialNumber')}!
         </Alert>
       )}
 
@@ -144,6 +150,7 @@ export const SerialAssignment = ({ onSuccess }: SerialAssignmentProps) => {
               render={({ field }) => (
                 <TextField
                   {...field}
+                  label="Serial Number"
                   fullWidth
                   error={!!errors.serialNumber}
                   helperText={
@@ -190,10 +197,11 @@ export const SerialAssignment = ({ onSuccess }: SerialAssignmentProps) => {
             control={control}
             render={({ field }) => (
               <FormControl fullWidth error={!!errors.componentId}>
-                <InputLabel>PCB Component *</InputLabel>
+                <InputLabel id="component-select-label">Component</InputLabel>
                 <Select
                   {...field}
-                  label="PCB Component *"
+                  labelId="component-select-label"
+                  label="Component"
                   disabled={isLoadingComponents}
                 >
                   {isLoadingComponents && (

@@ -51,6 +51,8 @@
     "eslint": "^8.56.0",
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.5",
-    "@types/expr-eval": "^1.1.2"
+    "@types/expr-eval": "^1.1.2",
+    "msw": "^2.0.0",
+    "@vitest/coverage-v8": "^1.2.0"
   }
 }

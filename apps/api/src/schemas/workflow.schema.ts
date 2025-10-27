@@ -154,6 +154,11 @@ export const TestDataRequestSchema = z.object({
   parameters: z.record(z.any()).optional(),
 });
 
+// Validate Workflow Request Schema (AC #2)
+export const ValidateWorkflowRequestSchema = z.object({
+  steps: z.array(WorkflowStepSchema).min(1, 'At least one step is required'),
+});
+
 // Validation History Query Schema (AC #7)
 export const ValidationHistoryQuerySchema = z.object({
   limit: z
@@ -255,6 +260,7 @@ export type ConsumptionOverrideInput = z.infer<typeof ConsumptionOverrideSchema>
 export type AdvanceStrapInput = z.infer<typeof AdvanceStrapSchema>;
 export type DryRunRequestInput = z.infer<typeof DryRunRequestSchema>;
 export type TestDataRequestInput = z.infer<typeof TestDataRequestSchema>;
+export type ValidateWorkflowRequestInput = z.infer<typeof ValidateWorkflowRequestSchema>;
 export type ValidationHistoryQueryInput = z.infer<typeof ValidationHistoryQuerySchema>;
 export type WorkflowLibraryFiltersInput = z.infer<typeof WorkflowLibraryFiltersSchema>;
 export type WorkflowExportInput = z.infer<typeof WorkflowExportSchema>;

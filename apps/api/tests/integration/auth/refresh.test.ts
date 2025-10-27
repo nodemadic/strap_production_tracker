@@ -8,13 +8,17 @@ import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { redisClient } from '../../../src/utils/redis';
 import { prisma } from '../../../src/utils/prisma';
+import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('POST /api/v1/auth/refresh', () => {
   let testUser: any;
   let refreshToken: string;
   let accessToken: string;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    // Clean database for test isolation
+    await cleanupDatabase();
+
     // Create test user
     const passwordHash = await bcrypt.hash('Test123!', 10);
     testUser = await prisma.user.create({
@@ -39,11 +43,9 @@ describe('POST /api/v1/auth/refresh', () => {
     refreshToken = response.body.refreshToken;
   });
 
-  afterAll(async () => {
-    if (testUser) {
-      await prisma.user.delete({ where: { id: testUser.id } });
-    }
-    await prisma.$disconnect();
+  afterEach(async () => {
+    // Cleanup after each test
+    await cleanupDatabase();
   });
 
   it('should return new token pair with valid refresh token', async () => {
@@ -57,6 +59,9 @@ describe('POST /api/v1/auth/refresh', () => {
 
     const testAccessToken = loginResponse.body.token;
     const testRefreshToken = loginResponse.body.refreshToken;
+
+    // Wait 1 second to ensure new JWT has different timestamp (iat claim)
+    await new Promise(resolve => setTimeout(resolve, 1000));
 
     const response = await request(app)
       .post('/api/v1/auth/refresh')

@@ -7,6 +7,7 @@ import request from 'supertest';
 import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
+import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('PCB Management API', () => {
   let engineerUser: any;
@@ -17,7 +18,10 @@ describe('PCB Management API', () => {
   let technicianToken: string;
   let testComponent: any;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
+    // Clean database for test isolation
+    await cleanupDatabase();
+
     // Create test users with different roles
     const passwordHash = await bcrypt.hash('Test123!', 10);
 
@@ -82,42 +86,9 @@ describe('PCB Management API', () => {
     });
   });
 
-  afterAll(async () => {
-    // Cleanup test data - order matters due to foreign key constraints
-
-    // Step 1: Delete PCBs
-    await prisma.pCB.deleteMany({
-      where: {
-        serialNumber: {
-          gte: '900000', // Test serial numbers range: 900000-999999
-          lte: '999999',
-        },
-      },
-    });
-
-    // Step 2: Delete test component
-    if (testComponent) {
-      await prisma.component.delete({ where: { id: testComponent.id } });
-    }
-
-    // Step 3: Cleanup users
-    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } });
-    if (adminUser) await prisma.user.delete({ where: { id: adminUser.id } });
-    if (technicianUser) await prisma.user.delete({ where: { id: technicianUser.id } });
-
-    await prisma.$disconnect();
-  });
-
   afterEach(async () => {
-    // Clean up test PCBs after each test
-    await prisma.pCB.deleteMany({
-      where: {
-        serialNumber: {
-          gte: '900000', // Test serial numbers range: 900000-999999
-          lte: '999999',
-        },
-      },
-    });
+    // Cleanup after each test
+    await cleanupDatabase();
   });
 
   describe('GET /api/v1/pcbs/next-serial', () => {
