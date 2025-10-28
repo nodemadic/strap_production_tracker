@@ -3,7 +3,6 @@
 
 generator client {
   provider = "prisma-client-js"
-  output   = "../../../../node_modules/.prisma/client"
 }
 
 datasource db {
@@ -97,6 +96,7 @@ model User {
   passwordHash String    @map("password_hash")
   role         UserRole  @default(Technician)
   isActive     Boolean   @default(true) @map("is_active")
+  preferences  Json?     // Story 4.1 Task 5: User board preferences (kanban layout, filters, etc.)
 
   // Audit fields
   createdAt    DateTime  @default(now()) @map("created_at")

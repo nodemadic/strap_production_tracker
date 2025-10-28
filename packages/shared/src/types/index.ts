@@ -10,3 +10,4 @@ export * from './inventory';
 export * from './compatibility';
 export * from './workflow';
 export * from './strap';
+export * from './kanban';

@@ -12,6 +12,7 @@ import { WorkflowBuilder } from '@/pages/Workflows/WorkflowBuilder';
 import { WorkflowsPage } from '@/pages/Workflows/WorkflowsPage';
 import { WorkflowLibrary } from '@/pages/Workflows/WorkflowLibrary';
 import { WorkflowImport } from '@/pages/Workflows/WorkflowImport';
+import { KanbanBoard } from '@/pages/Production/KanbanBoard';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -38,15 +39,8 @@ export const AppRouter = () => {
         <Route element={<AuthGuard />}>
           <Route element={<MainLayout />}>
             <Route path="/" element={<DashboardPage />} />
-            <Route
-              path="/kanban"
-              element={
-                <PlaceholderPage
-                  title="Kanban Board"
-                  description="Production workflow tracking"
-                />
-              }
-            />
+            <Route path="/production" element={<WorkflowsPage />} />
+            <Route path="/production/kanban/:workflowId" element={<KanbanBoard />} />
             <Route path="/components" element={<ComponentListPage />} />
             <Route path="/components/new" element={<CreateComponentPage />} />
             <Route path="/components/:id/edit" element={<EditComponentPage />} />

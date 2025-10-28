@@ -1,0 +1,102 @@
+/**
+ * Kanban Type Definitions
+ * Story 4.1: Kanban Board Interface
+ */
+
+import { Strap, StrapStatus, StrapPriority } from './strap';
+import { PCB } from './pcb';
+
+// Kanban Column Interface (AC #1)
+export interface KanbanColumn {
+  stepIndex: number;
+  stepName: string;
+  straps: Strap[];
+  strapCount: number;
+}
+
+// Kanban Data Response (AC #1, #2)
+export interface KanbanData {
+  workflowId: string;
+  workflowName: string;
+  columns: KanbanColumn[];
+}
+
+// Kanban Filter Interface (AC #6)
+export interface KanbanFilters {
+  productLine?: 'Respiration' | 'Blast' | 'Internal';
+  dateRange?: {
+    start: Date;
+    end: Date;
+  };
+  assignedTo?: string; // userId
+  status?: StrapStatus[];
+  priority?: StrapPriority[];
+}
+
+// Move Strap Request DTO (AC #3)
+export interface MoveStrapRequest {
+  toStep: number;
+  notes?: string;
+}
+
+// Move Strap Response DTO (AC #3)
+export interface MoveStrapResponse {
+  strap: Strap;
+  requiresPCB?: boolean;
+  availablePCBs?: PCB[];
+}
+
+// WebSocket Event Types (AC #4)
+
+// Strap moved between workflow steps
+export interface StrapMovedEvent {
+  type: 'strap.moved';
+  strapUid: string;
+  fromStep: number;
+  toStep: number;
+  movedBy: string;
+  timestamp: Date;
+}
+
+// Strap updated (status, priority, etc.)
+export interface StrapUpdatedEvent {
+  type: 'strap.updated';
+  strapUid: string;
+  updates: Partial<Strap>;
+  updatedBy: string;
+  timestamp: Date;
+}
+
+// New strap created
+export interface StrapCreatedEvent {
+  type: 'strap.created';
+  strap: Strap;
+  createdBy: string;
+  timestamp: Date;
+}
+
+// Strap scrapped
+export interface StrapScrappedEvent {
+  type: 'strap.scrapped';
+  strapUid: string;
+  reason: string;
+  scrappedBy: string;
+  timestamp: Date;
+}
+
+// Union type for all WebSocket events
+export type KanbanWebSocketEvent =
+  | StrapMovedEvent
+  | StrapUpdatedEvent
+  | StrapCreatedEvent
+  | StrapScrappedEvent;
+
+// User Preferences Interface (AC #7)
+export interface UserPreferences {
+  kanbanBoard?: {
+    columnWidths?: Record<number, number>; // stepIndex -> width in pixels
+    collapsedColumns?: number[]; // stepIndex[]
+    defaultFilters?: KanbanFilters;
+    sortOrder?: 'priority' | 'duration' | 'uid';
+  };
+}
