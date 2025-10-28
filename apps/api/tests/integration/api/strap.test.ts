@@ -1,0 +1,385 @@
+/**
+ * Integration Tests for Strap/Kanban Endpoints
+ * Story 4.1: Kanban Board Interface - Task 2
+ */
+
+import request from 'supertest';
+import bcrypt from 'bcrypt';
+import app from '../../../src/index';
+import { prisma } from '../../../src/utils/prisma';
+import { cleanupDatabase } from '../../utils/database-cleanup';
+
+describe('Strap/Kanban API', () => {
+  let engineerUser: any;
+  let technicianUser: any;
+  let adminUser: any;
+  let orderMgmtUser: any;
+  let engineerToken: string;
+  let technicianToken: string;
+  let adminToken: string;
+  let orderMgmtToken: string;
+  let testWorkflow: any;
+  let testStraps: any[];
+
+  beforeEach(async () => {
+    // Create test users
+    const passwordHash = await bcrypt.hash('Test123!', 10);
+
+    engineerUser = await prisma.user.create({
+      data: {
+        email: 'engineer-strap-test@example.com',
+        name: 'Engineer User',
+        passwordHash,
+        role: 'Engineer',
+        isActive: true,
+      },
+    });
+
+    technicianUser = await prisma.user.create({
+      data: {
+        email: 'technician-strap-test@example.com',
+        name: 'Technician User',
+        passwordHash,
+        role: 'Technician',
+        isActive: true,
+      },
+    });
+
+    adminUser = await prisma.user.create({
+      data: {
+        email: 'admin-strap-test@example.com',
+        name: 'Admin User',
+        passwordHash,
+        role: 'Admin',
+        isActive: true,
+      },
+    });
+
+    orderMgmtUser = await prisma.user.create({
+      data: {
+        email: 'ordermgmt-strap-test@example.com',
+        name: 'Order Management User',
+        passwordHash,
+        role: 'OrderManagement',
+        isActive: true,
+      },
+    });
+
+    // Get auth tokens
+    const engineerRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'engineer-strap-test@example.com', password: 'Test123!' });
+    engineerToken = engineerRes.body.token;
+
+    const technicianRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'technician-strap-test@example.com', password: 'Test123!' });
+    technicianToken = technicianRes.body.token;
+
+    const adminRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'admin-strap-test@example.com', password: 'Test123!' });
+    adminToken = adminRes.body.token;
+
+    const orderMgmtRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'ordermgmt-strap-test@example.com', password: 'Test123!' });
+    orderMgmtToken = orderMgmtRes.body.token;
+
+    // Create test workflow
+    testWorkflow = await prisma.workflow.create({
+      data: {
+        name: 'Test Kanban Workflow',
+        version: 1,
+        productLine: 'Respiration',
+        description: 'Test workflow for kanban',
+        isActive: true,
+        isDefault: false,
+        createdBy: engineerUser.id,
+        steps: [
+          {
+            id: 'step-1',
+            order: 0,
+            name: 'Assembly',
+            type: 'Manual',
+            requiredComponents: [],
+            estimatedDuration: 30,
+          },
+          {
+            id: 'step-2',
+            order: 1,
+            name: 'Testing',
+            type: 'QualityGate',
+            requiredComponents: [],
+            estimatedDuration: 15,
+          },
+          {
+            id: 'step-3',
+            order: 2,
+            name: 'Packaging',
+            type: 'Manual',
+            requiredComponents: [],
+            estimatedDuration: 10,
+          },
+        ],
+      },
+    });
+
+    // Create test straps
+    testStraps = await Promise.all([
+      prisma.strap.create({
+        data: {
+          uid: 'TEST-STRAP-001',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      }),
+      prisma.strap.create({
+        data: {
+          uid: 'TEST-STRAP-002',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 1,
+          status: 'InProgress',
+          priority: 'High',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(Date.now() - 3600000),
+              completedAt: new Date(Date.now() - 1800000),
+              completedBy: technicianUser.id,
+              notes: null,
+            },
+            {
+              stepIndex: 1,
+              startedAt: new Date(Date.now() - 1800000),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(Date.now() - 3600000),
+          createdBy: technicianUser.id,
+        },
+      }),
+      prisma.strap.create({
+        data: {
+          uid: 'TEST-STRAP-003',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'Blocked',
+          priority: 'Urgent',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      }),
+    ]);
+  });
+
+  afterEach(async () => {
+    await cleanupDatabase();
+  });
+
+  describe('GET /api/v1/straps/kanban/:workflowId', () => {
+    it('should return kanban data for authenticated engineer', async () => {
+      const response = await request(app)
+        .get(`/api/v1/straps/kanban/${testWorkflow.id}`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      expect(response.body).toHaveProperty('workflowId', testWorkflow.id);
+      expect(response.body).toHaveProperty('workflowName', 'Test Kanban Workflow');
+      expect(response.body.columns).toHaveLength(3);
+
+      // Step 0 should have 2 straps
+      expect(response.body.columns[0].stepIndex).toBe(0);
+      expect(response.body.columns[0].stepName).toBe('Assembly');
+      expect(response.body.columns[0].strapCount).toBe(2);
+
+      // Step 1 should have 1 strap
+      expect(response.body.columns[1].stepIndex).toBe(1);
+      expect(response.body.columns[1].stepName).toBe('Testing');
+      expect(response.body.columns[1].strapCount).toBe(1);
+
+      // Step 2 should have 0 straps
+      expect(response.body.columns[2].stepIndex).toBe(2);
+      expect(response.body.columns[2].strapCount).toBe(0);
+    });
+
+    it('should allow technician to view kanban', async () => {
+      await request(app)
+        .get(`/api/v1/straps/kanban/${testWorkflow.id}`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(200);
+    });
+
+    it('should allow order management to view kanban', async () => {
+      await request(app)
+        .get(`/api/v1/straps/kanban/${testWorkflow.id}`)
+        .set('Authorization', `Bearer ${orderMgmtToken}`)
+        .expect(200);
+    });
+
+    it('should filter by status', async () => {
+      const response = await request(app)
+        .get(`/api/v1/straps/kanban/${testWorkflow.id}`)
+        .query({ status: ['Blocked'] })
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      const totalStraps = response.body.columns.reduce(
+        (sum: number, col: any) => sum + col.strapCount,
+        0
+      );
+      expect(totalStraps).toBe(1);
+    });
+
+    it('should filter by priority', async () => {
+      const response = await request(app)
+        .get(`/api/v1/straps/kanban/${testWorkflow.id}`)
+        .query({ priority: ['Urgent', 'High'] })
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      const totalStraps = response.body.columns.reduce(
+        (sum: number, col: any) => sum + col.strapCount,
+        0
+      );
+      expect(totalStraps).toBe(2);
+    });
+
+    it('should return 401 without authentication', async () => {
+      await request(app).get(`/api/v1/straps/kanban/${testWorkflow.id}`).expect(401);
+    });
+
+    it('should return 404 for non-existent workflow', async () => {
+      const fakeId = '00000000-0000-0000-0000-000000000000';
+      await request(app)
+        .get(`/api/v1/straps/kanban/${fakeId}`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(404);
+    });
+
+    it('should return 400 for invalid workflow ID format', async () => {
+      await request(app)
+        .get('/api/v1/straps/kanban/invalid-id')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(400);
+    });
+  });
+
+  describe('POST /api/v1/straps/:uid/move', () => {
+    it('should allow technician to move strap to next step', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStraps[0].uid}/move`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ toStep: 1, notes: 'Assembly complete' })
+        .expect(200);
+
+      expect(response.body.strap.uid).toBe(testStraps[0].uid);
+      expect(response.body.strap.currentStepIndex).toBe(1);
+      expect(response.body.requiresPCB).toBe(false);
+
+      // Verify in database
+      const updatedStrap = await prisma.strap.findUnique({
+        where: { uid: testStraps[0].uid },
+      });
+      expect(updatedStrap?.currentStepIndex).toBe(1);
+    });
+
+    it('should allow engineer to move strap', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStraps[0].uid}/move`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ toStep: 2 })
+        .expect(200);
+    });
+
+    it('should allow admin to move strap', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStraps[0].uid}/move`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ toStep: 1 })
+        .expect(200);
+    });
+
+    it('should deny order management from moving straps', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStraps[0].uid}/move`)
+        .set('Authorization', `Bearer ${orderMgmtToken}`)
+        .send({ toStep: 1 })
+        .expect(403);
+    });
+
+    it('should return 400 for invalid step index', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStraps[0].uid}/move`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ toStep: 99 })
+        .expect(400);
+    });
+
+    it('should return 400 for negative step index', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStraps[0].uid}/move`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ toStep: -1 })
+        .expect(400);
+    });
+
+    it('should return 404 for non-existent strap', async () => {
+      await request(app)
+        .post('/api/v1/straps/INVALID-UID/move')
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ toStep: 1 })
+        .expect(404);
+    });
+
+    it('should return 401 without authentication', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStraps[0].uid}/move`)
+        .send({ toStep: 1 })
+        .expect(401);
+    });
+
+    it('should accept optional notes parameter', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStraps[0].uid}/move`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ toStep: 1, notes: 'Quality check passed' })
+        .expect(200);
+
+      expect(response.body.strap.currentStepIndex).toBe(1);
+    });
+  });
+});

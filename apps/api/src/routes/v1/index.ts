@@ -6,6 +6,8 @@ import pcbRoutes from './pcb.routes';
 import inventoryRoutes from './inventory.routes';
 import compatibilityRoutes from './compatibility.routes';
 import workflowRoutes from './workflow.routes';
+import strapRoutes from './strap.routes';
+import userRoutes from './user.routes';
 
 const router = Router();
 
@@ -17,6 +19,8 @@ router.use('/components', componentRoutes);
 router.use('/pcbs', pcbRoutes);
 router.use('/compatibility', compatibilityRoutes);
 router.use('/workflows', workflowRoutes);
+router.use('/straps', strapRoutes);
+router.use('/users', userRoutes);
 
 // Root v1 endpoint
 router.get('/', (_req, res) => {

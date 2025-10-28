@@ -46,10 +46,10 @@ const menuItems: MenuItem[] = [
     allowedRoles: ['Engineer', 'OrderManagement', 'Technician', 'Admin'],
   },
   {
-    label: 'Kanban',
-    path: '/kanban',
+    label: 'Production',
+    path: '/production',
     icon: <ViewKanbanIcon />,
-    allowedRoles: ['Technician', 'Engineer', 'Admin'],
+    allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
   },
   {
     label: 'Components',
