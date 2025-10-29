@@ -111,3 +111,13 @@ export interface BulkTransitionResponse {
 export interface QuarantineRequest {
   reason: string;
 }
+
+/**
+ * Story 4.3: PCB Assignment
+ * Response for available PCBs endpoint
+ */
+export interface AvailablePCBsResponse {
+  data: PCB[];
+  total: number;
+  hasMore: boolean;
+}

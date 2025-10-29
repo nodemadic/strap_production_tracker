@@ -31,6 +31,9 @@ router.use(authenticate);
 // Serial number routes
 router.get('/next-serial', pcbController.getNextSerial);
 
+// Story 4.3: Available PCBs endpoint
+router.get('/available', pcbController.getAvailablePCBs);
+
 // Lifecycle query routes (read-only, all authenticated users)
 router.get('/quarantined', lifecycleController.searchQuarantined);
 

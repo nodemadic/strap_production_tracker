@@ -7,28 +7,32 @@ import * as pcbService from '@/services/api/pcbService';
 
 // Mock PCB service
 vi.mock('@/services/api/pcbService', () => ({
-  getNextSerial: vi.fn(),
-  createPCB: vi.fn(),
+  pcbService: {
+    getNextSerial: vi.fn(),
+    createPCB: vi.fn(),
+  },
 }));
 
 // Mock component service for component dropdown
 vi.mock('@/services/api/componentService', () => ({
-  getComponents: vi.fn().mockResolvedValue([
-    {
-      id: 'comp-1',
-      sku: 'PCB-001',
-      name: 'Main PCB Rev A',
-      category: 'PCB',
-      isActive: true,
-    },
-    {
-      id: 'comp-2',
-      sku: 'PCB-002',
-      name: 'Main PCB Rev B',
-      category: 'PCB',
-      isActive: true,
-    },
-  ]),
+  componentService: {
+    getComponents: vi.fn().mockResolvedValue([
+      {
+        id: 'comp-1',
+        sku: 'PCB-001',
+        name: 'Main PCB Rev A',
+        category: 'PCB',
+        isActive: true,
+      },
+      {
+        id: 'comp-2',
+        sku: 'PCB-002',
+        name: 'Main PCB Rev B',
+        category: 'PCB',
+        isActive: true,
+      },
+    ]),
+  },
 }));
 
 const createWrapper = () => {
@@ -55,7 +59,7 @@ describe('SerialAssignment Component', () => {
 
   describe('Initial Rendering', () => {
     it('should render component with loading state while fetching next serial', () => {
-      vi.mocked(pcbService.getNextSerial).mockImplementation(
+      vi.mocked(pcbService.pcbService.getNextSerial).mockImplementation(
         () => new Promise(() => {}) // Never resolves
       );
 
@@ -65,7 +69,7 @@ describe('SerialAssignment Component', () => {
     });
 
     it('should display next suggested serial number after fetch', async () => {
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
+      vi.mocked(pcbService.pcbService.getNextSerial).mockResolvedValue({
         serialNumber: '000042',
       });
 
@@ -78,7 +82,7 @@ describe('SerialAssignment Component', () => {
     });
 
     it('should render all form fields', async () => {
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
+      vi.mocked(pcbService.pcbService.getNextSerial).mockResolvedValue({
         serialNumber: '000001',
       });
 
@@ -93,7 +97,7 @@ describe('SerialAssignment Component', () => {
     });
 
     it('should display format hint for serial number', async () => {
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
+      vi.mocked(pcbService.pcbService.getNextSerial).mockResolvedValue({
         serialNumber: '000001',
       });
 
@@ -107,7 +111,7 @@ describe('SerialAssignment Component', () => {
 
   describe('Serial Number Validation', () => {
     beforeEach(() => {
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
+      vi.mocked(pcbService.pcbService.getNextSerial).mockResolvedValue({
         serialNumber: '000001',
       });
     });
@@ -197,7 +201,7 @@ describe('SerialAssignment Component', () => {
 
   describe('Form Submission', () => {
     beforeEach(() => {
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
+      vi.mocked(pcbService.pcbService.getNextSerial).mockResolvedValue({
         serialNumber: '000001',
       });
     });
@@ -216,7 +220,7 @@ describe('SerialAssignment Component', () => {
         updatedAt: '2025-10-21T00:00:00Z',
       };
 
-      vi.mocked(pcbService.createPCB).mockResolvedValue(mockCreatedPCB);
+      vi.mocked(pcbService.pcbService.createPCB).mockResolvedValue(mockCreatedPCB);
 
       render(<SerialAssignment />, { wrapper: createWrapper() });
 
@@ -270,7 +274,7 @@ describe('SerialAssignment Component', () => {
       const user = userEvent.setup();
       const errorMessage = 'Serial number already exists';
 
-      vi.mocked(pcbService.createPCB).mockRejectedValue({
+      vi.mocked(pcbService.pcbService.createPCB).mockRejectedValue({
         response: {
           data: {
             error: {
@@ -308,7 +312,7 @@ describe('SerialAssignment Component', () => {
       const user = userEvent.setup();
 
       // Make create hang to test loading state
-      vi.mocked(pcbService.createPCB).mockImplementation(
+      vi.mocked(pcbService.pcbService.createPCB).mockImplementation(
         () => new Promise(() => {})
       );
 
@@ -352,8 +356,8 @@ describe('SerialAssignment Component', () => {
         updatedAt: '2025-10-21T00:00:00Z',
       };
 
-      vi.mocked(pcbService.createPCB).mockResolvedValue(mockCreatedPCB);
-      vi.mocked(pcbService.getNextSerial)
+      vi.mocked(pcbService.pcbService.createPCB).mockResolvedValue(mockCreatedPCB);
+      vi.mocked(pcbService.pcbService.getNextSerial)
         .mockResolvedValueOnce({ serialNumber: '000001' })
         .mockResolvedValueOnce({ serialNumber: '000002' }); // Next serial after creation
 
@@ -388,7 +392,7 @@ describe('SerialAssignment Component', () => {
 
   describe('User Experience', () => {
     beforeEach(() => {
-      vi.mocked(pcbService.getNextSerial).mockResolvedValue({
+      vi.mocked(pcbService.pcbService.getNextSerial).mockResolvedValue({
         serialNumber: '000001',
       });
     });
@@ -410,7 +414,7 @@ describe('SerialAssignment Component', () => {
     });
 
     it('should show error state when fetching next serial fails', async () => {
-      vi.mocked(pcbService.getNextSerial).mockRejectedValue(
+      vi.mocked(pcbService.pcbService.getNextSerial).mockRejectedValue(
         new Error('Failed to fetch')
       );
 

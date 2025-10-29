@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useKanbanStore } from '../stores/kanbanStore';
-import type { StrapMovedEvent, StrapUpdatedEvent } from '@strap-tracker/shared/types';
+import type { StrapMovedEvent, StrapUpdatedEvent, StrapPCBAssignedEvent } from '@strap-tracker/shared/types';
 
 interface UseKanbanWebSocketOptions {
   workflowId: string | null;
@@ -12,6 +12,7 @@ interface UseKanbanWebSocketOptions {
 export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKanbanWebSocketOptions) => {
   const socketRef = useRef<Socket | null>(null);
   const applyRealtimeUpdate = useKanbanStore(state => state.applyRealtimeUpdate);
+  const updateStrapPCB = useKanbanStore(state => state.updateStrapPCB);
 
   useEffect(() => {
     // Don't connect if disabled, no workflow, or no token
@@ -54,6 +55,21 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
       applyRealtimeUpdate(event);
     });
 
+    // Listen for PCB assignment event - Story 4.3
+    socket.on('strap.pcb_assigned', async (event: StrapPCBAssignedEvent) => {
+      console.log('Received strap.pcb_assigned event:', event);
+      // Fetch PCB details and update the strap in store
+      try {
+        const { pcbService } = await import('../services/api/pcbService');
+        const pcbResponse = await pcbService.getBySerialNumber(event.pcbSerialNumber);
+        if (pcbResponse.data) {
+          updateStrapPCB(event.strapUid, pcbResponse.data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch PCB details for real-time update:', error);
+      }
+    });
+
     // Cleanup on unmount or when dependencies change
     return () => {
       if (socket) {
@@ -61,7 +77,7 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
         socket.disconnect();
       }
     };
-  }, [workflowId, token, enabled, applyRealtimeUpdate]);
+  }, [workflowId, token, enabled, applyRealtimeUpdate, updateStrapPCB]);
 
   return {
     isConnected: socketRef.current?.connected ?? false,

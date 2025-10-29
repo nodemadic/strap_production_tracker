@@ -19,7 +19,7 @@ export const StrapCreateSchema = z.object({
 // Batch Strap Creation Schema (AC: 4, 5)
 export const StrapCreateBatchSchema = z.object({
   workflowId: z.string().uuid({ message: 'Valid workflow ID is required' }),
-  quantity: z.number()
+  quantity: z.coerce.number()
     .int({ message: 'Quantity must be an integer' })
     .min(1, { message: 'Quantity must be at least 1' })
     .max(100, { message: 'Quantity cannot exceed 100' }),
@@ -31,3 +31,24 @@ export const StrapCreateBatchSchema = z.object({
 // Export type inference for TypeScript
 export type StrapCreateInput = z.infer<typeof StrapCreateSchema>;
 export type StrapCreateBatchInput = z.infer<typeof StrapCreateBatchSchema>;
+
+// Story 4.3: PCB Assignment Schemas
+export const PCBAssignmentSchema = z.object({
+  pcbSerialNumber: z.string().regex(/^[0-9]{6}$/, 'Serial must be 6 digits'),
+  notes: z.string().optional(),
+  forceScrap: z.boolean().optional(),
+  scrapReason: z.string().min(1).optional()
+}).refine(
+  (data) => !data.forceScrap || data.scrapReason,
+  { message: 'Scrap reason required when force scrap is true', path: ['scrapReason'] }
+);
+
+export const BulkPCBAssignmentSchema = z.object({
+  assignments: z.array(z.object({
+    strapUid: z.string(),
+    pcbSerialNumber: z.string().regex(/^[0-9]{6}$/)
+  })).min(1).max(100)
+});
+
+export type PCBAssignmentInput = z.infer<typeof PCBAssignmentSchema>;
+export type BulkPCBAssignmentInput = z.infer<typeof BulkPCBAssignmentSchema>;

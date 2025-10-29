@@ -86,3 +86,41 @@ export async function createBulkPCBs(
     next(error);
   }
 }
+
+/**
+ * GET /api/v1/pcbs/available
+ * Story 4.3: Get available PCBs filtered by compatibility
+ */
+export async function getAvailablePCBs(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const componentIds = req.query.componentIds
+      ? Array.isArray(req.query.componentIds)
+        ? req.query.componentIds as string[]
+        : [req.query.componentIds as string]
+      : undefined;
+
+    const limit = req.query.limit
+      ? parseInt(req.query.limit as string, 10)
+      : 100;
+
+    const offset = req.query.offset
+      ? parseInt(req.query.offset as string, 10)
+      : 0;
+
+    const result = await pcbService.getAvailable(componentIds, limit, offset);
+
+    logger.info('Available PCBs retrieved', {
+      count: result.data.length,
+      total: result.total,
+      componentIds,
+    });
+
+    res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+}

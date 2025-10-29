@@ -22,10 +22,12 @@ import { KanbanColumn } from '../../components/kanban/KanbanColumn';
 import { StrapCard } from '../../components/kanban/StrapCard';
 import { BoardSettingsMenu } from '../../components/kanban/BoardSettingsMenu';
 import { KanbanFilters } from '../../components/kanban/KanbanFilters';
+import { PCBAssignmentDialog } from '../../components/production/PCBAssignmentDialog';
+import { PCBConflictDialog } from '../../components/production/PCBConflictDialog';
 import { useKanbanStore } from '../../stores/kanbanStore';
 import { useKanbanWebSocket } from '../../hooks/useKanbanWebSocket';
 import { useAuthStore } from '../../stores/authStore';
-import type { Workflow, Strap } from '@shared/types';
+import type { Workflow, Strap, PCBAssignmentResponse, PCBConflict } from '@shared/types';
 
 interface KanbanBoardProps {
   workflowId?: string;
@@ -38,6 +40,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [activeStrap, setActiveStrap] = useState<Strap | null>(null);
   const [saveNotification, setSaveNotification] = useState(false);
+
+  // PCB Assignment state
+  const [pcbAssignmentOpen, setPCBAssignmentOpen] = useState(false);
+  const [pcbConflictOpen, setPCBConflictOpen] = useState(false);
+  const [pendingStrapMove, setPendingStrapMove] = useState<{strapUid: string; toStepIndex: number} | null>(null);
+  const [pendingConflict, setPendingConflict] = useState<{conflict: PCBConflict; pcbSerialNumber: string} | null>(null);
 
   // Auth store
   const { user } = useAuthStore();
@@ -124,6 +132,20 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
 
     if (toStepIndex === undefined) return;
 
+    // Check if the target step is a PCBAssignment step
+    const targetColumn = columns[toStepIndex];
+    if (targetColumn?.stepType === 'PCBAssignment') {
+      // Check if strap already has PCB assigned
+      const strap = straps.find(s => s.uid === strapUid);
+      if (strap && !strap.pcbId) {
+        // Store the pending move and open PCB assignment dialog
+        setPendingStrapMove({ strapUid, toStepIndex });
+        setPCBAssignmentOpen(true);
+        return;
+      }
+    }
+
+    // Normal move if not PCBAssignment or PCB already assigned
     try {
       await moveStrap(strapUid, toStepIndex);
     } catch (error) {
@@ -133,6 +155,42 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
 
   const handleDragCancel = () => {
     setActiveStrap(null);
+  };
+
+  // PCB Assignment handlers
+  const handlePCBAssigned = async (response: PCBAssignmentResponse) => {
+    setPCBAssignmentOpen(false);
+
+    // Update strap with PCB information
+    if (pendingStrapMove) {
+      // Move the strap after successful PCB assignment
+      await moveStrap(pendingStrapMove.strapUid, pendingStrapMove.toStepIndex);
+      setPendingStrapMove(null);
+    }
+  };
+
+  const handlePCBConflict = (conflict: PCBConflict, pcbSerialNumber: string) => {
+    setPCBAssignmentOpen(false);
+    setPendingConflict({ conflict, pcbSerialNumber });
+    setPCBConflictOpen(true);
+  };
+
+  const handleConflictResolved = async () => {
+    setPCBConflictOpen(false);
+    setPendingConflict(null);
+
+    // After resolving conflict, complete the move
+    if (pendingStrapMove) {
+      await moveStrap(pendingStrapMove.strapUid, pendingStrapMove.toStepIndex);
+      setPendingStrapMove(null);
+    }
+  };
+
+  const handleDialogClose = () => {
+    setPCBAssignmentOpen(false);
+    setPCBConflictOpen(false);
+    setPendingStrapMove(null);
+    setPendingConflict(null);
   };
 
   if (isLoading) {
@@ -297,6 +355,32 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
         message="Board preferences saved"
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       />
+
+      {/* PCB Assignment Dialog */}
+      {pendingStrapMove && (
+        <PCBAssignmentDialog
+          open={pcbAssignmentOpen}
+          strapUid={pendingStrapMove.strapUid}
+          strapComponents={
+            straps.find(s => s.uid === pendingStrapMove.strapUid)?.components || []
+          }
+          onClose={handleDialogClose}
+          onAssigned={handlePCBAssigned}
+          onConflict={handlePCBConflict}
+        />
+      )}
+
+      {/* PCB Conflict Resolution Dialog */}
+      {pendingConflict && pendingStrapMove && (
+        <PCBConflictDialog
+          open={pcbConflictOpen}
+          conflict={pendingConflict.conflict}
+          pcbSerialNumber={pendingConflict.pcbSerialNumber}
+          newStrapUid={pendingStrapMove.strapUid}
+          onClose={handleDialogClose}
+          onResolved={handleConflictResolved}
+        />
+      )}
     </DndContext>
   );
 };

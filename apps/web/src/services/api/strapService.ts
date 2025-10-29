@@ -4,7 +4,16 @@
  */
 
 import apiClient from './client';
-import { Strap, StrapCreate, StrapCreateBatch, BatchResult } from '@strap-tracker/shared/types';
+import {
+  Strap,
+  StrapCreate,
+  StrapCreateBatch,
+  BatchResult,
+  PCBAssignment,
+  PCBAssignmentResponse,
+  BulkPCBAssignment,
+  BulkPCBAssignmentResponse,
+} from '@strap-tracker/shared/types';
 
 /**
  * Create a new strap
@@ -40,9 +49,50 @@ export async function createBatch(
   return response.data;
 }
 
+/**
+ * Story 4.3: Assign PCB to strap
+ */
+export async function assignPCB(
+  uid: string,
+  assignment: PCBAssignment
+): Promise<PCBAssignmentResponse> {
+  const response = await apiClient.post<PCBAssignmentResponse>(
+    `/straps/${uid}/assign-pcb`,
+    assignment
+  );
+  return response.data;
+}
+
+/**
+ * Story 4.3: Scrap strap with reason
+ */
+export async function scrapWithReason(
+  uid: string,
+  reason: string,
+  salvagePCB: boolean
+): Promise<void> {
+  await apiClient.post(`/straps/${uid}/scrap`, { reason, salvagePCB });
+}
+
+/**
+ * Story 4.3: Bulk assign PCBs to multiple straps
+ */
+export async function bulkAssignPCBs(
+  assignments: BulkPCBAssignment
+): Promise<BulkPCBAssignmentResponse> {
+  const response = await apiClient.post<BulkPCBAssignmentResponse>(
+    '/straps/batch/assign-pcbs',
+    assignments
+  );
+  return response.data;
+}
+
 const strapService = {
   create,
   createBatch,
+  assignPCB,
+  scrapWithReason,
+  bulkAssignPCBs,
 };
 
 export default strapService;

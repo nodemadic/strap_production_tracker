@@ -10,7 +10,9 @@ import {
   getKanbanDataHandler,
   moveStrapHandler,
   create,
-  createBatchHandler
+  createBatchHandler,
+  assignPCBHandler,
+  bulkAssignPCBsHandler
 } from '../../controllers/strap.controller';
 
 const router = Router();
@@ -43,6 +45,20 @@ router.post(
 );
 
 /**
+ * POST /v1/straps/batch/assign-pcbs
+ * Bulk assign PCBs to multiple straps
+ * Story 4.3: PCB Assignment at Production Stage - AC #7
+ * Authorization: Technicians, Engineers, and Admins can bulk assign PCBs
+ * IMPORTANT: Must come BEFORE /:uid routes
+ */
+router.post(
+  '/batch/assign-pcbs',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  bulkAssignPCBsHandler
+);
+
+/**
  * GET /v1/straps/kanban/:workflowId
  * Get kanban board data for a workflow with filtering
  * Authorization: All authenticated users can view
@@ -64,6 +80,19 @@ router.post(
   authenticate,
   authorize(['Technician', 'Engineer', 'Admin']),
   moveStrapHandler
+);
+
+/**
+ * POST /v1/straps/:uid/assign-pcb
+ * Assign PCB to strap at PCBAssignment workflow step
+ * Story 4.3: PCB Assignment at Production Stage
+ * Authorization: Technicians, Engineers, and Admins can assign PCBs
+ */
+router.post(
+  '/:uid/assign-pcb',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  assignPCBHandler
 );
 
 export default router;
