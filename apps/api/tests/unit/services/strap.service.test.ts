@@ -1,12 +1,20 @@
 /**
  * Unit Tests for Strap Service
  * Story 4.1: Kanban Board Interface - Tasks 2, 3
+ * Story 4.2: Strap Creation and Initialization
  */
 
-import { getKanbanData, moveStrapToStep } from '../../../src/services/strap.service';
+import {
+  getKanbanData,
+  moveStrapToStep,
+  generateStrapUID,
+  checkInventoryAvailability,
+  preAllocateComponents,
+} from '../../../src/services/strap.service';
 import { prisma } from '../../../src/utils/prisma';
 import { AppError } from '../../../src/utils/errors';
-import { StrapStatus } from '@strap-tracker/shared/src/types';
+import { StrapStatus, Workflow, ProductLine, StepType } from '@strap-tracker/shared/src/types';
+import { StrapRepository } from '../../../src/repositories/strap.repository';
 
 // Mock dependencies
 jest.mock('../../../src/utils/prisma', () => ({
@@ -22,14 +30,19 @@ jest.mock('../../../src/utils/prisma', () => ({
     pCB: {
       findMany: jest.fn(),
     },
+    component: {
+      findUnique: jest.fn(),
+    },
     $transaction: jest.fn(),
   },
 }));
 jest.mock('../../../src/utils/logger');
+jest.mock('../../../src/repositories/strap.repository');
 
 describe('Strap Service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.resetAllMocks();
   });
 
   describe('getKanbanData', () => {
@@ -291,6 +304,120 @@ describe('Strap Service', () => {
       await expect(moveStrapToStep('STRAP-001', -1, undefined, 'user-123')).rejects.toThrow(
         AppError
       );
+    });
+  });
+
+  // Story 4.2 Tests
+  describe('generateStrapUID - Story 4.2', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      (StrapRepository as jest.MockedClass<typeof StrapRepository>).mockClear();
+      // Mock global.setTimeout to avoid actual delays in tests
+      jest.spyOn(global, 'setTimeout').mockImplementation((fn: any) => {
+        fn();
+        return 0 as any;
+      });
+    });
+
+    afterEach(() => {
+      // Restore global.setTimeout
+      jest.restoreAllMocks();
+    });
+
+    it('should generate UID with format STR-{YYYY}-{###}', async () => {
+      const mockGetMaxUid = jest.fn().mockResolvedValue(null);
+      (StrapRepository as jest.MockedClass<typeof StrapRepository>).mockImplementation(() => ({
+        getMaxUid: mockGetMaxUid,
+      } as any));
+
+      // Reset and mock prisma.strap.findUnique to return null (UID doesn't exist)
+      (prisma.strap.findUnique as jest.Mock).mockReset();
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const uid = await generateStrapUID();
+      const year = new Date().getFullYear();
+
+      expect(uid).toMatch(new RegExp(`^STR-${year}-\\d{3}$`));
+      expect(uid).toBe(`STR-${year}-001`);
+    });
+
+    it('should increment UID from existing max', async () => {
+      const year = new Date().getFullYear();
+      const mockGetMaxUid = jest.fn().mockResolvedValue(`STR-${year}-042`);
+      (StrapRepository as jest.MockedClass<typeof StrapRepository>).mockImplementation(() => ({
+        getMaxUid: mockGetMaxUid,
+      } as any));
+
+      // Reset and mock prisma.strap.findUnique to return null (UID doesn't exist)
+      (prisma.strap.findUnique as jest.Mock).mockReset();
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(null);
+
+      const uid = await generateStrapUID();
+      expect(uid).toBe(`STR-${year}-043`);
+    });
+  });
+
+  describe('checkInventoryAvailability - Story 4.2', () => {
+    it('should return available=true when stock sufficient', async () => {
+      (prisma.component.findUnique as jest.Mock)
+        .mockResolvedValueOnce({ currentStock: 100 })
+        .mockResolvedValueOnce({ currentStock: 50 });
+
+      const result = await checkInventoryAvailability([
+        { componentId: 'comp-1', quantity: 10 },
+        { componentId: 'comp-2', quantity: 20 },
+      ]);
+
+      expect(result.available).toBe(true);
+      expect(result.missing).toBeUndefined();
+    });
+
+    it('should return missing components when stock insufficient', async () => {
+      (prisma.component.findUnique as jest.Mock)
+        .mockResolvedValueOnce({ currentStock: 5 });
+
+      const result = await checkInventoryAvailability([
+        { componentId: 'comp-1', quantity: 10 },
+      ]);
+
+      expect(result.available).toBe(false);
+      expect(result.missing).toHaveLength(1);
+      expect(result.missing![0]).toEqual({ componentId: 'comp-1', shortfall: 5 });
+    });
+  });
+
+  describe('preAllocateComponents - Story 4.2', () => {
+    it('should extract components from step 0', () => {
+      const workflow: Workflow = {
+        id: 'wf-1',
+        name: 'Test',
+        version: 1,
+        productLine: ProductLine.Respiration,
+        steps: [{
+          id: 'step-0',
+          order: 0,
+          name: 'Assembly',
+          type: StepType.ResourceConsumption,
+          requiredComponents: [
+            { componentId: 'comp-1', quantity: 2, consumeOnComplete: true },
+          ],
+          estimatedDuration: 600,
+        }],
+        isActive: true,
+        isDefault: false,
+        createdBy: 'user-1',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      const components = preAllocateComponents(workflow);
+
+      expect(components).toHaveLength(1);
+      expect(components[0]).toEqual({
+        componentId: 'comp-1',
+        quantity: 2,
+        consumedAt: null,
+      });
     });
   });
 });

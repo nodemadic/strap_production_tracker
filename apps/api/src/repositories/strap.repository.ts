@@ -96,4 +96,45 @@ export class StrapRepository extends BaseRepository<Strap> {
       where: { uid },
     });
   }
+
+  /**
+   * Get maximum UID for a given year (Story 4.2 - AC #2)
+   * Used for UID generation in format "STR-{YYYY}-{###}"
+   */
+  async getMaxUid(
+    year: number,
+    tx?: Prisma.TransactionClient
+  ): Promise<string | null> {
+    const client = tx || this.prisma;
+    const prefix = `STR-${year}-`;
+
+    const result = await client.strap.findFirst({
+      where: {
+        uid: {
+          startsWith: prefix,
+        },
+      },
+      orderBy: {
+        uid: 'desc',
+      },
+      select: {
+        uid: true,
+      },
+    });
+
+    return result?.uid || null;
+  }
+
+  /**
+   * Create strap with transaction support (Story 4.2 - AC #1, #2, #3)
+   */
+  async createWithTransaction(
+    data: Prisma.StrapCreateInput,
+    tx?: Prisma.TransactionClient
+  ): Promise<Strap> {
+    const client = tx || this.prisma;
+    return client.strap.create({
+      data,
+    });
+  }
 }

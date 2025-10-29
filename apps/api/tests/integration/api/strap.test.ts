@@ -1,6 +1,7 @@
 /**
  * Integration Tests for Strap/Kanban Endpoints
  * Story 4.1: Kanban Board Interface - Task 2
+ * Story 4.2: Strap Creation and Initialization
  */
 
 import request from 'supertest';
@@ -380,6 +381,217 @@ describe('Strap/Kanban API', () => {
         .expect(200);
 
       expect(response.body.strap.currentStepIndex).toBe(1);
+    });
+  });
+
+  // Story 4.2 Tests
+  describe('POST /api/v1/straps - Story 4.2', () => {
+    let testComponent: any;
+
+    beforeEach(async () => {
+      // Create test component for strap creation
+      testComponent = await prisma.component.create({
+        data: {
+          sku: 'TEST-COMP-STRAP',
+          name: 'Test Component for Strap',
+          category: 'Other',
+          currentStock: 100,
+          reorderThreshold: 10,
+          unitOfMeasure: 'pcs',
+          unitCost: 5.0,
+          isActive: true,
+          createdBy: engineerUser.id,
+        },
+      });
+
+      // Update workflow with component requirements
+      await prisma.workflow.update({
+        where: { id: testWorkflow.id },
+        data: {
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Assembly',
+              type: 'ResourceConsumption',
+              requiredComponents: [
+                {
+                  componentId: testComponent.id,
+                  quantity: 2,
+                  consumeOnComplete: true,
+                },
+              ],
+              estimatedDuration: 30,
+            },
+            {
+              id: 'step-2',
+              order: 1,
+              name: 'Testing',
+              type: 'QualityGate',
+              requiredComponents: [],
+              estimatedDuration: 15,
+            },
+          ],
+        },
+      });
+    });
+
+    afterEach(async () => {
+      if (testComponent) {
+        await prisma.component.delete({ where: { id: testComponent.id } });
+      }
+    });
+
+    it('should create strap with valid workflow (AC #1,#2,#3,#6,#7)', async () => {
+      const response = await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          workflowId: testWorkflow.id,
+          priority: 'Normal',
+          notes: 'Test strap creation',
+        })
+        .expect(201);
+
+      expect(response.body).toMatchObject({
+        workflowId: testWorkflow.id,
+        priority: 'Normal',
+        status: 'Queued',
+        currentStepIndex: 0,
+        productionNotes: 'Test strap creation',
+      });
+
+      const year = new Date().getFullYear();
+      expect(response.body.uid).toMatch(new RegExp(`^STR-${year}-\\d{3}$`));
+      expect(response.body.components).toHaveLength(1);
+      expect(response.body.createdBy).toBe(engineerUser.id);
+    });
+
+    it('should generate unique UIDs (AC #2)', async () => {
+      const res1 = await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ workflowId: testWorkflow.id })
+        .expect(201);
+
+      const res2 = await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ workflowId: testWorkflow.id })
+        .expect(201);
+
+      expect(res1.body.uid).not.toBe(res2.body.uid);
+    });
+
+    it('should reject inactive workflow (AC #1)', async () => {
+      await prisma.workflow.update({
+        where: { id: testWorkflow.id },
+        data: { isActive: false },
+      });
+
+      await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ workflowId: testWorkflow.id })
+        .expect(400);
+
+      await prisma.workflow.update({
+        where: { id: testWorkflow.id },
+        data: { isActive: true },
+      });
+    });
+
+    it('should reject insufficient inventory (AC #5)', async () => {
+      await prisma.component.update({
+        where: { id: testComponent.id },
+        data: { currentStock: 0 },
+      });
+
+      await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ workflowId: testWorkflow.id })
+        .expect(400);
+
+      await prisma.component.update({
+        where: { id: testComponent.id },
+        data: { currentStock: 100 },
+      });
+    });
+
+    it('should deny unauthorized roles', async () => {
+      await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${orderMgmtToken}`)
+        .send({ workflowId: testWorkflow.id })
+        .expect(403);
+    });
+  });
+
+  describe('POST /api/v1/straps/batch - Story 4.2', () => {
+    let testComponent: any;
+
+    beforeEach(async () => {
+      testComponent = await prisma.component.create({
+        data: {
+          sku: 'TEST-COMP-BATCH',
+          name: 'Test Component Batch',
+          category: 'Other',
+          currentStock: 200,
+          reorderThreshold: 10,
+          unitOfMeasure: 'pcs',
+          unitCost: 5.0,
+          isActive: true,
+          createdBy: engineerUser.id,
+        },
+      });
+
+      await prisma.workflow.update({
+        where: { id: testWorkflow.id },
+        data: {
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Assembly',
+              type: 'ResourceConsumption',
+              requiredComponents: [
+                { componentId: testComponent.id, quantity: 2, consumeOnComplete: true },
+              ],
+              estimatedDuration: 30,
+            },
+          ],
+        },
+      });
+    });
+
+    afterEach(async () => {
+      if (testComponent) {
+        await prisma.component.delete({ where: { id: testComponent.id } });
+      }
+    });
+
+    it('should create batch straps (AC #4,#5)', async () => {
+      const response = await request(app)
+        .post('/api/v1/straps/batch')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          workflowId: testWorkflow.id,
+          quantity: 5,
+          priority: 'High',
+        })
+        .expect(201);
+
+      expect(response.body.totalCreated).toBe(5);
+      expect(response.body.successful).toHaveLength(5);
+    });
+
+    it('should validate batch quantity limits', async () => {
+      await request(app)
+        .post('/api/v1/straps/batch')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ workflowId: testWorkflow.id, quantity: 101 })
+        .expect(400);
     });
   });
 });

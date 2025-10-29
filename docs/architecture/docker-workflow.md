@@ -74,6 +74,17 @@ docker exec strap-tracker-api npx prisma generate --schema=src/prisma/schema.pri
 
 **Run Tests:**
 ```bash
+# ⚠️ IMPORTANT: Before running tests, rebuild containers to ensure clean state
+COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose down -v
+COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose up -d
+
+# Then run tests using npm scripts (recommended)
+npm run test:api      # Run API tests
+npm run test:web      # Run Web tests
+npm run test:all      # Run all tests
+npm run test:regression  # Run regression tests
+
+# Or run tests directly in container
 docker exec strap-tracker-api npm test
 ```
 
@@ -177,14 +188,55 @@ When implementing stories:
    ```bash
    docker-compose up -d --build api
    ```
-3. **Run tests inside Docker**:
+3. **Before running tests**, ALWAYS rebuild containers to ensure clean state:
    ```bash
-   docker exec strap-tracker-api npm test
+   COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose down -v
+   COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose up -d
    ```
-4. **Check logs** if issues occur:
+4. **Run tests inside Docker**:
+   ```bash
+   npm run test:api      # API tests
+   npm run test:web      # Web tests
+   npm run test:all      # All tests
+   ```
+5. **Check logs** if issues occur:
    ```bash
    docker-compose logs --tail=100 api
    ```
+
+## Test Execution Best Practices
+
+**⚠️ CRITICAL: Always rebuild Docker containers before running tests**
+
+Tests may fail or hang if containers are in a stale state. The recommended workflow is:
+
+1. **Clean shutdown with volume removal:**
+   ```bash
+   COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose down -v
+   ```
+
+2. **Optional: Clean Docker system resources if disk space is low:**
+   ```bash
+   docker system prune -f
+   ```
+
+3. **Start fresh containers:**
+   ```bash
+   COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose up -d
+   ```
+
+4. **Run tests:**
+   ```bash
+   npm run test:api
+   npm run test:web
+   ```
+
+**Why rebuild?**
+- Ensures Prisma client is freshly generated
+- Clears any stale database connections
+- Resets Redis state
+- Prevents test timeout issues
+- Ensures consistent test environment
 
 ## Summary
 

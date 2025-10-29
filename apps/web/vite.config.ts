@@ -19,7 +19,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      '@shared': path.resolve(__dirname, '../../packages/shared/src')
+      '@shared': path.resolve(__dirname, '../../packages/shared/src'),
+      '@strap-tracker/shared': path.resolve(__dirname, '../../packages/shared/src')
     }
   },
   test: {

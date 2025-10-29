@@ -4,7 +4,15 @@ import { subscribeWithSelector } from 'zustand/middleware';
 import { enableMapSet } from 'immer';
 import * as kanbanService from '../services/api/kanbanService';
 import * as userService from '../services/api/userService';
-import type { Strap, KanbanFilters, StrapMovedEvent, StrapUpdatedEvent, UserPreferences } from '@strap-tracker/shared/types';
+import * as strapService from '../services/api/strapService';
+import type {
+  Strap,
+  KanbanFilters,
+  StrapMovedEvent,
+  StrapUpdatedEvent,
+  UserPreferences,
+  StrapCreate,
+} from '@strap-tracker/shared/types';
 
 // Enable Map/Set support in Immer
 enableMapSet();
@@ -35,6 +43,8 @@ interface KanbanState {
   // Actions
   loadKanbanData: (workflowId: string, filters?: KanbanFilters) => Promise<void>;
   moveStrap: (strapUid: string, toStep: number, notes?: string) => Promise<void>;
+  createStrap: (data: StrapCreate) => Promise<Strap>;
+  handleStrapCreated: (strap: Strap) => void;
   applyRealtimeUpdate: (event: StrapMovedEvent | StrapUpdatedEvent) => void;
   setFilters: (filters: Partial<KanbanFilters>) => void;
   clearFilters: () => void;
@@ -168,6 +178,59 @@ export const useKanbanStore = create<KanbanState>()(
 
           throw error;
         }
+      },
+
+      createStrap: async (data: StrapCreate) => {
+        try {
+          // Call API to create strap
+          const strap = await strapService.create(data);
+
+          // Add to store after successful creation
+          get().handleStrapCreated(strap);
+
+          return strap;
+        } catch (error: any) {
+          set(state => {
+            state.error = error.message || 'Failed to create strap';
+          });
+          throw error;
+        }
+      },
+
+      handleStrapCreated: (strap: Strap) => {
+        set(state => {
+          // Add strap to straps map
+          state.straps.set(strap.uid, strap);
+
+          // Add strap to column 0 (first workflow step)
+          const column = state.columns.get(0) || [];
+          column.push(strap.uid);
+          state.columns.set(0, column);
+
+          // Sort column by priority then startedAt
+          const sortedUids = column.sort((a, b) => {
+            const strapA = state.straps.get(a);
+            const strapB = state.straps.get(b);
+            if (!strapA || !strapB) return 0;
+
+            // Sort by priority (High > Normal > Low)
+            const priorityOrder: Record<string, number> = {
+              Urgent: 3,
+              High: 2,
+              Normal: 1,
+              Low: 0,
+            };
+            const priorityDiff =
+              (priorityOrder[strapB.priority] || 0) - (priorityOrder[strapA.priority] || 0);
+
+            if (priorityDiff !== 0) return priorityDiff;
+
+            // Then by startedAt (oldest first)
+            return new Date(strapA.startedAt).getTime() - new Date(strapB.startedAt).getTime();
+          });
+
+          state.columns.set(0, sortedUids);
+        });
       },
 
       applyRealtimeUpdate: (event: StrapMovedEvent | StrapUpdatedEvent) => {
