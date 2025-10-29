@@ -4,6 +4,7 @@ import type {
   CreatePCBRequest,
   CreatePCBBulkRequest,
   NextSerialResponse,
+  AvailablePCBsResponse,
 } from '@shared/types';
 
 /**
@@ -39,5 +40,26 @@ export const pcbService = {
   async createBulkPCBs(pcbs: CreatePCBBulkRequest): Promise<PCB[]> {
     const response = await apiClient.post<PCB[]>('/pcbs/bulk', pcbs);
     return response.data;
+  },
+
+  /**
+   * Story 4.3: Get available PCBs filtered by compatibility
+   * @param componentIds - Optional array of component IDs for compatibility filtering
+   * @returns List of available PCBs with pagination info
+   */
+  async getAvailable(componentIds?: string[]): Promise<AvailablePCBsResponse> {
+    const params = componentIds ? { componentIds } : {};
+    const response = await apiClient.get<AvailablePCBsResponse>('/pcbs/available', { params });
+    return response.data;
+  },
+
+  /**
+   * Story 4.3: Get PCB by serial number for WebSocket updates
+   * @param serialNumber - PCB serial number
+   * @returns PCB record
+   */
+  async getBySerialNumber(serialNumber: string): Promise<{ data: PCB }> {
+    const response = await apiClient.get<PCB>(`/pcbs/${serialNumber}`);
+    return { data: response.data };
   },
 };

@@ -235,4 +235,95 @@ export class PCBRepository extends BaseRepository<PCB> {
 
     return updatedPCBs;
   }
+
+  /**
+   * Story 4.3: Find available PCBs with compatibility filtering
+   * Returns PCBs with status 'Available' or 'Salvaged' and test_status 'Pass'
+   * Optionally filtered by compatibility with given component IDs
+   */
+  async findAvailableWithCompatibility(
+    _componentIds?: string[],
+    limit: number = 100,
+    offset: number = 0,
+    tx?: Prisma.TransactionClient
+  ): Promise<PCB[]> {
+    const client = (tx || this.prisma) as PrismaClient;
+
+    // Base query for available PCBs
+    const where: Prisma.PCBWhereInput = {
+      status: {
+        in: [PCBStatus.Available, PCBStatus.Salvaged],
+      },
+      testStatus: 'Pass',
+    };
+
+    // If component IDs provided, filter by compatibility
+    // Note: Compatibility filtering will be handled at service layer
+    // since it requires querying component_compatibility table
+
+    return client.pCB.findMany({
+      where,
+      include: {
+        component: true,
+      },
+      orderBy: {
+        serialNumber: 'asc',
+      },
+      take: limit,
+      skip: offset,
+    });
+  }
+
+  /**
+   * Story 4.3: Count available PCBs
+   */
+  async countAvailable(
+    tx?: Prisma.TransactionClient
+  ): Promise<number> {
+    const client = (tx || this.prisma) as PrismaClient;
+
+    return client.pCB.count({
+      where: {
+        status: {
+          in: [PCBStatus.Available, PCBStatus.Salvaged],
+        },
+        testStatus: 'Pass',
+      },
+    });
+  }
+
+  /**
+   * Story 4.3: Update PCB history for assignment tracking
+   */
+  async appendHistory(
+    pcbId: string,
+    historyEntry: unknown,
+    tx?: Prisma.TransactionClient
+  ): Promise<PCB> {
+    const client = (tx || this.prisma) as PrismaClient;
+
+    // Fetch current PCB
+    const pcb = await client.pCB.findUnique({
+      where: { id: pcbId },
+    });
+
+    if (!pcb) {
+      throw new Error(`PCB with id ${pcbId} not found`);
+    }
+
+    // Parse existing history
+    const currentHistory = Array.isArray(pcb.history) ? pcb.history : [];
+    const updatedHistory = [...currentHistory, historyEntry];
+
+    // Update with new history
+    return client.pCB.update({
+      where: { id: pcbId },
+      data: {
+        history: updatedHistory as unknown as Prisma.InputJsonValue,
+      },
+      include: {
+        component: true,
+      },
+    });
+  }
 }

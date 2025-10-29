@@ -12,7 +12,9 @@ import type {
   StrapUpdatedEvent,
   UserPreferences,
   StrapCreate,
+  PCBAssignmentResponse,
 } from '@strap-tracker/shared/types';
+import type { PCB } from '@strap-tracker/shared/types/pcb';
 
 // Enable Map/Set support in Immer
 enableMapSet();
@@ -48,6 +50,10 @@ interface KanbanState {
   applyRealtimeUpdate: (event: StrapMovedEvent | StrapUpdatedEvent) => void;
   setFilters: (filters: Partial<KanbanFilters>) => void;
   clearFilters: () => void;
+
+  // PCB Assignment actions (Story 4.3)
+  updateStrapPCB: (strapUid: string, pcb: PCB) => void;
+  handlePCBAssignedEvent: (data: { strapUid: string; pcbSerialNumber: string; userId: string }) => void;
 
   // Preferences actions
   loadPreferences: (userId: string) => Promise<void>;
@@ -377,6 +383,31 @@ export const useKanbanStore = create<KanbanState>()(
         set(state => {
           state.preferences = { ...initialPreferences };
         });
+      },
+
+      // Story 4.3: PCB Assignment actions
+      updateStrapPCB: (strapUid: string, pcb: PCB) => {
+        set(state => {
+          const strap = state.straps.get(strapUid);
+          if (strap) {
+            strap.pcbId = pcb.id;
+            // Store PCB serial for display without additional lookup
+            (strap as any).pcbSerialNumber = pcb.serialNumber;
+          }
+        });
+      },
+
+      handlePCBAssignedEvent: (data: { strapUid: string; pcbSerialNumber: string; userId: string }) => {
+        set(state => {
+          const strap = state.straps.get(data.strapUid);
+          if (strap) {
+            // Update strap with PCB serial number for display
+            (strap as any).pcbSerialNumber = data.pcbSerialNumber;
+          }
+        });
+
+        // Note: Show notification if update from other user
+        // This would be handled by the component layer
       },
 
       reset: () => {

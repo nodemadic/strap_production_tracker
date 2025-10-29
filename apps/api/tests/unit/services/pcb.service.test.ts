@@ -23,9 +23,15 @@ describe('PCBService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    // Create mock Prisma client
+    // Create mock Prisma client with componentCompatibility
     mockPrisma = {
       $transaction: jest.fn((callback) => callback(mockPrisma)),
+      componentCompatibility: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      component: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
     } as any;
 
     // Create service instance
@@ -34,6 +40,10 @@ describe('PCBService', () => {
     // Get mocked repositories
     mockPCBRepository = (pcbService as any).pcbRepository as jest.Mocked<PCBRepository>;
     mockComponentRepository = (pcbService as any).componentRepository as jest.Mocked<ComponentRepository>;
+
+    // Add missing methods to mockPCBRepository
+    mockPCBRepository.findAvailableWithCompatibility = jest.fn().mockResolvedValue([]);
+    mockPCBRepository.countAvailable = jest.fn().mockResolvedValue(0);
   });
 
   describe('getNextSerial', () => {
@@ -380,6 +390,142 @@ describe('PCBService', () => {
       await expect(pcbService.registerBulkPCBs(validBulkData, 'user-123'))
         .rejects
         .toThrow('Failed to register PCBs in batch');
+    });
+  });
+
+  // Story 4.3: PCB Assignment Tests
+  describe('getAvailable - Story 4.3', () => {
+    it('should return available PCBs with compatibility filtering', async () => {
+      const mockAvailablePCBs: any[] = [
+        {
+          id: 'pcb-1',
+          serialNumber: '123456',
+          status: 'Available' as PCBStatus,
+          testStatus: 'Pass',
+          componentId: 'comp-1',
+          history: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+        {
+          id: 'pcb-2',
+          serialNumber: '123457',
+          status: 'Salvaged' as PCBStatus,
+          testStatus: 'Pass',
+          componentId: 'comp-1',
+          history: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ];
+
+      mockPCBRepository.findAvailableWithCompatibility.mockResolvedValue(mockAvailablePCBs);
+      mockPCBRepository.countAvailable.mockResolvedValue(2);
+
+      const result = await pcbService.getAvailable(['comp-1', 'comp-2']);
+
+      expect(mockPCBRepository.findAvailableWithCompatibility).toHaveBeenCalledWith(['comp-1', 'comp-2'], 100, 0, undefined);
+      expect(result.data).toHaveLength(2);
+      expect(result.total).toBe(2);
+      expect(result.hasMore).toBe(false);
+    });
+
+    it('should return empty array when no PCBs available', async () => {
+      mockPCBRepository.findAvailableWithCompatibility.mockResolvedValue([]);
+      mockPCBRepository.countAvailable.mockResolvedValue(0);
+
+      const result = await pcbService.getAvailable(['comp-1']);
+
+      expect(result.data).toHaveLength(0);
+      expect(result.total).toBe(0);
+      expect(result.hasMore).toBe(false);
+    });
+  });
+
+  describe('checkCompatibility - Story 4.3', () => {
+    it('should return true when PCB is compatible with strap components', async () => {
+      (mockPrisma.componentCompatibility.findMany as jest.Mock).mockResolvedValue([]);
+      (mockPrisma.component.findUnique as jest.Mock).mockResolvedValue({
+        id: 'pcb-comp-1',
+        compatibilityRules: {},
+      });
+
+      const isCompatible = await pcbService.checkCompatibility('pcb-comp-1', ['comp-1', 'comp-2']);
+
+      expect(isCompatible).toBe(true);
+      expect(mockPrisma.componentCompatibility.findMany).toHaveBeenCalled();
+    });
+
+    it('should return false when incompatibility exists', async () => {
+      (mockPrisma.componentCompatibility.findMany as jest.Mock).mockResolvedValue([
+        {
+          componentAId: 'pcb-comp-1',
+          componentBId: 'comp-1',
+          isCompatible: false,
+          notes: 'Incompatible firmware versions',
+        },
+      ]);
+
+      const isCompatible = await pcbService.checkCompatibility('pcb-comp-1', ['comp-1', 'comp-2']);
+
+      expect(isCompatible).toBe(false);
+    });
+  });
+
+  describe('findBySerial - Story 4.3', () => {
+    it('should find PCB by serial number', async () => {
+      const mockPCB = {
+        id: 'pcb-1',
+        serialNumber: '123456',
+        status: 'Available',
+      };
+
+      mockPCBRepository.findBySerial.mockResolvedValue(mockPCB as any);
+
+      const result = await pcbService.findBySerial('123456');
+
+      expect(result).toEqual(mockPCB);
+      expect(mockPCBRepository.findBySerial).toHaveBeenCalledWith('123456', undefined);
+    });
+
+    it('should return null when PCB not found', async () => {
+      mockPCBRepository.findBySerial.mockResolvedValue(null);
+
+      const result = await pcbService.findBySerial('999999');
+
+      expect(result).toBeNull();
+    });
+  });
+
+  describe('updateStatus - Story 4.3', () => {
+    it('should update PCB status with history entry', async () => {
+      const mockUpdatedPCB = {
+        id: 'pcb-1',
+        serialNumber: '123456',
+        status: 'Assigned',
+        currentStrapId: 'strap-1',
+        history: [{
+          timestamp: new Date().toISOString(),
+          action: 'assigned',
+          strapId: 'strap-1',
+          userId: 'user-123',
+        }],
+      };
+
+      // Mock the repository update method
+      mockPCBRepository.update = jest.fn().mockResolvedValue(mockUpdatedPCB);
+
+      const result = await pcbService.updateStatus('pcb-1', PCBStatus.Assigned, 'strap-1', 'user-123');
+
+      expect(mockPCBRepository.update).toHaveBeenCalledWith(
+        'pcb-1',
+        expect.objectContaining({
+          status: PCBStatus.Assigned,
+          currentStrapId: 'strap-1',
+          updatedBy: 'user-123',
+        }),
+        undefined
+      );
     });
   });
 });

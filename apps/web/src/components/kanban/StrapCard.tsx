@@ -190,6 +190,8 @@ export const StrapCard: React.FC<StrapCardProps> = ({
 
   const componentCount = strap.components.length;
   const hasPCB = strap.pcbId !== null;
+  const pcbSerialNumber = (strap as any).pcbSerialNumber;
+  const isPCBAssignmentStep = workflowStep.type === 'PCBAssignment';
 
   return (
     <Card
@@ -263,13 +265,27 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           </Tooltip>
 
           {/* PCB Status */}
-          <Tooltip title={hasPCB ? `PCB: ${strap.pcbId}` : 'No PCB assigned'}>
+          <Tooltip
+            title={
+              hasPCB && pcbSerialNumber
+                ? `PCB: ${pcbSerialNumber}`
+                : isPCBAssignmentStep && !hasPCB
+                ? 'PCB assignment required'
+                : 'No PCB assigned'
+            }
+          >
             <Chip
               icon={hasPCB ? <CheckCircleIcon /> : <MemoryIcon />}
-              label="PCB"
+              label={pcbSerialNumber || 'PCB'}
               size="small"
               variant={hasPCB ? 'filled' : 'outlined'}
-              color={hasPCB ? 'success' : 'default'}
+              color={
+                hasPCB
+                  ? 'success'
+                  : isPCBAssignmentStep
+                  ? 'warning'
+                  : 'default'
+              }
               sx={{ height: 22, fontSize: '0.7rem' }}
             />
           </Tooltip>

@@ -104,3 +104,46 @@ export interface BatchResult {
   failed: { uid?: string; reason: string }[];
   totalCreated: number;
 }
+
+// Story 4.3: PCB Assignment at Production Stage
+export interface PCBAssignment {
+  pcbSerialNumber: string;
+  notes?: string;
+  forceScrap?: boolean;
+  scrapReason?: string;
+}
+
+export interface PCBConflict {
+  pcbSerialNumber: string;
+  conflictingStrapUid: string;
+  conflictingStrapStatus: string;
+}
+
+export interface PCBAssignmentResponse {
+  strap: Strap;
+  pcb: {
+    id: string;
+    serialNumber: string;
+    status: string;
+  };
+}
+
+export interface BulkPCBAssignment {
+  assignments: Array<{
+    strapUid: string;
+    pcbSerialNumber: string;
+  }>;
+}
+
+export interface BulkPCBAssignmentResponse {
+  successful: Array<{
+    strapUid: string;
+    pcbSerialNumber: string;
+  }>;
+  failed: Array<{
+    strapUid: string;
+    pcbSerialNumber: string;
+    reason: string;
+  }>;
+  totalProcessed: number;
+}

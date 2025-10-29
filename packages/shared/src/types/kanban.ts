@@ -84,12 +84,23 @@ export interface StrapScrappedEvent {
   timestamp: Date;
 }
 
+// PCB assigned to strap - Story 4.3
+export interface StrapPCBAssignedEvent {
+  type: 'strap.pcb_assigned';
+  strapUid: string;
+  pcbSerialNumber: string;
+  workflowId: string;
+  assignedBy: string;
+  timestamp: Date;
+}
+
 // Union type for all WebSocket events
 export type KanbanWebSocketEvent =
   | StrapMovedEvent
   | StrapUpdatedEvent
   | StrapCreatedEvent
-  | StrapScrappedEvent;
+  | StrapScrappedEvent
+  | StrapPCBAssignedEvent;
 
 // User Preferences Interface (AC #7)
 export interface UserPreferences {

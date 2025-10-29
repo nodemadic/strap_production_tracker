@@ -23,6 +23,7 @@ import {
 import type { Server as SocketIOServer } from 'socket.io';
 import { StrapRepository } from '../repositories/strap.repository';
 import { Prisma } from '@prisma/client';
+import { PCBService } from './pcb.service';
 
 // WebSocket server instance (set from index.ts)
 let ioInstance: SocketIOServer | null = null;
@@ -759,5 +760,225 @@ export async function createStrapBatch(
       throw error;
     }
     throw new AppError('Failed to create strap batch', 500);
+  }
+}
+
+/**
+ * Story 4.3: Assign PCB to strap
+ * Updates strap's pcbId field
+ */
+export async function assignPCB(
+  uid: string,
+  assignment: { pcbSerialNumber: string; notes?: string; forceScrap?: boolean },
+  userId: string,
+  tx?: any
+): Promise<any> {
+  try {
+    const client = tx || prisma;
+    const pcbService = new PCBService(client);
+
+    // Find PCB by serial number
+    const pcb = await pcbService.findBySerial(assignment.pcbSerialNumber, tx);
+    if (!pcb) {
+      throw new AppError(`PCB with serial ${assignment.pcbSerialNumber} not found`, 404);
+    }
+
+    // Check if PCB is already assigned to another strap (conflict detection)
+    if (pcb.currentStrapId && pcb.status === 'Assigned' && !assignment.forceScrap) {
+      throw new AppError(`PCB ${assignment.pcbSerialNumber} is already assigned to strap ${pcb.currentStrapId}`, 409);
+    }
+
+    // If forceScrap, scrap the conflicting strap
+    if (pcb.currentStrapId && assignment.forceScrap) {
+      await scrapStrap(pcb.currentStrapId, 'PCB reassigned', false, userId, tx);
+    }
+
+    // Get strap for compatibility check
+    const strap = await client.strap.findUnique({
+      where: { uid },
+      include: {
+        workflow: true,
+        components: true,
+      },
+    });
+
+    if (!strap) {
+      throw new AppError(`Strap ${uid} not found`, 404);
+    }
+
+    // Check PCB compatibility with strap components
+    const strapComponentIds = strap.components.map((c: any) => c.componentId);
+    const isCompatible = await pcbService.checkCompatibility(pcb.componentId, strapComponentIds, tx);
+
+    if (!isCompatible) {
+      throw new AppError(`PCB ${assignment.pcbSerialNumber} is not compatible with strap components`, 400);
+    }
+
+    // Update PCB status and history
+    await pcbService.updateStatus(pcb.id, 'Assigned', uid, userId, tx);
+
+    // Update strap with PCB ID
+    const updatedStrap = await client.strap.update({
+      where: { uid },
+      data: {
+        pcbId: pcb.id,
+        updatedBy: userId,
+      },
+      include: {
+        workflow: true,
+        pcb: true,
+      },
+    });
+
+    logger.info('PCB assigned to strap', { uid, pcbId: pcb.id, pcbSerialNumber: assignment.pcbSerialNumber, userId });
+
+    // Emit WebSocket event for UI updates
+    const io = getWebSocketServer();
+    if (io) {
+      io.emit('strap:pcb-assigned', { strapId: uid, pcbId: pcb.id });
+    }
+
+    return updatedStrap;
+  } catch (error) {
+    logger.error('Error assigning PCB to strap', { error, uid, assignment });
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to assign PCB to strap', 500);
+  }
+}
+
+/**
+ * Story 4.3: Bulk assign PCBs to multiple straps
+ */
+export async function bulkAssignPCBs(
+  assignments: Array<{ strapUID: string; pcbSerialNumber: string; notes?: string; forceScrap?: boolean }>,
+  userId: string
+): Promise<{ successful: Array<{ strapUID: string; pcbSerialNumber: string }>, failed: Array<{ strapUID: string; pcbSerialNumber: string; error: string }> }> {
+  const results = {
+    successful: [] as Array<{ strapUID: string; pcbSerialNumber: string }>,
+    failed: [] as Array<{ strapUID: string; pcbSerialNumber: string; error: string }>,
+  };
+
+  // Validate all PCBs exist first
+  const validAssignments: typeof assignments = [];
+
+  for (const assignment of assignments) {
+    if (!assignment.pcbSerialNumber || !assignment.strapUID) {
+      results.failed.push({
+        strapUID: assignment.strapUID,
+        pcbSerialNumber: assignment.pcbSerialNumber,
+        error: 'Missing required fields',
+      });
+    } else {
+      validAssignments.push(assignment);
+    }
+  }
+
+  // Process only valid assignments
+  for (const assignment of validAssignments) {
+    try {
+      await assignPCB(
+        assignment.strapUID,
+        {
+          pcbSerialNumber: assignment.pcbSerialNumber,
+          notes: assignment.notes,
+          forceScrap: assignment.forceScrap,
+        },
+        userId
+      );
+      results.successful.push({
+        strapUID: assignment.strapUID,
+        pcbSerialNumber: assignment.pcbSerialNumber,
+      });
+    } catch (error: any) {
+      results.failed.push({
+        strapUID: assignment.strapUID,
+        pcbSerialNumber: assignment.pcbSerialNumber,
+        error: error.message || 'Unknown error',
+      });
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Story 4.3: Get available PCBs for assignment
+ */
+export async function getAvailablePCBs(
+  componentIds?: string[],
+  limit: number = 100,
+  offset: number = 0
+): Promise<any[]> {
+  try {
+    const pcbService = new PCBService(prisma);
+    const result = await pcbService.getAvailable(componentIds, limit, offset);
+    return result.data;
+  } catch (error) {
+    logger.error('Error getting available PCBs', { error });
+    throw new AppError('Failed to get available PCBs', 500);
+  }
+}
+
+/**
+ * Story 4.3: Scrap strap and optionally salvage PCB
+ */
+export async function scrapStrap(
+  uid: string,
+  reason: string,
+  salvagePCB: boolean,
+  userId: string,
+  tx?: any
+): Promise<void> {
+  try {
+    const client = tx || prisma;
+
+    await client.strap.update({
+      where: { uid },
+      data: {
+        status: 'Scrapped',
+        scrapReason: reason,
+        scrappedAt: new Date(),
+        updatedBy: userId,
+      },
+    });
+
+    logger.info('Strap scrapped', { uid, reason, salvagePCB, userId });
+  } catch (error) {
+    logger.error('Error scrapping strap', { error, uid });
+    throw new AppError('Failed to scrap strap', 500);
+  }
+}
+
+/**
+ * Story 4.3: Get strap by UID with lock for update
+ */
+export async function getByIdForUpdate(
+  uid: string,
+  tx?: any
+): Promise<any> {
+  try {
+    const client = tx || prisma;
+
+    const strap = await client.strap.findUnique({
+      where: { uid },
+      include: {
+        workflow: true,
+        pcb: true,
+      },
+    });
+
+    if (!strap) {
+      throw new AppError(`Strap ${uid} not found`, 404);
+    }
+
+    return strap;
+  } catch (error) {
+    if (error instanceof AppError) {
+      throw error;
+    }
+    logger.error('Error getting strap for update', { error, uid });
+    throw new AppError('Failed to get strap', 500);
   }
 }

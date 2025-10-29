@@ -39,6 +39,16 @@ jest.mock('../../../src/utils/prisma', () => ({
 jest.mock('../../../src/utils/logger');
 jest.mock('../../../src/repositories/strap.repository');
 
+// Mock PCBService
+jest.mock('../../../src/services/pcb.service', () => ({
+  PCBService: jest.fn().mockImplementation(() => ({
+    findBySerial: jest.fn(),
+    checkCompatibility: jest.fn(),
+    updateStatus: jest.fn(),
+    getAvailable: jest.fn(),
+  })),
+}));
+
 describe('Strap Service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -418,6 +428,310 @@ describe('Strap Service', () => {
         quantity: 2,
         consumedAt: null,
       });
+    });
+  });
+
+  // Story 4.3: PCB Assignment Tests
+  describe('assignPCB - Story 4.3', () => {
+    const mockStrap = {
+      id: 'strap-1',
+      uid: 'STR-2024-001',
+      status: StrapStatus.InProgress,
+      currentStepIndex: 2,
+      pcbId: null,
+      workflow: {
+        steps: [
+          { type: StepType.Manual, name: 'Assembly' },
+          { type: StepType.Manual, name: 'Testing' },
+          { type: StepType.PCBAssignment, name: 'PCB Install' },
+        ],
+      },
+      components: [],
+    };
+
+    const mockPCB = {
+      id: 'pcb-1',
+      serialNumber: '123456',
+      status: 'Available',
+      testStatus: 'Pass',
+      currentStrapId: null,
+      componentId: 'comp-pcb-1',
+    };
+
+    let mockPCBService: any;
+
+    beforeEach(() => {
+      const { PCBService } = require('../../../src/services/pcb.service');
+      mockPCBService = {
+        findBySerial: jest.fn(),
+        checkCompatibility: jest.fn(),
+        updateStatus: jest.fn(),
+        getAvailable: jest.fn(),
+      };
+      (PCBService as jest.MockedClass<any>).mockImplementation(() => mockPCBService);
+    });
+
+    it('should assign PCB to strap successfully', async () => {
+      const assignPCB = require('../../../src/services/strap.service').assignPCB;
+
+      mockPCBService.findBySerial.mockResolvedValue(mockPCB);
+      mockPCBService.checkCompatibility.mockResolvedValue(true);
+      mockPCBService.updateStatus.mockResolvedValue({
+        ...mockPCB,
+        status: 'Assigned',
+        currentStrapId: 'strap-1',
+        history: [{
+          timestamp: new Date().toISOString(),
+          action: 'assigned',
+          strapId: 'strap-1',
+          userId: 'user-123',
+        }],
+      });
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({
+        ...mockStrap,
+        pcbId: 'pcb-1',
+        pcb: { ...mockPCB, status: 'Assigned', currentStrapId: 'strap-1' },
+      });
+
+      const result = await assignPCB('STR-2024-001', {
+        pcbSerialNumber: '123456',
+        notes: 'Test assignment',
+      }, 'user-123');
+
+      expect(mockPCBService.findBySerial).toHaveBeenCalledWith('123456', undefined);
+      expect(mockPCBService.checkCompatibility).toHaveBeenCalledWith('comp-pcb-1', [], undefined);
+      expect(mockPCBService.updateStatus).toHaveBeenCalledWith('pcb-1', 'Assigned', 'STR-2024-001', 'user-123', undefined);
+      expect(result.pcbId).toBe('pcb-1');
+      expect(result.pcb.status).toBe('Assigned');
+    });
+
+    it('should detect PCB conflict when already assigned', async () => {
+      const assignPCB = require('../../../src/services/strap.service').assignPCB;
+
+      const conflictingPCB = {
+        ...mockPCB,
+        currentStrapId: 'strap-other',
+        status: 'Assigned',
+        currentStrap: {
+          uid: 'STR-2024-999',
+          status: StrapStatus.InProgress,
+        },
+      };
+
+      mockPCBService.findBySerial.mockResolvedValue(conflictingPCB);
+
+      await expect(
+        assignPCB('STR-2024-001', { pcbSerialNumber: '123456' }, 'user-123')
+      ).rejects.toThrow(AppError);
+
+      expect(mockPCBService.findBySerial).toHaveBeenCalledWith('123456', undefined);
+      expect(mockPCBService.checkCompatibility).not.toHaveBeenCalled();
+      expect(mockPCBService.updateStatus).not.toHaveBeenCalled();
+    });
+
+    it('should handle force scrap option for conflicting PCB', async () => {
+      const assignPCB = require('../../../src/services/strap.service').assignPCB;
+      const scrapStrap = require('../../../src/services/strap.service').scrapStrap;
+
+      // Mock scrapStrap function
+      jest.mock('../../../src/services/strap.service', () => {
+        const actualModule = jest.requireActual('../../../src/services/strap.service');
+        return {
+          ...actualModule,
+          scrapStrap: jest.fn().mockResolvedValue(undefined),
+        };
+      });
+
+      const conflictingPCB = {
+        ...mockPCB,
+        currentStrapId: 'strap-other',
+        status: 'Assigned',
+        currentStrap: {
+          uid: 'STR-2024-999',
+          status: StrapStatus.InProgress,
+        },
+      };
+
+      mockPCBService.findBySerial.mockResolvedValue(conflictingPCB);
+      mockPCBService.checkCompatibility.mockResolvedValue(true);
+      mockPCBService.updateStatus.mockResolvedValue({
+        ...mockPCB,
+        status: 'Assigned',
+        currentStrapId: 'strap-1',
+      });
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({
+        ...mockStrap,
+        pcbId: 'pcb-1',
+        pcb: { ...mockPCB, status: 'Assigned', currentStrapId: 'strap-1' },
+      });
+
+      const result = await assignPCB('STR-2024-001', {
+        pcbSerialNumber: '123456',
+        forceScrap: true,
+        scrapReason: 'PCB needed for priority production',
+      }, 'user-123');
+
+      expect(result.pcbId).toBe('pcb-1');
+      expect(mockPCBService.updateStatus).toHaveBeenCalled();
+    });
+
+    it('should validate PCB compatibility', async () => {
+      const assignPCB = require('../../../src/services/strap.service').assignPCB;
+
+      const incompatiblePCB = {
+        ...mockPCB,
+        component: {
+          compatibilityRules: {
+            requiredFirmware: '2.0.0',
+          },
+        },
+      };
+
+      const strapWithComponents = {
+        ...mockStrap,
+        components: [
+          { componentId: 'comp-1', quantity: 1 },
+          { componentId: 'comp-2', quantity: 2 },
+        ],
+      };
+
+      mockPCBService.findBySerial.mockResolvedValue(incompatiblePCB);
+      mockPCBService.checkCompatibility.mockResolvedValue(false);
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(strapWithComponents);
+
+      await expect(
+        assignPCB('STR-2024-001', { pcbSerialNumber: '123456' }, 'user-123')
+      ).rejects.toThrow(AppError);
+
+      expect(mockPCBService.checkCompatibility).toHaveBeenCalledWith('comp-pcb-1', ['comp-1', 'comp-2'], undefined);
+    });
+
+    it('should update PCB history on assignment', async () => {
+      const assignPCB = require('../../../src/services/strap.service').assignPCB;
+
+      const pcbWithHistory = {
+        ...mockPCB,
+        history: [
+          {
+            timestamp: new Date().toISOString(),
+            action: 'assigned',
+            strapId: 'strap-1',
+            userId: 'user-123',
+          },
+        ],
+      };
+
+      mockPCBService.findBySerial.mockResolvedValue(mockPCB);
+      mockPCBService.checkCompatibility.mockResolvedValue(true);
+      mockPCBService.updateStatus.mockResolvedValue(pcbWithHistory);
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({
+        ...mockStrap,
+        pcbId: 'pcb-1',
+        pcb: pcbWithHistory,
+      });
+
+      const result = await assignPCB('STR-2024-001', {
+        pcbSerialNumber: '123456',
+      }, 'user-123');
+
+      expect(mockPCBService.updateStatus).toHaveBeenCalledWith('pcb-1', 'Assigned', 'STR-2024-001', 'user-123', undefined);
+      expect(result.pcb.history).toBeDefined();
+      expect(result.pcb.history).toHaveLength(1);
+      expect(result.pcb.history[0].action).toBe('assigned');
+    });
+  });
+
+  describe('bulkAssignPCBs - Story 4.3', () => {
+    let mockPCBService: any;
+
+    beforeEach(() => {
+      const { PCBService } = require('../../../src/services/pcb.service');
+      mockPCBService = {
+        findBySerial: jest.fn(),
+        checkCompatibility: jest.fn(),
+        updateStatus: jest.fn(),
+        getAvailable: jest.fn(),
+      };
+      (PCBService as jest.MockedClass<any>).mockImplementation(() => mockPCBService);
+    });
+
+    it('should handle bulk PCB assignment successfully', async () => {
+      const bulkAssignPCBs = require('../../../src/services/strap.service').bulkAssignPCBs;
+
+      // Mock PCBService for successful assignments
+      mockPCBService.findBySerial
+        .mockResolvedValueOnce({ id: 'pcb-1', serialNumber: '123456', status: 'Available', componentId: 'comp-1' })
+        .mockResolvedValueOnce({ id: 'pcb-2', serialNumber: '123457', status: 'Available', componentId: 'comp-1' });
+      mockPCBService.checkCompatibility.mockResolvedValue(true);
+      mockPCBService.updateStatus.mockResolvedValue({ status: 'Assigned' });
+
+      (prisma.strap.findUnique as jest.Mock)
+        .mockResolvedValueOnce({ uid: 'STR-2024-001', components: [] })
+        .mockResolvedValueOnce({ uid: 'STR-2024-002', components: [] });
+      (prisma.strap.update as jest.Mock).mockResolvedValue({});
+
+      const assignments = [
+        { strapUID: 'STR-2024-001', pcbSerialNumber: '123456' },
+        { strapUID: 'STR-2024-002', pcbSerialNumber: '123457' },
+      ];
+
+      const result = await bulkAssignPCBs(assignments, 'user-123');
+
+      expect(result.successful).toHaveLength(2);
+      expect(result.successful[0].strapUID).toBe('STR-2024-001');
+      expect(result.successful[1].strapUID).toBe('STR-2024-002');
+      expect(result.failed).toHaveLength(0);
+    });
+
+    it('should handle partial failures in bulk assignment', async () => {
+      const bulkAssignPCBs = require('../../../src/services/strap.service').bulkAssignPCBs;
+
+      // Mock PCBService - first succeeds, second fails
+      mockPCBService.findBySerial
+        .mockResolvedValueOnce({ id: 'pcb-1', serialNumber: '123456', status: 'Available', componentId: 'comp-1' })
+        .mockResolvedValueOnce(null); // PCB not found
+      mockPCBService.checkCompatibility.mockResolvedValue(true);
+      mockPCBService.updateStatus.mockResolvedValue({ status: 'Assigned' });
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue({ uid: 'STR-2024-001', components: [] });
+      (prisma.strap.update as jest.Mock).mockResolvedValue({});
+
+      const assignments = [
+        { strapUID: 'STR-2024-001', pcbSerialNumber: '123456' },
+        { strapUID: 'STR-2024-002', pcbSerialNumber: '999999' }, // Will fail
+      ];
+
+      const result = await bulkAssignPCBs(assignments, 'user-123');
+
+      expect(result.successful).toHaveLength(1);
+      expect(result.successful[0].strapUID).toBe('STR-2024-001');
+      expect(result.failed).toHaveLength(1);
+      expect(result.failed[0].strapUID).toBe('STR-2024-002');
+      expect(result.failed[0].error).toContain('not found');
+    });
+
+    it('should validate all PCBs before starting transaction', async () => {
+      const bulkAssignPCBs = require('../../../src/services/strap.service').bulkAssignPCBs;
+
+      // Test with missing fields
+      const assignments = [
+        { strapUID: '', pcbSerialNumber: '123456' },
+        { strapUID: 'STR-2024-002', pcbSerialNumber: '' },
+      ];
+
+      const result = await bulkAssignPCBs(assignments, 'user-123');
+
+      expect(result.failed).toHaveLength(2);
+      expect(result.failed[0].error).toBe('Missing required fields');
+      expect(result.failed[1].error).toBe('Missing required fields');
+      expect(result.successful).toHaveLength(0);
     });
   });
 });
