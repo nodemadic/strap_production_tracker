@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package*.json ./
 COPY pnpm-workspace.yaml ./
 COPY pnpm-lock.yaml* ./
+COPY .npmrc* ./
 
 # Copy workspace packages
 COPY packages ./packages

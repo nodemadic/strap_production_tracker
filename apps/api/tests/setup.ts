@@ -15,6 +15,7 @@ process.env.REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
 
 // Use Prisma singleton from utils to prevent connection pool exhaustion
 import { prisma } from '../src/utils/prisma';
+import { redisClient } from '../src/utils/redis';
 
 // Setup before all tests
 beforeAll(async () => {
@@ -26,7 +27,17 @@ beforeAll(async () => {
 
 // Cleanup after all tests
 afterAll(async () => {
+  // Disconnect Prisma
   await prisma.$disconnect();
+
+  // Disconnect Redis to prevent hanging
+  try {
+    if (redisClient.isOpen) {
+      await redisClient.disconnect();
+    }
+  } catch (error) {
+    console.error('Error disconnecting Redis:', error);
+  }
 });
 
 export { prisma };

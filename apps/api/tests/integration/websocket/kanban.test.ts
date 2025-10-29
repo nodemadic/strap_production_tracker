@@ -296,38 +296,65 @@ describe('WebSocket Kanban Integration Tests', () => {
     it('should not receive events from other workflows', (done) => {
       const port = (httpServer.address() as any).port;
 
-      // Create second client in different room
-      secondSocket = ioClient(`http://localhost:${port}`, {
-        auth: { token: testToken },
-      });
+      // Create a second workflow for this test
+      prisma.workflow.create({
+        data: {
+          name: 'Other Test Workflow',
+          version: 1,
+          productLine: 'Respiration',
+          description: 'Other workflow',
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Assembly',
+              type: 'Manual',
+              requiredComponents: [],
+              estimatedDuration: 30,
+            },
+          ],
+          isActive: true,
+          isDefault: false,
+          createdBy: testUserId,
+        },
+      }).then((otherWorkflow) => {
+        // Create second client in different room
+        secondSocket = ioClient(`http://localhost:${port}`, {
+          auth: { token: testToken },
+        });
 
-      secondSocket.on('connect', () => {
-        // Join different workflow
-        secondSocket.emit('join-workflow', 'other-workflow-id');
+        secondSocket.on('connect', () => {
+          // Join different workflow
+          secondSocket.emit('join-workflow', otherWorkflow.id);
 
-        secondSocket.once('joined-workflow', () => {
-          let eventReceived = false;
+          secondSocket.once('joined-workflow', () => {
+            let eventReceived = false;
 
-          // Listen for strap.moved event (should not receive)
-          secondSocket.once('strap.moved', () => {
-            eventReceived = true;
+            // Listen for strap.moved event (should not receive)
+            secondSocket.once('strap.moved', () => {
+              eventReceived = true;
+            });
+
+            // Emit move event to test workflow room (not the other workflow)
+            io.to(`workflow:${testWorkflowId}`).emit('strap.moved', {
+              type: 'strap.moved',
+              strapUid: testStrapUid,
+              fromStep: 0,
+              toStep: 1,
+              movedBy: testUserId,
+              timestamp: new Date(),
+            });
+
+            // Wait and verify no event received
+            setTimeout(() => {
+              expect(eventReceived).toBe(false);
+
+              // Clean up the other workflow
+              prisma.workflow.delete({ where: { id: otherWorkflow.id } }).finally(() => {
+                done();
+              });
+            }, 500);
           });
-
-          // Emit move event to test workflow room
-          io.to(`workflow:${testWorkflowId}`).emit('strap.moved', {
-            type: 'strap.moved',
-            strapUid: testStrapUid,
-            fromStep: 0,
-            toStep: 1,
-            movedBy: testUserId,
-            timestamp: new Date(),
-          });
-
-          // Wait and verify no event received
-          setTimeout(() => {
-            expect(eventReceived).toBe(false);
-            done();
-          }, 500);
         });
       });
     });

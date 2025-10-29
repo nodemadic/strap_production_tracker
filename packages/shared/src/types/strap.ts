@@ -82,3 +82,25 @@ export interface UpdateStrapDTO {
 export interface AdvanceStepDTO {
   notes?: string;
 }
+
+// Story 4.2: Strap Creation and Initialization
+export interface StrapCreate {
+  workflowId: string;
+  priority?: StrapPriority;
+  orderId?: string;
+  notes?: string;
+}
+
+export interface StrapCreateBatch {
+  workflowId: string;
+  quantity: number;
+  priority?: StrapPriority;
+  orderId?: string;
+  notes?: string;
+}
+
+export interface BatchResult {
+  successful: string[];
+  failed: { uid?: string; reason: string }[];
+  totalCreated: number;
+}

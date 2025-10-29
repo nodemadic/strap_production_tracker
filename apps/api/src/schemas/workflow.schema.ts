@@ -63,6 +63,8 @@ export const CreateWorkflowSchema = z
     name: z.string().min(1, 'Workflow name is required'),
     productLine: ProductLineSchema,
     description: z.string().optional(),
+    documentation: z.string().optional(),
+    tags: z.array(z.string()).optional(),
     steps: z.array(WorkflowStepSchema).min(1, 'At least one step is required'),
     isDefault: z.boolean().optional().default(false),
   })

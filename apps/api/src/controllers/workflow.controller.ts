@@ -29,7 +29,7 @@ import {
   AnalyticsTimeRangeSchema,
   ComponentSearchSchema,
 } from '../schemas/workflow.schema';
-import { ValidationError } from '../utils/errors';
+import { ValidationError, ForbiddenError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { prisma } from '../utils/prisma';
 
@@ -550,8 +550,8 @@ export async function getWorkflowLibrary(
     const workflows = await workflowService.getWorkflowLibrary(validationResult.data as any);
 
     res.status(200).json({
-      data: workflows,
-      count: workflows.length,
+      workflows: workflows,
+      total: workflows.length,
     });
   } catch (error) {
     next(error);
@@ -578,7 +578,7 @@ export async function archiveWorkflow(
     // Authorization check: user must be workflow creator or Admin
     const workflow = await workflowService.getById(id);
     if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
-      throw new ValidationError('Only workflow creator or Admin can archive workflows');
+      throw new ForbiddenError('Only workflow creator or Admin can archive workflows');
     }
 
     const archivedWorkflow = await workflowService.archiveWorkflow(id, userId);
@@ -611,7 +611,7 @@ export async function publishWorkflow(
     // Authorization check: user must be workflow creator or Admin
     const workflow = await workflowService.getById(id);
     if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
-      throw new ValidationError('Only workflow creator or Admin can publish workflows');
+      throw new ForbiddenError('Only workflow creator or Admin can publish workflows');
     }
 
     const publishedWorkflow = await workflowService.publishWorkflow(id, userId);
@@ -641,7 +641,7 @@ export async function getWorkflowVersionHistory(
     const versions = await workflowService.getWorkflowVersionHistory(workflow.name);
 
     res.status(200).json({
-      data: versions,
+      versions: versions,
       count: versions.length,
     });
   } catch (error) {
@@ -669,7 +669,7 @@ export async function rollbackWorkflow(
     // Authorization check: user must be workflow creator or Admin
     const workflow = await workflowService.getById(id);
     if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
-      throw new ValidationError('Only workflow creator or Admin can rollback workflows');
+      throw new ForbiddenError('Only workflow creator or Admin can rollback workflows');
     }
 
     const targetVersion = parseInt(version, 10);
@@ -820,7 +820,7 @@ export async function searchWorkflowsByComponent(
     const workflows = await workflowService.searchWorkflowsByComponent(validationResult.data.componentId);
 
     res.status(200).json({
-      data: workflows,
+      workflows: workflows,
       count: workflows.length,
     });
   } catch (error) {
