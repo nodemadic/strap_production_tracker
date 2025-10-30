@@ -16,6 +16,9 @@ import {
   unblockStrap,
   skipStep,
   undoStep,
+  scrapStrap,
+  bulkScrapStraps,
+  unscrapStrap,
 } from '../../../src/services/strap.service';
 import { prisma } from '../../../src/utils/prisma';
 import { AppError } from '../../../src/utils/errors';
@@ -1562,6 +1565,565 @@ describe('Strap Service', () => {
 
       expect(result.items).toHaveLength(2);
       expect(result.total).toBe(2);
+    });
+  });
+
+  /**
+   * Story 4.6: Scrap and Salvage Operations - Unit Tests
+   * Tests for scrapStrap, bulkScrapStraps, and unscrapStrap functions
+   */
+  describe('scrapStrap', () => {
+    const mockStrap = {
+      uid: 'STR-2024-001',
+      workflowId: 'workflow-123',
+      workflowVersion: 1,
+      currentStepIndex: 2,
+      status: 'InProgress',
+      priority: 'Normal',
+      components: [
+        { componentId: 'comp-enclosure-1', quantity: 1 },
+        { componentId: 'comp-fiber-1', quantity: 1 },
+        { componentId: 'comp-material-1', quantity: 2 },
+      ],
+      pcbId: 'pcb-123',
+      orderId: null,
+      productionNotes: 'Some notes',
+      assignedTo: null,
+      stepHistory: [],
+      scrapReason: null,
+      startedAt: new Date(),
+      completedAt: null,
+      scrappedAt: null,
+      createdBy: 'user-1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      updatedBy: 'user-1',
+      workflowSnapshot: { steps: [] },
+    };
+
+    const mockPCB = {
+      id: 'pcb-123',
+      serialNumber: 'PCB-000123',
+      status: 'InUse',
+      testStatus: 'Pass',
+      currentStrapId: 'STR-2024-001',
+      history: [],
+    };
+
+    const mockComponent = {
+      id: 'comp-enclosure-1',
+      name: 'Blue Housing',
+      sku: 'ENC-001',
+      category: 'Enclosure',
+      currentStock: 10,
+      metadata: { isSalvageable: true },
+    };
+
+    it('should scrap strap without salvaging components', async () => {
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...mockStrap, pcb: mockPCB, workflow: {} }),
+          update: jest.fn().mockResolvedValue({
+            ...mockStrap,
+            status: 'Scrapped',
+            scrapReason: 'Assembly Error',
+            scrappedAt: new Date(),
+          }),
+        },
+        pCB: { findUnique: jest.fn(), update: jest.fn() },
+        component: { findUnique: jest.fn(), update: jest.fn() },
+        inventoryAdjustment: { create: jest.fn() },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+      const result = await scrapStrap('STR-2024-001', 'Assembly Error', false, 'user-admin');
+
+      expect(result.status).toBe('Scrapped');
+      expect(result.scrapReason).toBe('Assembly Error');
+      expect(mockTxClient.strap.update).toHaveBeenCalledWith({
+        where: { uid: 'STR-2024-001' },
+        data: expect.objectContaining({
+          status: 'Scrapped',
+          scrapReason: 'Assembly Error',
+          scrappedAt: expect.any(Date),
+        }),
+      });
+      expect(mockTxClient.pCB.update).not.toHaveBeenCalled();
+    });
+
+    it('should scrap strap and salvage PCB', async () => {
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...mockStrap, pcb: mockPCB, workflow: {} }),
+          update: jest.fn().mockResolvedValue({
+            ...mockStrap,
+            status: 'Scrapped',
+            scrapReason: 'Quality Failure',
+            scrappedAt: new Date(),
+          }),
+        },
+        pCB: {
+          findUnique: jest.fn().mockResolvedValue(mockPCB),
+          update: jest.fn().mockResolvedValue({
+            ...mockPCB,
+            status: 'Salvaged',
+            currentStrapId: null,
+          }),
+        },
+        component: { findUnique: jest.fn(), update: jest.fn() },
+        inventoryAdjustment: { create: jest.fn() },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+      const result = await scrapStrap('STR-2024-001', 'Quality Failure', true, 'user-admin');
+
+      expect(result.status).toBe('Scrapped');
+      expect(mockTxClient.pCB.update).toHaveBeenCalledWith({
+        where: { id: 'pcb-123' },
+        data: expect.objectContaining({
+          status: 'Salvaged',
+          currentStrapId: null,
+          history: expect.objectContaining({
+            push: expect.objectContaining({
+              action: 'Salvaged from scrapped strap',
+              strapId: 'STR-2024-001',
+            }),
+          }),
+        }),
+      });
+    });
+
+    it('should not salvage PCB if testStatus is Fail', async () => {
+      const failedPCB = { ...mockPCB, testStatus: 'Fail' };
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...mockStrap, pcb: failedPCB, workflow: {} }),
+          update: jest.fn().mockResolvedValue({
+            ...mockStrap,
+            status: 'Scrapped',
+            scrapReason: 'PCB Failure',
+            scrappedAt: new Date(),
+          }),
+        },
+        pCB: {
+          findUnique: jest.fn().mockResolvedValue(failedPCB),
+          update: jest.fn(),
+        },
+        component: { findUnique: jest.fn(), update: jest.fn() },
+        inventoryAdjustment: { create: jest.fn() },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+      await scrapStrap('STR-2024-001', 'PCB Failure', true, 'user-admin');
+
+      expect(mockTxClient.pCB.update).not.toHaveBeenCalled();
+    });
+
+    it('should salvage components and update inventory', async () => {
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...mockStrap, pcb: mockPCB, workflow: {} }),
+          update: jest.fn().mockResolvedValue({
+            ...mockStrap,
+            status: 'Scrapped',
+            scrappedAt: new Date(),
+          }),
+        },
+        pCB: { findUnique: jest.fn(), update: jest.fn() },
+        component: {
+          findUnique: jest.fn().mockResolvedValue(mockComponent),
+          update: jest.fn().mockResolvedValue({
+            ...mockComponent,
+            currentStock: 11,
+          }),
+        },
+        inventoryAdjustment: {
+          create: jest.fn().mockResolvedValue({
+            id: 'adj-1',
+            componentId: 'comp-enclosure-1',
+            adjustmentType: 'Increment',
+            previousQuantity: 10,
+            newQuantity: 11,
+            quantity: 1,
+          }),
+        },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+      await scrapStrap(
+        'STR-2024-001',
+        'Damaged',
+        false,
+        'user-admin',
+        ['comp-enclosure-1']
+      );
+
+      expect(mockTxClient.component.update).toHaveBeenCalledWith({
+        where: { id: 'comp-enclosure-1' },
+        data: {
+          currentStock: 11,
+          updatedAt: expect.any(Date),
+        },
+      });
+
+      expect(mockTxClient.inventoryAdjustment.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          componentId: 'comp-enclosure-1',
+          adjustmentType: 'Increment',
+          previousQuantity: 10,
+          newQuantity: 11,
+          quantity: 1,
+          reason: 'Salvaged from scrapped strap STR-2024-001',
+          relatedStrapId: 'STR-2024-001',
+          performedBy: 'user-admin',
+        }),
+      });
+    });
+
+    it('should not salvage non-salvageable components', async () => {
+      const nonSalvageableComponent = {
+        ...mockComponent,
+        category: 'Material',
+        metadata: { isSalvageable: false },
+      };
+
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...mockStrap, pcb: null, workflow: {} }),
+          update: jest.fn().mockResolvedValue({
+            ...mockStrap,
+            status: 'Scrapped',
+            scrappedAt: new Date(),
+          }),
+        },
+        pCB: { findUnique: jest.fn(), update: jest.fn() },
+        component: {
+          findUnique: jest.fn().mockResolvedValue(nonSalvageableComponent),
+          update: jest.fn(),
+        },
+        inventoryAdjustment: { create: jest.fn() },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+      await scrapStrap(
+        'STR-2024-001',
+        'Damaged',
+        false,
+        'user-admin',
+        ['comp-material-1']
+      );
+
+      expect(mockTxClient.component.update).not.toHaveBeenCalled();
+      expect(mockTxClient.inventoryAdjustment.create).not.toHaveBeenCalled();
+    });
+
+    it('should throw error if strap not found', async () => {
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue(null),
+        },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+
+      await expect(
+        scrapStrap('NONEXISTENT', 'Assembly Error', false, 'user-admin')
+      ).rejects.toThrow('Strap NONEXISTENT not found');
+    });
+
+    it('should throw error if strap is already scrapped', async () => {
+      const scrappedStrap = { ...mockStrap, status: 'Scrapped', scrappedAt: new Date() };
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...scrappedStrap, pcb: null, workflow: {} }),
+        },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+
+      await expect(
+        scrapStrap('STR-2024-001', 'Assembly Error', false, 'user-admin')
+      ).rejects.toThrow('is already scrapped');
+    });
+  });
+
+  describe('bulkScrapStraps', () => {
+    it('should scrap multiple straps in transaction', async () => {
+      const mockStrap1 = {
+        uid: 'STR-2024-001',
+        workflowId: 'workflow-123',
+        status: 'InProgress',
+        pcbId: null,
+        components: [],
+        stepHistory: [],
+      };
+
+      const mockStrap2 = {
+        uid: 'STR-2024-002',
+        workflowId: 'workflow-123',
+        status: 'InProgress',
+        pcbId: null,
+        components: [],
+        stepHistory: [],
+      };
+
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn()
+            .mockResolvedValueOnce({ ...mockStrap1, pcb: null, workflow: {} })
+            .mockResolvedValueOnce({ ...mockStrap2, pcb: null, workflow: {} })
+            .mockResolvedValueOnce({ uid: 'STR-2024-001', workflowId: 'workflow-123' }),
+          update: jest.fn()
+            .mockResolvedValueOnce({ ...mockStrap1, status: 'Scrapped', scrappedAt: new Date() })
+            .mockResolvedValueOnce({ ...mockStrap2, status: 'Scrapped', scrappedAt: new Date() }),
+        },
+        pCB: { findUnique: jest.fn(), update: jest.fn() },
+        component: { findUnique: jest.fn(), update: jest.fn() },
+        inventoryAdjustment: { create: jest.fn() },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue({
+        uid: 'STR-2024-001',
+        workflowId: 'workflow-123',
+      });
+
+      const result = await bulkScrapStraps(
+        ['STR-2024-001', 'STR-2024-002'],
+        'Assembly Error',
+        false,
+        'user-admin'
+      );
+
+      expect(result.totalCount).toBe(2);
+      expect(result.successCount).toBe(2);
+      expect(result.failureCount).toBe(0);
+      expect(result.successful).toHaveLength(2);
+      expect(result.failed).toHaveLength(0);
+    });
+
+    it('should rollback transaction if any strap fails', async () => {
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn()
+            .mockResolvedValueOnce({ uid: 'STR-2024-001', status: 'InProgress', pcb: null, workflow: {} })
+            .mockResolvedValueOnce(null), // Second strap not found
+          update: jest.fn(),
+        },
+        pCB: { findUnique: jest.fn(), update: jest.fn() },
+        component: { findUnique: jest.fn(), update: jest.fn() },
+        inventoryAdjustment: { create: jest.fn() },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        try {
+          return await callback(mockTxClient);
+        } catch (error) {
+          throw error;
+        }
+      });
+
+
+      await expect(
+        bulkScrapStraps(
+          ['STR-2024-001', 'NONEXISTENT'],
+          'Assembly Error',
+          false,
+          'user-admin'
+        )
+      ).rejects.toThrow();
+    });
+
+    it('should enforce bulk operation limit', async () => {
+      const strapUids = Array.from({ length: 51 }, (_, i) => `STR-${i}`);
+      process.env.MAX_BULK_SCRAP_OPERATIONS = '50';
+
+
+      await expect(
+        bulkScrapStraps(strapUids, 'Assembly Error', false, 'user-admin')
+      ).rejects.toThrow('Bulk scrap limited to 50 straps per operation');
+    });
+  });
+
+  describe('unscrapStrap', () => {
+    const mockScrappedStrap = {
+      uid: 'STR-2024-001',
+      workflowId: 'workflow-123',
+      workflowVersion: 1,
+      currentStepIndex: 2,
+      status: 'Scrapped',
+      priority: 'Normal',
+      components: [],
+      pcbId: null,
+      orderId: null,
+      productionNotes: 'Notes',
+      assignedTo: null,
+      stepHistory: [
+        {
+          stepIndex: 0,
+          stepName: 'Assembly',
+          startedAt: new Date(Date.now() - 86400000),
+          completedAt: new Date(Date.now() - 86400000 + 3600000),
+        },
+        {
+          stepIndex: 1,
+          stepName: 'Testing',
+          startedAt: new Date(Date.now() - 3600000),
+          completedAt: new Date(Date.now() - 1800000),
+        },
+      ],
+      scrapReason: 'Assembly Error',
+      startedAt: new Date(),
+      completedAt: null,
+      scrappedAt: new Date(Date.now() - 3600000), // 1 hour ago
+      createdBy: 'user-1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      updatedBy: 'user-1',
+    };
+
+    it('should unscrap strap within time window', async () => {
+      process.env.SCRAP_REVERSAL_WINDOW_HOURS = '24';
+
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...mockScrappedStrap, pcb: null }),
+          update: jest.fn().mockResolvedValue({
+            ...mockScrappedStrap,
+            status: 'InProgress',
+            scrapReason: null,
+            scrappedAt: null,
+          }),
+        },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+      const result = await unscrapStrap('STR-2024-001', 'Mistake in scrapping', 'user-admin');
+
+      expect(result.status).toBe('InProgress');
+      expect(mockTxClient.strap.update).toHaveBeenCalledWith({
+        where: { uid: 'STR-2024-001' },
+        data: expect.objectContaining({
+          status: 'InProgress',
+          scrapReason: null,
+          scrappedAt: null,
+          productionNotes: expect.stringContaining('[UNSCRAP]'),
+        }),
+      });
+    });
+
+    it('should restore to Queued if no steps completed', async () => {
+      const queuedStrap = {
+        ...mockScrappedStrap,
+        stepHistory: [],
+        scrappedAt: new Date(Date.now() - 3600000),
+      };
+
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...queuedStrap, pcb: null }),
+          update: jest.fn().mockResolvedValue({
+            ...queuedStrap,
+            status: 'Queued',
+            scrapReason: null,
+            scrappedAt: null,
+          }),
+        },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+      const result = await unscrapStrap('STR-2024-001', 'Mistake', 'user-admin');
+
+      expect(result.status).toBe('Queued');
+    });
+
+    it('should throw error if time window elapsed', async () => {
+      process.env.SCRAP_REVERSAL_WINDOW_HOURS = '24';
+      const oldScrappedStrap = {
+        ...mockScrappedStrap,
+        scrappedAt: new Date(Date.now() - 25 * 60 * 60 * 1000), // 25 hours ago
+      };
+
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...oldScrappedStrap, pcb: null }),
+        },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+
+      await expect(
+        unscrapStrap('STR-2024-001', 'Mistake', 'user-admin')
+      ).rejects.toThrow('Scrap reversal window of 24 hours has elapsed');
+    });
+
+    it('should throw error if strap is not scrapped', async () => {
+      const activeStrap = { ...mockScrappedStrap, status: 'InProgress', scrappedAt: null };
+
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue({ ...activeStrap, pcb: null }),
+        },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+
+      await expect(
+        unscrapStrap('STR-2024-001', 'Mistake', 'user-admin')
+      ).rejects.toThrow('is not scrapped');
+    });
+
+    it('should throw error if strap not found', async () => {
+      const mockTxClient = {
+        strap: {
+          findUnique: jest.fn().mockResolvedValue(null),
+        },
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        return await callback(mockTxClient);
+      });
+
+
+      await expect(
+        unscrapStrap('NONEXISTENT', 'Mistake', 'user-admin')
+      ).rejects.toThrow('Strap NONEXISTENT not found');
     });
   });
 });

@@ -22,6 +22,8 @@ import type {
   StrapQuarantinedEvent,
   KanbanWebSocketEvent,
   QuarantineStrapRequest,
+  ScrapReason,
+  ScrapStrapRequest,
 } from '@strap-tracker/shared/types';
 import type { PCB } from '@strap-tracker/shared/types/pcb';
 
@@ -76,6 +78,12 @@ interface KanbanState {
   completeStrapProduction: (uid: string, qualityCheckConfirmed: boolean) => Promise<void>;
   quarantineStrapProduction: (uid: string, reason: QuarantineStrapRequest['reason'], issueDescription: string) => Promise<void>;
   handleCompletionEvent: (event: StrapCompletedEvent | StrapQuarantinedEvent) => void;
+
+  // Scrap and Salvage actions (Story 4.6)
+  scrapStrap: (uid: string, reason: ScrapReason, salvagePCB: boolean, salvageComponents: string[], notes?: string) => Promise<void>;
+  unscrapStrap: (uid: string, reason: string) => Promise<void>;
+  handleScrapEvent: (event: any) => void;
+  handleUnscrapEvent: (event: any) => void;
 
   // Preferences actions
   loadPreferences: (userId: string) => Promise<void>;
@@ -949,6 +957,164 @@ export const useKanbanStore = create<KanbanState>()(
 
           // Remove from straps map as it's no longer in active production
           state.straps.delete(event.strapUid);
+        });
+      },
+
+      // Story 4.6: Scrap and Salvage Operations
+      scrapStrap: async (uid: string, reason: ScrapReason, salvagePCB: boolean, salvageComponents: string[], notes?: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        const currentStepIndex = strap.currentStepIndex;
+
+        // Optimistic update: Remove from kanban and mark as scrapped
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (!strapData) return;
+
+          // Mark as Scrapped
+          strapData.status = 'Scrapped';
+          strapData.scrappedAt = new Date();
+          strapData.scrapReason = reason;
+
+          // Remove from current column
+          const column = state.columns.get(currentStepIndex) || [];
+          state.columns.set(
+            currentStepIndex,
+            column.filter(u => u !== uid)
+          );
+        });
+
+        try {
+          // Call API to scrap strap
+          const request: ScrapStrapRequest = {
+            reason,
+            salvagePCB,
+            salvageComponents,
+            notes: notes || undefined,
+          };
+          await strapService.scrap(uid, request);
+        } catch (error: any) {
+          // Rollback optimistic update on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (!strapData) return;
+
+            // Revert status
+            strapData.status = 'InProgress';
+            strapData.scrappedAt = null;
+            strapData.scrapReason = null;
+
+            // Restore to column
+            const column = state.columns.get(currentStepIndex) || [];
+            column.push(uid);
+            state.columns.set(currentStepIndex, column);
+
+            state.error = error.message || 'Failed to scrap strap';
+          });
+
+          throw error;
+        }
+      },
+
+      unscrapStrap: async (uid: string, reason: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        // Store original values for rollback
+        const originalStatus = strap.status;
+        const originalScrapReason = strap.scrapReason;
+        const originalScrappedAt = strap.scrappedAt;
+        const currentStepIndex = strap.currentStepIndex;
+
+        // Optimistic update: Restore to kanban
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (!strapData) return;
+
+          // Restore status
+          strapData.status = 'InProgress';
+          strapData.scrappedAt = null;
+          strapData.scrapReason = null;
+
+          // Add back to current column
+          const column = state.columns.get(currentStepIndex) || [];
+          if (!column.includes(uid)) {
+            column.push(uid);
+            state.columns.set(currentStepIndex, column);
+          }
+        });
+
+        try {
+          // Call API to unscrap strap
+          await strapService.unscrap(uid, { reason });
+        } catch (error: any) {
+          // Rollback optimistic update on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (!strapData) return;
+
+            // Revert to scrapped state
+            strapData.status = originalStatus;
+            strapData.scrapReason = originalScrapReason;
+            strapData.scrappedAt = originalScrappedAt;
+
+            // Remove from column
+            const column = state.columns.get(currentStepIndex) || [];
+            state.columns.set(
+              currentStepIndex,
+              column.filter(u => u !== uid)
+            );
+
+            state.error = error.message || 'Failed to unscrap strap';
+          });
+
+          throw error;
+        }
+      },
+
+      handleScrapEvent: (event: any) => {
+        set(state => {
+          const strap = state.straps.get(event.uid);
+          if (!strap) return;
+
+          // Mark as scrapped
+          strap.status = 'Scrapped';
+          strap.scrappedAt = new Date(event.scrappedAt);
+          strap.scrapReason = event.scrapReason;
+
+          // Remove from kanban columns
+          const currentColumn = state.columns.get(strap.currentStepIndex) || [];
+          state.columns.set(
+            strap.currentStepIndex,
+            currentColumn.filter(uid => uid !== event.uid)
+          );
+        });
+      },
+
+      handleUnscrapEvent: (event: any) => {
+        set(state => {
+          const strap = state.straps.get(event.uid);
+          if (!strap) return;
+
+          // Restore strap
+          strap.status = event.restoredStatus || 'InProgress';
+          strap.scrappedAt = null;
+          strap.scrapReason = null;
+          strap.currentStepIndex = event.restoredStepIndex;
+
+          // Add back to column
+          const column = state.columns.get(event.restoredStepIndex) || [];
+          if (!column.includes(event.uid)) {
+            column.push(event.uid);
+            state.columns.set(event.restoredStepIndex, column);
+          }
         });
       },
 

@@ -16,6 +16,10 @@ import {
   CompleteStrapRequest,
   QuarantineStrapRequest,
   FinishedStrap,
+  ScrapStrapRequest,
+  BulkScrapRequest,
+  BulkScrapResult,
+  UnscrapStrapRequest,
 } from '@strap-tracker/shared/types';
 
 /**
@@ -67,14 +71,38 @@ export async function assignPCB(
 }
 
 /**
- * Story 4.3: Scrap strap with reason
+ * Story 4.6: Scrap strap with salvage options
+ * AC #1, #2, #4
  */
-export async function scrapWithReason(
+export async function scrap(
   uid: string,
-  reason: string,
-  salvagePCB: boolean
-): Promise<void> {
-  await apiClient.post(`/straps/${uid}/scrap`, { reason, salvagePCB });
+  request: ScrapStrapRequest
+): Promise<Strap> {
+  const response = await apiClient.post<Strap>(`/straps/${uid}/scrap`, request);
+  return response.data;
+}
+
+/**
+ * Story 4.6: Bulk scrap operation
+ * AC #6
+ */
+export async function bulkScrap(
+  request: BulkScrapRequest
+): Promise<BulkScrapResult> {
+  const response = await apiClient.post<BulkScrapResult>('/straps/bulk-scrap', request);
+  return response.data;
+}
+
+/**
+ * Story 4.6: Reverse scrap operation within time window
+ * AC #7
+ */
+export async function unscrap(
+  uid: string,
+  request: UnscrapStrapRequest
+): Promise<Strap> {
+  const response = await apiClient.post<Strap>(`/straps/${uid}/unscrap`, request);
+  return response.data;
 }
 
 /**
@@ -229,7 +257,9 @@ const strapService = {
   create,
   createBatch,
   assignPCB,
-  scrapWithReason,
+  scrap,
+  bulkScrap,
+  unscrap,
   bulkAssignPCBs,
   completeStep,
   blockStrap,

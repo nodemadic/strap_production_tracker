@@ -106,3 +106,52 @@ export const quarantineStrapSchema = z.object({
   quarantinedBy: z.string().uuid('Invalid user ID format'),
   salvagedPcb: z.boolean().optional(),
 });
+
+// Story 4.6: Scrap and Salvage Operations - Backend Validation Schemas
+
+// Scrap Strap Schema (AC: 1, 2, 4)
+export const scrapStrapSchema = z.object({
+  reason: z.enum([
+    'DefectiveComponent',
+    'AssemblyError',
+    'QualityFailure',
+    'Damaged',
+    'IncorrectParts',
+    'FiberIssue',
+    'PCBFailure',
+    'Other',
+  ], {
+    errorMap: () => ({ message: 'Invalid scrap reason' }),
+  }),
+  salvagePCB: z.boolean(),
+  salvageComponents: z.array(z.string().uuid()).optional(),
+  notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
+});
+
+// Bulk Scrap Schema (AC: 6)
+export const bulkScrapSchema = z.object({
+  strapUids: z.array(z.string())
+    .min(1, 'At least one strap UID is required')
+    .max(50, 'Cannot scrap more than 50 straps at once'),
+  reason: z.enum([
+    'DefectiveComponent',
+    'AssemblyError',
+    'QualityFailure',
+    'Damaged',
+    'IncorrectParts',
+    'FiberIssue',
+    'PCBFailure',
+    'Other',
+  ], {
+    errorMap: () => ({ message: 'Invalid scrap reason' }),
+  }),
+  salvagePCB: z.boolean(),
+  notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
+});
+
+// Unscrap Strap Schema (AC: 7)
+export const unscrapStrapSchema = z.object({
+  reason: z.string()
+    .min(1, 'Reason is required')
+    .max(500, 'Reason must not exceed 500 characters'),
+});
