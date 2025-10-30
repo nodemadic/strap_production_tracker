@@ -20,7 +20,10 @@ import {
   undoStepHandler,
   completeStrap as completeStrapHandler,
   quarantineStrap as quarantineStrapHandler,
-  getFinishedInventory as getFinishedInventoryHandler
+  getFinishedInventory as getFinishedInventoryHandler,
+  scrapStrapHandler,
+  bulkScrapHandler,
+  unscrapStrapHandler
 } from '../../controllers/strap.controller';
 
 const router = Router();
@@ -64,6 +67,20 @@ router.post(
   authenticate,
   authorize(['Technician', 'Engineer', 'Admin']),
   bulkAssignPCBsHandler
+);
+
+/**
+ * POST /v1/straps/bulk-scrap
+ * Bulk scrap multiple straps
+ * Story 4.6: Scrap and Salvage Operations - AC #6
+ * Authorization: Engineers and Admins only
+ * IMPORTANT: Must come BEFORE /:uid routes to avoid path conflicts
+ */
+router.post(
+  '/bulk-scrap',
+  authenticate,
+  authorize(['Engineer', 'Admin']),
+  bulkScrapHandler
 );
 
 /**
@@ -206,6 +223,32 @@ router.post(
   authenticate,
   authorize(['Technician', 'Engineer', 'Admin']),
   quarantineStrapHandler
+);
+
+/**
+ * POST /v1/straps/:uid/scrap
+ * Scrap strap with optional salvage operations
+ * Story 4.6: Scrap and Salvage Operations - AC #1, #2, #3, #4, #5, #7
+ * Authorization: Engineers and Admins only
+ */
+router.post(
+  '/:uid/scrap',
+  authenticate,
+  authorize(['Engineer', 'Admin']),
+  scrapStrapHandler
+);
+
+/**
+ * POST /v1/straps/:uid/unscrap
+ * Reverse scrap operation within time window
+ * Story 4.6: Scrap and Salvage Operations - AC #7
+ * Authorization: Engineers and Admins only
+ */
+router.post(
+  '/:uid/unscrap',
+  authenticate,
+  authorize(['Engineer', 'Admin']),
+  unscrapStrapHandler
 );
 
 export default router;

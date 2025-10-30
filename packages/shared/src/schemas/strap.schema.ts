@@ -117,3 +117,57 @@ export const QuarantineStrapSchema = z.object({
 // Export type inference for TypeScript
 export type CompleteStrapInput = z.infer<typeof CompleteStrapSchema>;
 export type QuarantineStrapInput = z.infer<typeof QuarantineStrapSchema>;
+
+// Story 4.6: Scrap and Salvage Operations - Frontend Validation Schemas
+
+// Scrap strap schema (AC #1, #2, #4)
+export const ScrapStrapSchema = z.object({
+  reason: z.enum([
+    'DefectiveComponent',
+    'AssemblyError',
+    'QualityFailure',
+    'Damaged',
+    'IncorrectParts',
+    'FiberIssue',
+    'PCBFailure',
+    'Other',
+  ], {
+    errorMap: () => ({ message: 'Please select a scrap reason' }),
+  }),
+  salvagePCB: z.boolean(),
+  salvageComponents: z.array(z.string().uuid()).optional(),
+  notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
+});
+
+// Bulk scrap schema (AC #6)
+export const BulkScrapSchema = z.object({
+  strapUids: z.array(z.string())
+    .min(1, 'At least one strap UID is required')
+    .max(50, 'Cannot scrap more than 50 straps at once'),
+  reason: z.enum([
+    'DefectiveComponent',
+    'AssemblyError',
+    'QualityFailure',
+    'Damaged',
+    'IncorrectParts',
+    'FiberIssue',
+    'PCBFailure',
+    'Other',
+  ], {
+    errorMap: () => ({ message: 'Please select a scrap reason' }),
+  }),
+  salvagePCB: z.boolean(),
+  notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
+});
+
+// Unscrap schema (AC #7)
+export const UnscrapStrapSchema = z.object({
+  reason: z.string()
+    .min(1, 'Reason is required')
+    .max(500, 'Reason must not exceed 500 characters'),
+});
+
+// Export type inference for TypeScript
+export type ScrapStrapInput = z.infer<typeof ScrapStrapSchema>;
+export type BulkScrapInput = z.infer<typeof BulkScrapSchema>;
+export type UnscrapStrapInput = z.infer<typeof UnscrapStrapSchema>;

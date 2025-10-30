@@ -156,6 +156,250 @@ export class MetricsService {
       totalStrapsCompleted: finishedStraps.length,
     };
   }
+
+  /**
+   * Story 4.6: Get scrap metrics by reason, date, and product line (AC #5)
+   * @param filters - Filters for scrap data aggregation
+   * @returns Aggregated scrap metrics
+   */
+  async getScrapMetrics(filters?: {
+    startDate?: Date;
+    endDate?: Date;
+    productLine?: string;
+    workflowId?: string;
+  }): Promise<{
+    totalScrapped: number;
+    scrapByReason: Array<{ reason: string; count: number; percentage: number }>;
+    scrapRate: number; // Percentage of straps scrapped vs total created
+    scrapByDate: Array<{ date: string; count: number }>;
+  }> {
+    try {
+      // Build where clause for scrapped straps
+      const whereClause: any = {
+        status: 'Scrapped',
+        scrappedAt: {
+          not: null,
+        },
+      };
+
+      if (filters?.startDate || filters?.endDate) {
+        whereClause.scrappedAt = {};
+        if (filters.startDate) whereClause.scrappedAt.gte = filters.startDate;
+        if (filters.endDate) whereClause.scrappedAt.lte = filters.endDate;
+      }
+
+      if (filters?.workflowId) {
+        whereClause.workflowId = filters.workflowId;
+      }
+
+      if (filters?.productLine) {
+        whereClause.workflow = {
+          productLine: filters.productLine,
+        };
+      }
+
+      // Fetch scrapped straps
+      const scrappedStraps = await prisma.strap.findMany({
+        where: whereClause,
+        select: {
+          uid: true,
+          scrapReason: true,
+          scrappedAt: true,
+        },
+      });
+
+      const totalScrapped = scrappedStraps.length;
+
+      // Aggregate by reason
+      const reasonCounts = new Map<string, number>();
+      scrappedStraps.forEach(strap => {
+        const reason = strap.scrapReason || 'Unknown';
+        reasonCounts.set(reason, (reasonCounts.get(reason) || 0) + 1);
+      });
+
+      const scrapByReason = Array.from(reasonCounts.entries())
+        .map(([reason, count]) => ({
+          reason,
+          count,
+          percentage: totalScrapped > 0 ? (count / totalScrapped) * 100 : 0,
+        }))
+        .sort((a, b) => b.count - a.count);
+
+      // Aggregate by date
+      const dateCounts = new Map<string, number>();
+      scrappedStraps.forEach(strap => {
+        if (strap.scrappedAt) {
+          const date = new Date(strap.scrappedAt).toISOString().split('T')[0];
+          dateCounts.set(date, (dateCounts.get(date) || 0) + 1);
+        }
+      });
+
+      const scrapByDate = Array.from(dateCounts.entries())
+        .map(([date, count]) => ({ date, count }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      // Calculate scrap rate (scrapped vs total created in same period)
+      const totalStrapsWhere: any = {};
+      if (filters?.startDate || filters?.endDate) {
+        totalStrapsWhere.createdAt = {};
+        if (filters.startDate) totalStrapsWhere.createdAt.gte = filters.startDate;
+        if (filters.endDate) totalStrapsWhere.createdAt.lte = filters.endDate;
+      }
+      if (filters?.workflowId) {
+        totalStrapsWhere.workflowId = filters.workflowId;
+      }
+      if (filters?.productLine) {
+        totalStrapsWhere.workflow = {
+          productLine: filters.productLine,
+        };
+      }
+
+      const totalStraps = await prisma.strap.count({
+        where: totalStrapsWhere,
+      });
+
+      const scrapRate = totalStraps > 0 ? (totalScrapped / totalStraps) * 100 : 0;
+
+      logger.info('Scrap metrics calculated', {
+        totalScrapped,
+        scrapRate,
+        filters,
+      });
+
+      return {
+        totalScrapped,
+        scrapByReason,
+        scrapRate,
+        scrapByDate,
+      };
+    } catch (error) {
+      logger.error('Failed to calculate scrap metrics', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        filters,
+      });
+      throw new Error(`Failed to calculate scrap metrics: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  /**
+   * Story 4.6: Get scrap history for analytics (AC #5)
+   * @param filters - Filters for scrap history
+   * @returns Paginated scrap history
+   */
+  async getScrapHistory(filters?: {
+    startDate?: Date;
+    endDate?: Date;
+    productLine?: string;
+    workflowId?: string;
+    reason?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<{
+    items: Array<{
+      uid: string;
+      scrapReason: string;
+      scrappedAt: Date;
+      workflowName: string;
+      productLine: string;
+      salvagePCB: boolean;
+      salvageComponents: string[];
+    }>;
+    total: number;
+    page: number;
+    limit: number;
+  }> {
+    try {
+      const page = filters?.page || 1;
+      const limit = filters?.limit || 50;
+      const skip = (page - 1) * limit;
+
+      // Build where clause
+      const whereClause: any = {
+        status: 'Scrapped',
+        scrappedAt: {
+          not: null,
+        },
+      };
+
+      if (filters?.startDate || filters?.endDate) {
+        whereClause.scrappedAt = {};
+        if (filters.startDate) whereClause.scrappedAt.gte = filters.startDate;
+        if (filters.endDate) whereClause.scrappedAt.lte = filters.endDate;
+      }
+
+      if (filters?.workflowId) {
+        whereClause.workflowId = filters.workflowId;
+      }
+
+      if (filters?.productLine) {
+        whereClause.workflow = {
+          productLine: filters.productLine,
+        };
+      }
+
+      if (filters?.reason) {
+        whereClause.scrapReason = {
+          contains: filters.reason,
+        };
+      }
+
+      // Fetch scrapped straps with pagination
+      const [items, total] = await Promise.all([
+        prisma.strap.findMany({
+          where: whereClause,
+          include: {
+            workflow: {
+              select: {
+                name: true,
+                productLine: true,
+              },
+            },
+            pcb: {
+              select: {
+                status: true,
+              },
+            },
+          },
+          orderBy: {
+            scrappedAt: 'desc',
+          },
+          skip,
+          take: limit,
+        }),
+        prisma.strap.count({ where: whereClause }),
+      ]);
+
+      const formattedItems = items.map(item => ({
+        uid: item.uid,
+        scrapReason: item.scrapReason || 'Unknown',
+        scrappedAt: item.scrappedAt!,
+        workflowName: item.workflow.name,
+        productLine: item.workflow.productLine,
+        salvagePCB: item.pcb?.status === 'Salvaged',
+        salvageComponents: [], // TODO: Track salvaged components in future if needed
+      }));
+
+      logger.info('Scrap history retrieved', {
+        total,
+        page,
+        limit,
+        filters,
+      });
+
+      return {
+        items: formattedItems,
+        total,
+        page,
+        limit,
+      };
+    } catch (error) {
+      logger.error('Failed to retrieve scrap history', {
+        error: error instanceof Error ? error.message : 'Unknown error',
+        filters,
+      });
+      throw new Error(`Failed to retrieve scrap history: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
 }
 
 // Singleton export

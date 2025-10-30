@@ -2,10 +2,12 @@
  * Step Action Menu Component
  * Story 4.4: Production Step Execution
  * Story 4.5: Strap Completion and Inventory Entry (AC #1, #2, #7)
+ * Story 4.6: Scrap and Salvage Operations (AC #1)
  *
  * Action menu for kanban cards with step execution operations.
  * AC #1: Complete step, #3: Notes, #4: Block/Unblock, #5: Skip, #6: Undo
  * Story 4.5 AC #1: Complete production, #2: Quality check, #7: Quarantine
+ * Story 4.6 AC #1: Scrap with salvage options
  */
 
 import React, { useState } from 'react';
@@ -27,6 +29,7 @@ import {
   Undo as UndoIcon,
   CheckCircleOutline as CompleteProductionIcon,
   Warning as QuarantineIcon,
+  Delete as ScrapIcon,
 } from '@mui/icons-material';
 import { Strap, CompletionMetrics, QuarantineStrapRequest } from '@strap-tracker/shared/types';
 import { useAuthStore } from '../../stores/authStore';
@@ -38,6 +41,7 @@ import { UndoStepDialog } from './UndoStepDialog';
 import QualityCheckDialog from './QualityCheckDialog';
 import QuarantineDialog from './QuarantineDialog';
 import CompletionMetricsDialog from './CompletionMetricsDialog';
+import ScrapStrapDialog, { ScrapFormData } from '../strap/ScrapStrapDialog';
 
 interface StepActionMenuProps {
   strap: Strap;
@@ -52,7 +56,15 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
 }) => {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [dialogOpen, setDialogOpen] = useState<
-    'complete' | 'block' | 'unblock' | 'skip' | 'undo' | 'quality_check' | 'quarantine' | null
+    | 'complete'
+    | 'block'
+    | 'unblock'
+    | 'skip'
+    | 'undo'
+    | 'quality_check'
+    | 'quarantine'
+    | 'scrap'
+    | null
   >(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completionMetrics, setCompletionMetrics] = useState<CompletionMetrics | null>(null);
@@ -67,6 +79,7 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
     undoStep,
     completeStrapProduction,
     quarantineStrapProduction,
+    scrapStrap,
   } = useKanbanStore();
 
   const open = Boolean(anchorEl);
@@ -178,8 +191,24 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
     }
   };
 
+  // Story 4.6: Scrap handler (AC #1, #2, #4)
+  const handleScrap = async (data: ScrapFormData) => {
+    setIsSubmitting(true);
+    try {
+      await scrapStrap(strap.uid, data.reason, data.salvagePCB, data.salvageComponents, data.notes);
+      setDialogOpen(null);
+    } catch (error) {
+      console.error('Failed to scrap strap:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   // Check if user can skip steps (Engineer or Admin only)
   const canSkipStep = user?.role === 'Engineer' || user?.role === 'Admin';
+
+  // Check if user can scrap straps (Engineer or Admin only)
+  const canScrap = user?.role === 'Engineer' || user?.role === 'Admin';
 
   // Check if strap is blocked
   const isBlocked = strap.status === 'Blocked';
@@ -312,6 +341,16 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
           </ListItemIcon>
           <ListItemText>Quarantine</ListItemText>
         </MenuItem>
+
+        {/* Story 4.6 AC #1: Scrap (Engineer/Admin only) */}
+        {canScrap && strap.status !== 'Scrapped' && (
+          <MenuItem onClick={() => handleMenuAction('scrap')} aria-label="Scrap strap">
+            <ListItemIcon>
+              <ScrapIcon fontSize="small" color="error" />
+            </ListItemIcon>
+            <ListItemText>Scrap Strap</ListItemText>
+          </MenuItem>
+        )}
       </Menu>
 
       {/* Dialogs */}
@@ -385,6 +424,32 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
           }}
         />
       )}
+
+      {/* Story 4.6: Scrap Dialog (AC #1, #2, #4) */}
+      <ScrapStrapDialog
+        open={dialogOpen === 'scrap'}
+        onClose={() => setDialogOpen(null)}
+        onSubmit={handleScrap}
+        strapUid={strap.uid}
+        pcbSerialNumber={(strap as any).pcbSerialNumber}
+        components={
+          strap.components?.map((sc) => ({
+            component: {
+              id: sc.componentId,
+              name: `Component ${sc.componentId}`,
+              category: 'Other' as any,
+              sku: sc.componentId,
+              unitOfMeasure: 'unit',
+              currentStock: 0,
+              reorderThreshold: 0,
+              isActive: true,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            },
+            quantity: sc.quantity,
+          })) || []
+        }
+      />
     </>
   );
 };

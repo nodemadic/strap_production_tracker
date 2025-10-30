@@ -234,3 +234,54 @@ export interface StrapCompletionRecord {
   metrics: CompletionMetrics; // Completion metrics
   isAvailableForOrders: boolean; // Availability status (AC #5)
 }
+
+// Story 4.6: Scrap and Salvage Operations
+
+// Scrap Reason Enum
+export enum ScrapReason {
+  DefectiveComponent = 'DefectiveComponent',
+  AssemblyError = 'AssemblyError',
+  QualityFailure = 'QualityFailure',
+  Damaged = 'Damaged',
+  IncorrectParts = 'IncorrectParts',
+  FiberIssue = 'FiberIssue',
+  PCBFailure = 'PCBFailure',
+  Other = 'Other',
+}
+
+// Scrap request (AC #1, #2, #4)
+export interface ScrapStrapRequest {
+  reason: ScrapReason;
+  salvagePCB: boolean;
+  salvageComponents?: string[]; // Array of component IDs to salvage
+  notes?: string;
+}
+
+// Bulk scrap request (AC #6)
+export interface BulkScrapRequest {
+  strapUids: string[];
+  reason: ScrapReason;
+  salvagePCB: boolean;
+  notes?: string;
+}
+
+// Bulk scrap result
+export interface BulkScrapResult {
+  successful: Array<{
+    uid: string;
+    scrapReason: string;
+    salvagePCB: boolean;
+  }>;
+  failed: Array<{
+    uid: string;
+    reason: string;
+  }>;
+  totalCount: number;
+  successCount: number;
+  failureCount: number;
+}
+
+// Unscrap request (AC #7)
+export interface UnscrapStrapRequest {
+  reason: string;
+}

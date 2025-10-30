@@ -922,32 +922,436 @@ export async function getAvailablePCBs(
 }
 
 /**
- * Story 4.3: Scrap strap and optionally salvage PCB
+ * Story 4.6: Scrap strap with salvage operations
+ * AC #1, #2, #3, #4, #5, #7
  */
 export async function scrapStrap(
   uid: string,
   reason: string,
   salvagePCB: boolean,
   userId: string,
+  salvageComponentIds?: string[],
+  notes?: string,
   tx?: any
-): Promise<void> {
+): Promise<Strap> {
   try {
-    const client = tx || prisma;
+    const executeScrap = async (client: any) => {
+      // Get strap with lock for update
+      const strap = await client.strap.findUnique({
+        where: { uid },
+        include: {
+          pcb: true,
+          workflow: true,
+        },
+      });
 
-    await client.strap.update({
-      where: { uid },
-      data: {
-        status: 'Scrapped',
-        scrapReason: reason,
-        scrappedAt: new Date(),
-        updatedBy: userId,
-      },
-    });
+      if (!strap) {
+        throw new AppError(`Strap ${uid} not found`, 404);
+      }
 
-    logger.info('Strap scrapped', { uid, reason, salvagePCB, userId });
+      // Validate strap is not already scrapped
+      if (strap.status === 'Scrapped') {
+        throw new AppError(`Strap ${uid} is already scrapped`, 409);
+      }
+
+      const now = new Date();
+      const salvageResults: string[] = [];
+
+      // Salvage PCB if requested (AC #2, #3)
+      if (salvagePCB && strap.pcbId) {
+        const pcb = await client.pCB.findUnique({
+          where: { id: strap.pcbId },
+        });
+
+        if (pcb && pcb.testStatus !== 'Fail') {
+          // Build updated history array
+          const currentHistory = (pcb.history as any[]) || [];
+          const newHistoryEntry = {
+            timestamp: now,
+            action: 'Salvaged from scrapped strap',
+            strapId: uid,
+            userId,
+            notes: `Strap scrapped due to: ${reason}`,
+          };
+          const updatedHistory = [...currentHistory, newHistoryEntry];
+
+          // Update PCB status to Salvaged
+          await client.pCB.update({
+            where: { id: strap.pcbId },
+            data: {
+              status: 'Salvaged',
+              currentStrapId: null,
+              history: updatedHistory,
+              updatedAt: now,
+              updatedBy: userId,
+            },
+          });
+
+          salvageResults.push(`PCB ${pcb.serialNumber}`);
+          logger.info('PCB salvaged from scrapped strap', { pcbId: strap.pcbId, strapUid: uid });
+        }
+      }
+
+      // Salvage components if requested (AC #4)
+      if (salvageComponentIds && salvageComponentIds.length > 0) {
+        const strapComponents = strap.components as any[];
+
+        for (const componentId of salvageComponentIds) {
+          const strapComponent = strapComponents.find((c: any) => c.componentId === componentId);
+
+          if (!strapComponent) {
+            logger.warn('Component not found in strap', { componentId, strapUid: uid });
+            continue;
+          }
+
+          // Get component details
+          const component = await client.component.findUnique({
+            where: { id: componentId },
+          });
+
+          if (!component) {
+            logger.warn('Component not found in database', { componentId });
+            continue;
+          }
+
+          // Check if component is salvageable
+          const metadata = component.metadata as any;
+          const isSalvageable =
+            metadata?.isSalvageable === true ||
+            metadata?.isReusable === true ||
+            ['Enclosure', 'Fiber'].includes(component.category as string);
+
+          if (!isSalvageable) {
+            logger.warn('Component is not salvageable', { componentId, category: component.category });
+            continue;
+          }
+
+          // Increment inventory
+          const previousStock = Number(component.currentStock);
+          const newStock = previousStock + strapComponent.quantity;
+
+          await client.component.update({
+            where: { id: componentId },
+            data: {
+              currentStock: newStock,
+              updatedAt: now,
+            },
+          });
+
+          // Create inventory adjustment record
+          await client.inventoryAdjustment.create({
+            data: {
+              componentId,
+              adjustmentType: 'Increment',
+              previousQuantity: previousStock,
+              newQuantity: newStock,
+              quantityChange: strapComponent.quantity,
+              reason: `Salvaged from scrapped strap ${uid}`,
+              relatedStrapId: uid,
+              performedAt: now,
+              performedBy: userId,
+            },
+          });
+
+          salvageResults.push(`${component.name} (${strapComponent.quantity}x)`);
+          logger.info('Component salvaged from scrapped strap', {
+            componentId,
+            quantity: strapComponent.quantity,
+            strapUid: uid,
+          });
+        }
+      }
+
+      // Update strap status to Scrapped (AC #1)
+      const updatedStrap = await client.strap.update({
+        where: { uid },
+        data: {
+          status: 'Scrapped',
+          scrapReason: reason,
+          scrappedAt: now,
+          productionNotes: notes
+            ? `${strap.productionNotes || ''}\n[SCRAPPED] ${notes}`.trim()
+            : strap.productionNotes,
+          updatedAt: now,
+        },
+      });
+
+      logger.info('Strap scrapped successfully', {
+        uid,
+        reason,
+        salvagePCB,
+        salvageComponentCount: salvageComponentIds?.length || 0,
+        salvageResults,
+        userId,
+      });
+
+      // Broadcast WebSocket event
+      if (ioInstance) {
+        const room = `workflow:${strap.workflowId}`;
+        ioInstance.to(room).emit('strap.scrapped', {
+          type: 'strap.scrapped',
+          data: {
+            uid,
+            scrapReason: reason,
+            scrappedAt: now,
+            salvagePCB,
+            salvageComponents: salvageComponentIds || [],
+            salvageResults,
+            performedBy: userId,
+          },
+        });
+      }
+
+      return {
+        uid: updatedStrap.uid,
+        workflowId: updatedStrap.workflowId,
+        workflowVersion: updatedStrap.workflowVersion,
+        workflowSnapshot: updatedStrap.workflowSnapshot as unknown as Workflow,
+        currentStepIndex: updatedStrap.currentStepIndex,
+        status: updatedStrap.status as any,
+        priority: updatedStrap.priority as any,
+        components: updatedStrap.components as any,
+        pcbId: updatedStrap.pcbId,
+        orderId: updatedStrap.orderId,
+        productionNotes: updatedStrap.productionNotes,
+        assignedTo: updatedStrap.assignedTo,
+        stepHistory: updatedStrap.stepHistory as any,
+        scrapReason: updatedStrap.scrapReason,
+        startedAt: updatedStrap.startedAt!,
+        completedAt: updatedStrap.completedAt,
+        scrappedAt: updatedStrap.scrappedAt,
+        createdBy: updatedStrap.createdBy,
+        createdAt: updatedStrap.createdAt,
+        updatedAt: updatedStrap.updatedAt,
+      };
+    };
+
+    // Execute within transaction if not already in one
+    if (tx) {
+      return await executeScrap(tx);
+    } else {
+      return await prisma.$transaction(async (txClient) => {
+        return await executeScrap(txClient);
+      });
+    }
   } catch (error) {
     logger.error('Error scrapping strap', { error, uid });
+    if (error instanceof AppError) {
+      throw error;
+    }
     throw new AppError('Failed to scrap strap', 500);
+  }
+}
+
+/**
+ * Story 4.6: Bulk scrap operation
+ * AC #6
+ */
+export async function bulkScrapStraps(
+  strapUids: string[],
+  reason: string,
+  salvagePCB: boolean,
+  userId: string,
+  notes?: string
+): Promise<{
+  successful: Array<{ uid: string; scrapReason: string; salvagePCB: boolean }>;
+  failed: Array<{ uid: string; reason: string }>;
+  totalCount: number;
+  successCount: number;
+  failureCount: number;
+}> {
+  try {
+    // Validate bulk operation limit
+    const maxBulkOps = parseInt(process.env.MAX_BULK_SCRAP_OPERATIONS || '50', 10);
+    if (strapUids.length > maxBulkOps) {
+      throw new AppError(`Bulk scrap limited to ${maxBulkOps} straps per operation`, 400);
+    }
+
+    const successful: Array<{ uid: string; scrapReason: string; salvagePCB: boolean }> = [];
+    const failed: Array<{ uid: string; reason: string }> = [];
+
+    // Process each strap in a transaction (all or nothing)
+    await prisma.$transaction(async (tx) => {
+      for (const uid of strapUids) {
+        try {
+          await scrapStrap(uid, reason, salvagePCB, userId, undefined, notes, tx);
+          successful.push({ uid, scrapReason: reason, salvagePCB });
+        } catch (error: any) {
+          // If any strap fails, the transaction will rollback
+          failed.push({ uid, reason: error.message || 'Unknown error' });
+          throw error; // Rollback entire transaction
+        }
+      }
+    });
+
+    logger.info('Bulk scrap operation completed', {
+      totalCount: strapUids.length,
+      successCount: successful.length,
+      failureCount: failed.length,
+      userId,
+    });
+
+    // Broadcast WebSocket event for bulk scrap
+    if (ioInstance && successful.length > 0) {
+      // Get workflow ID from first successful strap
+      const firstStrap = await prisma.strap.findUnique({
+        where: { uid: successful[0].uid },
+        select: { workflowId: true },
+      });
+
+      if (firstStrap) {
+        const room = `workflow:${firstStrap.workflowId}`;
+        ioInstance.to(room).emit('strap.bulk-scrapped', {
+          type: 'strap.bulk-scrapped',
+          data: {
+            results: successful.map(s => ({
+              uid: s.uid,
+              success: true,
+              scrapReason: s.scrapReason,
+              salvagePCB: s.salvagePCB,
+            })),
+            totalCount: strapUids.length,
+            successCount: successful.length,
+            failureCount: failed.length,
+            performedBy: userId,
+          },
+        });
+      }
+    }
+
+    return {
+      successful,
+      failed,
+      totalCount: strapUids.length,
+      successCount: successful.length,
+      failureCount: failed.length,
+    };
+  } catch (error) {
+    logger.error('Error in bulk scrap operation', { error, strapUids });
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to bulk scrap straps', 500);
+  }
+}
+
+/**
+ * Story 4.6: Scrap reversal (unscrap)
+ * AC #7
+ */
+export async function unscrapStrap(
+  uid: string,
+  reason: string,
+  userId: string
+): Promise<Strap> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Get strap
+      const strap = await tx.strap.findUnique({
+        where: { uid },
+        include: {
+          pcb: true,
+        },
+      });
+
+      if (!strap) {
+        throw new AppError(`Strap ${uid} not found`, 404);
+      }
+
+      // Validate strap is scrapped
+      if (strap.status !== 'Scrapped') {
+        throw new AppError(`Strap ${uid} is not scrapped. Current status: ${strap.status}`, 400);
+      }
+
+      // Check reversal time window
+      const reversalWindowHours = parseInt(process.env.SCRAP_REVERSAL_WINDOW_HOURS || '24', 10);
+      if (!strap.scrappedAt) {
+        throw new AppError('Scrap timestamp not found', 500);
+      }
+
+      const scrappedAt = new Date(strap.scrappedAt);
+      const now = new Date();
+      const hoursSinceScrapped = (now.getTime() - scrappedAt.getTime()) / (1000 * 60 * 60);
+
+      if (hoursSinceScrapped > reversalWindowHours) {
+        throw new AppError(
+          `Scrap reversal window of ${reversalWindowHours} hours has elapsed`,
+          422
+        );
+      }
+
+      // Parse step history to determine previous status
+      const stepHistory = (strap.stepHistory as any[]) || [];
+      const lastCompletedStep = stepHistory
+        .filter((h: any) => h.completedAt)
+        .sort((a: any, b: any) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())[0];
+
+      // Determine restored status
+      const restoredStatus = lastCompletedStep ? 'InProgress' : 'Queued';
+
+      // Revert strap to previous status
+      const updatedStrap = await tx.strap.update({
+        where: { uid },
+        data: {
+          status: restoredStatus,
+          scrapReason: null,
+          scrappedAt: null,
+          productionNotes: `${strap.productionNotes || ''}\n[UNSCRAP] ${reason}`.trim(),
+          updatedAt: now,
+        },
+      });
+
+      logger.info('Strap unscrapped successfully', {
+        uid,
+        previousStatus: strap.status,
+        restoredStatus,
+        reason,
+        userId,
+      });
+
+      // Broadcast WebSocket event
+      if (ioInstance) {
+        const room = `workflow:${strap.workflowId}`;
+        ioInstance.to(room).emit('strap.unscrapped', {
+          type: 'strap.unscrapped',
+          data: {
+            uid,
+            restoredStatus,
+            restoredStepIndex: updatedStrap.currentStepIndex,
+            performedBy: userId,
+          },
+        });
+      }
+
+      return {
+        uid: updatedStrap.uid,
+        workflowId: updatedStrap.workflowId,
+        workflowVersion: updatedStrap.workflowVersion,
+        workflowSnapshot: updatedStrap.workflowSnapshot as unknown as Workflow,
+        currentStepIndex: updatedStrap.currentStepIndex,
+        status: updatedStrap.status as any,
+        priority: updatedStrap.priority as any,
+        components: updatedStrap.components as any,
+        pcbId: updatedStrap.pcbId,
+        orderId: updatedStrap.orderId,
+        productionNotes: updatedStrap.productionNotes,
+        assignedTo: updatedStrap.assignedTo,
+        stepHistory: updatedStrap.stepHistory as any,
+        scrapReason: updatedStrap.scrapReason,
+        startedAt: updatedStrap.startedAt!,
+        completedAt: updatedStrap.completedAt,
+        scrappedAt: updatedStrap.scrappedAt,
+        createdBy: updatedStrap.createdBy,
+        createdAt: updatedStrap.createdAt,
+        updatedAt: updatedStrap.updatedAt,
+      };
+    });
+  } catch (error) {
+    logger.error('Error unscrapping strap', { error, uid });
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to unscrap strap', 500);
   }
 }
 
