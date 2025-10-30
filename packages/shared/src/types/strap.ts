@@ -179,3 +179,58 @@ export interface SkipStepRequest {
 export interface UndoStepRequest {
   reason: string;
 }
+
+// Story 4.5: Strap Completion and Inventory Entry - Task 2
+
+// Completion Metrics (AC #6)
+export interface CompletionMetrics {
+  totalDurationMs: number; // Total production time
+  stepDurations: Array<{
+    stepIndex: number;
+    stepName: string;
+    durationMs: number;
+  }>;
+  resourcesConsumed: Array<{
+    componentId: string;
+    componentName: string;
+    quantity: number;
+  }>;
+  bottleneckSteps: number[]; // Step indices with longest durations
+}
+
+// Finished Strap Model (AC #3, #4)
+export interface FinishedStrap {
+  id: string; // UUID
+  strapUid: string; // FK to straps.uid (AC #4)
+  completedAt: Date; // Timestamp of completion (AC #1)
+  qualityVerifiedBy: string; // User who confirmed quality check (AC #2)
+  completionMetrics: CompletionMetrics; // Completion metrics (AC #6)
+  componentSnapshot: StrapComponent[]; // Copy of components at completion (AC #4)
+  isAvailableForOrders: boolean; // Default: true (AC #5)
+  quarantineReason: string | null; // If quarantined (AC #7)
+  quarantinedAt: Date | null; // Timestamp of quarantine (AC #7)
+  createdAt: Date;
+}
+
+// Completion request (AC #2)
+export interface CompleteStrapRequest {
+  qualityCheckConfirmed: boolean; // Must be true
+  verifiedBy: string; // User ID
+  notes?: string; // Optional completion notes
+}
+
+// Quarantine request (AC #7)
+export interface QuarantineStrapRequest {
+  reason: 'Quality Issue' | 'Component Defect' | 'PCB Failure' | 'Other';
+  issueDescription: string;
+  quarantinedBy: string; // User ID
+  salvagedPcb?: boolean; // Mark PCB for salvage
+}
+
+// Strap Completion Record (AC #4, #6)
+export interface StrapCompletionRecord {
+  serialNumber: string; // Strap UID
+  components: StrapComponent[]; // Component list at completion
+  metrics: CompletionMetrics; // Completion metrics
+  isAvailableForOrders: boolean; // Availability status (AC #5)
+}

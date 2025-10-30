@@ -1499,3 +1499,370 @@ export async function undoStep(
     throw new AppError('Failed to undo step', 500);
   }
 }
+
+/**
+ * Story 4.5: Strap Completion and Inventory Entry - Task 4
+ * Complete strap production and add to finished inventory (AC #1, #2, #3, #4, #5, #6)
+ */
+export async function completeStrap(
+  uid: string,
+  qualityCheckConfirmed: boolean,
+  verifiedBy: string,
+  notes?: string
+): Promise<Strap> {
+  try {
+    // Validate quality check confirmation (AC #2)
+    if (!qualityCheckConfirmed) {
+      throw new AppError('Quality check confirmation is required to complete strap', 400, 'QUALITY_CHECK_REQUIRED');
+    }
+
+    // Use transaction for atomic operations
+    const result = await prisma.$transaction(async (tx) => {
+      // Fetch strap with workflow
+      const strap = await tx.strap.findUnique({
+        where: { uid },
+        include: {
+          workflow: true,
+          pcb: true,
+        },
+      });
+
+      if (!strap) {
+        throw new AppError(`Strap with UID ${uid} not found`, 404, 'STRAP_NOT_FOUND');
+      }
+
+      // Check if already completed
+      if (strap.status === 'Complete') {
+        throw new AppError(`Strap ${uid} is already completed`, 409, 'STRAP_ALREADY_COMPLETE');
+      }
+
+      // Validate strap is on final workflow step (AC #1)
+      const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
+      const finalStepIndex = workflowSnapshot.steps.length - 1;
+
+      if (strap.currentStepIndex !== finalStepIndex) {
+        throw new AppError(
+          `Cannot complete strap: Not on final workflow step. Current step: ${strap.currentStepIndex}, Final step: ${finalStepIndex}`,
+          400,
+          'NOT_ON_FINAL_STEP'
+        );
+      }
+
+      // Mark strap as Complete and set completedAt timestamp (AC #1)
+      const now = new Date();
+      const updatedStrap = await tx.strap.update({
+        where: { uid },
+        data: {
+          status: 'Complete',
+          completedAt: now,
+          completedBy: verifiedBy,
+          productionNotes: notes ? `${strap.productionNotes || ''}\n[COMPLETION] ${notes}`.trim() : strap.productionNotes,
+        },
+        include: {
+          workflow: true,
+          pcb: true,
+        },
+      });
+
+      // Calculate completion metrics (AC #6)
+      const { metricsService } = await import('./metrics.service');
+      const completionMetrics = await metricsService.calculateCompletionMetrics(updatedStrap);
+
+      // Create FinishedStrap record (AC #3, #4)
+      await tx.finishedStrap.create({
+        data: {
+          strapUid: uid,
+          completedAt: now,
+          qualityVerifiedBy: verifiedBy,
+          completionMetrics: completionMetrics as any, // JSON field
+          componentSnapshot: updatedStrap.components as any, // Copy components at completion (AC #4)
+          isAvailableForOrders: true, // Set availability (AC #5)
+        },
+      });
+
+      // Update PCB status to 'InUse' if assigned
+      if (updatedStrap.pcbId) {
+        await tx.pCB.update({
+          where: { id: updatedStrap.pcbId },
+          data: {
+            status: 'InUse',
+            notes: `${updatedStrap.pcb?.notes || ''}\nCompleted in strap ${uid} at ${now.toISOString()}`.trim(),
+          },
+        });
+      }
+
+      logger.info('Strap completed successfully', {
+        strapUid: uid,
+        verifiedBy,
+        completedAt: now,
+        totalDuration: completionMetrics.totalDurationMs,
+      });
+
+      return { updatedStrap, completionMetrics };
+    });
+
+    // Broadcast WebSocket event for completion
+    const io = getWebSocketServer();
+    if (io) {
+      io.to(`workflow-${result.updatedStrap.workflowId}`).emit('strap.completed', {
+        type: 'strap.completed',
+        strapUid: uid,
+        workflowId: result.updatedStrap.workflowId,
+        completedBy: verifiedBy,
+        completionMetrics: result.completionMetrics,
+        isAvailableForOrders: true,
+        timestamp: new Date(),
+      });
+    }
+
+    // Return formatted strap
+    return {
+      uid: result.updatedStrap.uid,
+      workflowId: result.updatedStrap.workflowId,
+      workflowVersion: result.updatedStrap.workflowVersion,
+      workflowSnapshot: result.updatedStrap.workflowSnapshot as unknown as Workflow,
+      currentStepIndex: result.updatedStrap.currentStepIndex,
+      status: result.updatedStrap.status as any,
+      priority: result.updatedStrap.priority as StrapPriority,
+      components: result.updatedStrap.components as unknown as StrapComponent[],
+      pcbId: result.updatedStrap.pcbId,
+      orderId: result.updatedStrap.orderId,
+      productionNotes: result.updatedStrap.productionNotes,
+      assignedTo: result.updatedStrap.assignedTo,
+      stepHistory: result.updatedStrap.stepHistory as any,
+      scrapReason: result.updatedStrap.scrapReason,
+      startedAt: result.updatedStrap.startedAt!,
+      completedAt: result.updatedStrap.completedAt,
+      scrappedAt: result.updatedStrap.scrappedAt,
+      createdBy: result.updatedStrap.createdBy,
+      createdAt: result.updatedStrap.createdAt,
+      updatedAt: result.updatedStrap.updatedAt,
+    };
+  } catch (error) {
+    logger.error('Error completing strap:', { uid, error });
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to complete strap', 500, 'COMPLETION_TRANSACTION_FAILED');
+  }
+}
+
+/**
+ * Story 4.5: Quarantine strap due to quality issues (AC #7)
+ */
+export async function quarantineStrap(
+  uid: string,
+  reason: string,
+  issueDescription: string,
+  quarantinedBy: string,
+  salvagedPcb?: boolean
+): Promise<Strap> {
+  try {
+    // Use transaction for atomic operations
+    const result = await prisma.$transaction(async (tx) => {
+      // Fetch strap
+      const strap = await tx.strap.findUnique({
+        where: { uid },
+        include: {
+          pcb: true,
+        },
+      });
+
+      if (!strap) {
+        throw new AppError(`Strap with UID ${uid} not found`, 404, 'STRAP_NOT_FOUND');
+      }
+
+      // Check if already completed or quarantined
+      if (strap.status === 'Complete') {
+        throw new AppError(`Strap ${uid} is already completed`, 409, 'STRAP_ALREADY_COMPLETE');
+      }
+
+      // Mark strap as Complete with quarantine reason (AC #7)
+      const now = new Date();
+      const updatedStrap = await tx.strap.update({
+        where: { uid },
+        data: {
+          status: 'Complete',
+          completedAt: now,
+          completedBy: quarantinedBy,
+          scrapReason: `[QUARANTINED] ${reason}: ${issueDescription}`,
+        },
+        include: {
+          pcb: true,
+        },
+      });
+
+      // Calculate metrics even for quarantined straps
+      const { metricsService } = await import('./metrics.service');
+      const completionMetrics = await metricsService.calculateCompletionMetrics(updatedStrap);
+
+      // Create FinishedStrap record with quarantine details (AC #7)
+      await tx.finishedStrap.create({
+        data: {
+          strapUid: uid,
+          completedAt: now,
+          qualityVerifiedBy: quarantinedBy,
+          completionMetrics: completionMetrics as any,
+          componentSnapshot: updatedStrap.components as any,
+          isAvailableForOrders: false, // Quarantined straps not available (AC #7)
+          quarantineReason: `${reason}: ${issueDescription}`,
+          quarantinedAt: now,
+        },
+      });
+
+      // Update PCB status to 'Quarantined' if assigned
+      if (updatedStrap.pcbId) {
+        const pcbStatus = salvagedPcb ? 'Salvaged' : 'Quarantined';
+        await tx.pCB.update({
+          where: { id: updatedStrap.pcbId },
+          data: {
+            status: pcbStatus,
+            quarantineReason: `${reason}: ${issueDescription}`,
+            notes: `${updatedStrap.pcb?.notes || ''}\nQuarantined from strap ${uid} at ${now.toISOString()}`.trim(),
+          },
+        });
+      }
+
+      logger.warn('Strap quarantined', {
+        strapUid: uid,
+        reason,
+        quarantinedBy,
+        pcbSalvaged: salvagedPcb,
+      });
+
+      return updatedStrap;
+    });
+
+    // Broadcast WebSocket event for quarantine
+    const io = getWebSocketServer();
+    if (io) {
+      io.to(`workflow-${result.workflowId}`).emit('strap.quarantined', {
+        type: 'strap.quarantined',
+        strapUid: uid,
+        workflowId: result.workflowId,
+        reason,
+        issueDescription,
+        quarantinedBy,
+        timestamp: new Date(),
+      });
+    }
+
+    // Return formatted strap
+    return {
+      uid: result.uid,
+      workflowId: result.workflowId,
+      workflowVersion: result.workflowVersion,
+      workflowSnapshot: result.workflowSnapshot as unknown as Workflow,
+      currentStepIndex: result.currentStepIndex,
+      status: result.status as any,
+      priority: result.priority as StrapPriority,
+      components: result.components as unknown as StrapComponent[],
+      pcbId: result.pcbId,
+      orderId: result.orderId,
+      productionNotes: result.productionNotes,
+      assignedTo: result.assignedTo,
+      stepHistory: result.stepHistory as any,
+      scrapReason: result.scrapReason,
+      startedAt: result.startedAt!,
+      completedAt: result.completedAt,
+      scrappedAt: result.scrappedAt,
+      createdBy: result.createdBy,
+      createdAt: result.createdAt,
+      updatedAt: result.updatedAt,
+    };
+  } catch (error) {
+    logger.error('Error quarantining strap:', { uid, error });
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to quarantine strap', 500);
+  }
+}
+
+/**
+ * Story 4.5: Get finished inventory (AC #3, #5)
+ */
+export async function getFinishedInventory(filters?: {
+  startDate?: Date;
+  endDate?: Date;
+  productLine?: string;
+  availableForOrders?: boolean;
+  page?: number;
+  limit?: number;
+}): Promise<{
+  items: any[];
+  total: number;
+  page: number;
+  limit: number;
+}> {
+  try {
+    const page = filters?.page || 1;
+    const limit = filters?.limit || 50;
+    const skip = (page - 1) * limit;
+
+    // Build where clause
+    const whereClause: any = {};
+
+    if (filters?.startDate || filters?.endDate) {
+      whereClause.completedAt = {};
+      if (filters.startDate) whereClause.completedAt.gte = filters.startDate;
+      if (filters.endDate) whereClause.completedAt.lte = filters.endDate;
+    }
+
+    if (filters?.availableForOrders !== undefined) {
+      whereClause.isAvailableForOrders = filters.availableForOrders;
+    }
+
+    if (filters?.productLine) {
+      whereClause.strap = {
+        workflow: {
+          productLine: filters.productLine,
+        },
+      };
+    }
+
+    // Fetch finished straps with pagination
+    const [items, total] = await Promise.all([
+      prisma.finishedStrap.findMany({
+        where: whereClause,
+        include: {
+          strap: {
+            include: {
+              workflow: true,
+            },
+          },
+          qualityVerifier: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+        },
+        orderBy: {
+          completedAt: 'desc',
+        },
+        skip,
+        take: limit,
+      }),
+      prisma.finishedStrap.count({ where: whereClause }),
+    ]);
+
+    logger.info('Finished inventory retrieved', {
+      total,
+      page,
+      limit,
+      filters,
+    });
+
+    return {
+      items,
+      total,
+      page,
+      limit,
+    };
+  } catch (error) {
+    logger.error('Error retrieving finished inventory:', error);
+    throw new AppError('Failed to retrieve finished inventory', 500);
+  }
+}

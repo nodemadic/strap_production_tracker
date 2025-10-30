@@ -85,3 +85,24 @@ export const completeStepSchema = z.object({
   notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
   consumptionOverrides: z.record(z.string(), z.number().int().positive()).optional(),
 });
+
+// Story 4.5: Strap Completion and Inventory Entry - Task 1
+
+// Complete Strap Schema (AC: 2)
+export const completeStrapSchema = z.object({
+  qualityCheckConfirmed: z.literal(true, {
+    errorMap: () => ({ message: 'Quality check confirmation is required to complete strap' }),
+  }),
+  verifiedBy: z.string().uuid('Invalid user ID format'),
+  notes: z.string().max(1000, 'Completion notes must not exceed 1000 characters').optional(),
+});
+
+// Quarantine Strap Schema (AC: 7)
+export const quarantineStrapSchema = z.object({
+  reason: z.enum(['Quality Issue', 'Component Defect', 'PCB Failure', 'Other'], {
+    errorMap: () => ({ message: 'Invalid quarantine reason' }),
+  }),
+  issueDescription: z.string().min(1, 'Issue description is required').max(1000, 'Issue description must not exceed 1000 characters'),
+  quarantinedBy: z.string().uuid('Invalid user ID format'),
+  salvagedPcb: z.boolean().optional(),
+});

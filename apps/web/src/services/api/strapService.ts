@@ -13,6 +13,9 @@ import {
   PCBAssignmentResponse,
   BulkPCBAssignment,
   BulkPCBAssignmentResponse,
+  CompleteStrapRequest,
+  QuarantineStrapRequest,
+  FinishedStrap,
 } from '@strap-tracker/shared/types';
 
 /**
@@ -163,6 +166,65 @@ export async function undoStep(
   return response.data;
 }
 
+/**
+ * Story 4.5: Complete strap production and add to finished inventory
+ * AC #1, #2, #3, #4
+ */
+export async function completeStrap(
+  uid: string,
+  qualityCheckConfirmed: boolean
+): Promise<Strap> {
+  const payload: CompleteStrapRequest = {
+    qualityCheckConfirmed,
+    verifiedBy: 'current-user', // TODO: Get from auth context
+  };
+  const response = await apiClient.post<Strap>(
+    `/straps/${uid}/complete`,
+    payload
+  );
+  return response.data;
+}
+
+/**
+ * Story 4.5: Quarantine strap due to quality issues
+ * AC #7
+ */
+export async function quarantineStrap(
+  uid: string,
+  reason: QuarantineStrapRequest['reason'],
+  issueDescription: string
+): Promise<Strap> {
+  const payload: QuarantineStrapRequest = {
+    reason,
+    issueDescription,
+    quarantinedBy: 'current-user', // TODO: Get from auth context
+  };
+  const response = await apiClient.post<Strap>(
+    `/straps/${uid}/quarantine`,
+    payload
+  );
+  return response.data;
+}
+
+/**
+ * Story 4.5: Get finished straps inventory
+ * AC #3, #5
+ */
+export async function getFinishedInventory(filters?: {
+  startDate?: string;
+  endDate?: string;
+  productLine?: string;
+  availableForOrders?: boolean;
+  page?: number;
+  limit?: number;
+}): Promise<{ items: FinishedStrap[]; total: number }> {
+  const response = await apiClient.get<{ items: FinishedStrap[]; total: number }>(
+    '/straps/finished',
+    { params: filters }
+  );
+  return response.data;
+}
+
 const strapService = {
   create,
   createBatch,
@@ -174,6 +236,9 @@ const strapService = {
   unblockStrap,
   skipStep,
   undoStep,
+  completeStrap,
+  quarantineStrap,
+  getFinishedInventory,
 };
 
 export default strapService;

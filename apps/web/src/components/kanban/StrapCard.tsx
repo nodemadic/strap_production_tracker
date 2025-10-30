@@ -15,6 +15,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Schedule as ScheduleIcon,
   AccessTime as AccessTimeIcon,
+  Flag as FlagIcon,
 } from '@mui/icons-material';
 import { useDraggable } from '@dnd-kit/core';
 import type { Strap, WorkflowStep } from '@shared/types';
@@ -207,6 +208,11 @@ export const StrapCard: React.FC<StrapCardProps> = ({
   const pcbSerialNumber = (strap as any).pcbSerialNumber;
   const isPCBAssignmentStep = workflowStep.type === 'PCBAssignment';
 
+  // Story 4.5 AC #1: Check if strap is on final workflow step
+  const isOnFinalStep = strap.workflowSnapshot?.steps
+    ? strap.currentStepIndex === strap.workflowSnapshot.steps.length - 1
+    : false;
+
   return (
     <Card
       ref={setNodeRef}
@@ -217,6 +223,8 @@ export const StrapCard: React.FC<StrapCardProps> = ({
         cursor: isDragging ? 'grabbing' : 'grab',
         transition: 'all 0.2s ease',
         borderLeft: `4px solid ${colors.border}`,
+        // Story 4.5 AC #1: Highlight final step cards
+        borderTop: isOnFinalStep ? '3px solid #4caf50' : 'none',
         bgcolor: colors.background,
         opacity: isDragging ? 0.5 : 1,
         '&:hover': {
@@ -351,9 +359,9 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           </Tooltip>
         </Stack>
 
-        {/* Status Badge */}
-        {strap.status === 'Blocked' && (
-          <Box mt={1}>
+        {/* Status Badges */}
+        <Stack direction="row" spacing={0.5} mt={1}>
+          {strap.status === 'Blocked' && (
             <Chip
               icon={<WarningIcon />}
               label="Blocked"
@@ -361,8 +369,19 @@ export const StrapCard: React.FC<StrapCardProps> = ({
               color="warning"
               sx={{ height: 22, fontSize: '0.7rem' }}
             />
-          </Box>
-        )}
+          )}
+
+          {/* Story 4.5 AC #1: Show "Ready for Completion" badge on final step */}
+          {isOnFinalStep && strap.status === 'InProgress' && (
+            <Chip
+              icon={<FlagIcon />}
+              label="Ready for Completion"
+              size="small"
+              color="success"
+              sx={{ height: 22, fontSize: '0.7rem' }}
+            />
+          )}
+        </Stack>
 
         {/* Assigned To */}
         {strap.assignedTo && (

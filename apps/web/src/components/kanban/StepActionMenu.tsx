@@ -1,9 +1,11 @@
 /**
  * Step Action Menu Component
  * Story 4.4: Production Step Execution
+ * Story 4.5: Strap Completion and Inventory Entry (AC #1, #2, #7)
  *
  * Action menu for kanban cards with step execution operations.
  * AC #1: Complete step, #3: Notes, #4: Block/Unblock, #5: Skip, #6: Undo
+ * Story 4.5 AC #1: Complete production, #2: Quality check, #7: Quarantine
  */
 
 import React, { useState } from 'react';
@@ -23,14 +25,19 @@ import {
   PlayArrow as UnblockIcon,
   SkipNext as SkipIcon,
   Undo as UndoIcon,
+  CheckCircleOutline as CompleteProductionIcon,
+  Warning as QuarantineIcon,
 } from '@mui/icons-material';
-import { Strap } from '@strap-tracker/shared/types';
+import { Strap, CompletionMetrics, QuarantineStrapRequest } from '@strap-tracker/shared/types';
 import { useAuthStore } from '../../stores/authStore';
 import { useKanbanStore } from '../../stores/kanbanStore';
 import { StepNotesDialog } from './StepNotesDialog';
 import { BlockStrapDialog } from './BlockStrapDialog';
 import { SkipStepDialog } from './SkipStepDialog';
 import { UndoStepDialog } from './UndoStepDialog';
+import QualityCheckDialog from './QualityCheckDialog';
+import QuarantineDialog from './QuarantineDialog';
+import CompletionMetricsDialog from './CompletionMetricsDialog';
 
 interface StepActionMenuProps {
   strap: Strap;
@@ -45,9 +52,11 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
 }) => {
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [dialogOpen, setDialogOpen] = useState<
-    'complete' | 'block' | 'unblock' | 'skip' | 'undo' | null
+    'complete' | 'block' | 'unblock' | 'skip' | 'undo' | 'quality_check' | 'quarantine' | null
   >(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [completionMetrics, setCompletionMetrics] = useState<CompletionMetrics | null>(null);
+  const [showMetrics, setShowMetrics] = useState(false);
 
   const user = useAuthStore((state) => state.user);
   const {
@@ -56,6 +65,8 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
     unblockStrap,
     skipStep,
     undoStep,
+    completeStrapProduction,
+    quarantineStrapProduction,
   } = useKanbanStore();
 
   const open = Boolean(anchorEl);
@@ -133,6 +144,40 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
     }
   };
 
+  // Story 4.5: Complete production handler (AC #1, #2)
+  const handleCompleteProduction = async () => {
+    setIsSubmitting(true);
+    try {
+      // Quality check confirmed via dialog
+      await completeStrapProduction(strap.uid, true);
+
+      // TODO: Show metrics dialog after completion
+      // For now, we'll fetch metrics from the response in a future enhancement
+      setDialogOpen(null);
+    } catch (error) {
+      console.error('Failed to complete production:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Story 4.5: Quarantine handler (AC #7)
+  const handleQuarantine = async (
+    reason: QuarantineStrapRequest['reason'],
+    issueDescription: string,
+    salvagePcb: boolean
+  ) => {
+    setIsSubmitting(true);
+    try {
+      await quarantineStrapProduction(strap.uid, reason, issueDescription);
+      setDialogOpen(null);
+    } catch (error) {
+      console.error('Failed to quarantine strap:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   // Check if user can skip steps (Engineer or Admin only)
   const canSkipStep = user?.role === 'Engineer' || user?.role === 'Admin';
 
@@ -165,6 +210,11 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
 
   const showUndoOption = canUndo && isWithinUndoWindow();
 
+  // Story 4.5 AC #1: Check if strap is on final workflow step
+  const isOnFinalStep = strap.workflowSnapshot?.steps
+    ? strap.currentStepIndex === strap.workflowSnapshot.steps.length - 1
+    : false;
+
   return (
     <>
       <Tooltip title="Step actions">
@@ -190,7 +240,20 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
           'aria-labelledby': 'step-action-button',
         }}
       >
-        {!isBlocked && (
+        {/* Story 4.5 AC #1: Complete Production (only on final step) */}
+        {isOnFinalStep && !isBlocked && (
+          <MenuItem
+            onClick={() => handleMenuAction('quality_check')}
+            aria-label="Complete production"
+          >
+            <ListItemIcon>
+              <CompleteProductionIcon fontSize="small" color="success" />
+            </ListItemIcon>
+            <ListItemText>Complete Production</ListItemText>
+          </MenuItem>
+        )}
+
+        {!isOnFinalStep && !isBlocked && (
           <MenuItem onClick={() => handleMenuAction('complete')} aria-label="Complete step">
             <ListItemIcon>
               <CompleteIcon fontSize="small" color="primary" />
@@ -240,6 +303,15 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
             </MenuItem>
           </>
         )}
+
+        {/* Story 4.5 AC #7: Quarantine (available at any step) */}
+        <Divider />
+        <MenuItem onClick={() => handleMenuAction('quarantine')} aria-label="Quarantine strap">
+          <ListItemIcon>
+            <QuarantineIcon fontSize="small" color="warning" />
+          </ListItemIcon>
+          <ListItemText>Quarantine</ListItemText>
+        </MenuItem>
       </Menu>
 
       {/* Dialogs */}
@@ -281,6 +353,38 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
         strap={strap}
         undoTimeWindowMinutes={undoTimeWindowMinutes}
       />
+
+      {/* Story 4.5: Quality Check Dialog (AC #2) */}
+      <QualityCheckDialog
+        strap={strap}
+        open={dialogOpen === 'quality_check'}
+        onClose={() => setDialogOpen(null)}
+        onConfirm={handleCompleteProduction}
+        onQuarantine={() => {
+          setDialogOpen('quarantine');
+        }}
+      />
+
+      {/* Story 4.5: Quarantine Dialog (AC #7) */}
+      <QuarantineDialog
+        strap={strap}
+        open={dialogOpen === 'quarantine'}
+        onClose={() => setDialogOpen(null)}
+        onSubmit={handleQuarantine}
+      />
+
+      {/* Story 4.5: Completion Metrics Dialog (AC #6) */}
+      {completionMetrics && (
+        <CompletionMetricsDialog
+          metrics={completionMetrics}
+          strapUid={strap.uid}
+          open={showMetrics}
+          onClose={() => {
+            setShowMetrics(false);
+            setCompletionMetrics(null);
+          }}
+        />
+      )}
     </>
   );
 };

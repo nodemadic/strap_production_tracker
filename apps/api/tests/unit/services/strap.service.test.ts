@@ -1287,4 +1287,281 @@ describe('Strap Service', () => {
       });
     });
   });
+
+  /**
+   * Story 4.5: Strap Completion and Inventory Entry
+   * Tests for completeStrap(), quarantineStrap(), and getFinishedInventory()
+   */
+  describe('completeStrap - Story 4.5', () => {
+    const mockStrap = {
+      uid: 'STR-2024-001',
+      workflowId: 'wf-123',
+      status: 'InProgress' as StrapStatus,
+      currentStepIndex: 2, // On final step (0, 1, 2)
+      startedAt: new Date(Date.now() - 3600000), // Started 1 hour ago
+      completedAt: null,
+      components: [{ componentId: 'comp-1', quantity: 2 }],
+      pcbId: 'pcb-123',
+      stepHistory: [
+        { stepIndex: 0, startedAt: new Date(Date.now() - 3600000), completedAt: new Date(Date.now() - 3000000) },
+        { stepIndex: 1, startedAt: new Date(Date.now() - 3000000), completedAt: new Date(Date.now() - 1800000) },
+        { stepIndex: 2, startedAt: new Date(Date.now() - 1800000), completedAt: null },
+      ],
+      workflowSnapshot: {
+        name: 'Test Workflow',
+        steps: [
+          { index: 0, name: 'Step 1' },
+          { index: 1, name: 'Step 2' },
+          { index: 2, name: 'Step 3' }, // Final step
+        ],
+      },
+    };
+
+    it('should complete strap on final step with quality check (AC #1, #2, #3, #4)', async () => {
+      const { completeStrap } = require('../../../src/services/strap.service');
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(mockStrap),
+            update: jest.fn().mockResolvedValue({
+              ...mockStrap,
+              status: 'Complete',
+              completedAt: new Date(),
+            }),
+          },
+          finishedStrap: {
+            create: jest.fn().mockResolvedValue({
+              strapUid: mockStrap.uid,
+              completedAt: new Date(),
+              qualityVerifiedBy: 'user-123',
+              isAvailableForOrders: true,
+            }),
+          },
+          pCB: {
+            update: jest.fn().mockResolvedValue({}),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      const result = await completeStrap('STR-2024-001', true, 'user-123');
+
+      expect(result.status).toBe('Complete');
+      expect(result.completedAt).toBeTruthy();
+    });
+
+    it('should fail when not on final step (AC #1)', async () => {
+      const { completeStrap } = require('../../../src/services/strap.service');
+
+      const midStepStrap = {
+        ...mockStrap,
+        currentStepIndex: 1, // Not on final step
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(midStepStrap),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      await expect(completeStrap('STR-2024-001', true, 'user-123')).rejects.toThrow(AppError);
+      await expect(completeStrap('STR-2024-001', true, 'user-123')).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('final step'),
+      });
+    });
+
+    it('should fail without quality check confirmation (AC #2)', async () => {
+      const { completeStrap } = require('../../../src/services/strap.service');
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(mockStrap),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      await expect(completeStrap('STR-2024-001', false, 'user-123')).rejects.toThrow(AppError);
+      await expect(completeStrap('STR-2024-001', false, 'user-123')).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('quality check'),
+      });
+    });
+
+    it('should update PCB status to InUse if assigned', async () => {
+      const { completeStrap } = require('../../../src/services/strap.service');
+
+      const pcbUpdateMock = jest.fn().mockResolvedValue({});
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(mockStrap),
+            update: jest.fn().mockResolvedValue({
+              ...mockStrap,
+              status: 'Complete',
+              completedAt: new Date(),
+            }),
+          },
+          finishedStrap: {
+            create: jest.fn().mockResolvedValue({}),
+          },
+          pCB: {
+            update: pcbUpdateMock,
+          },
+        };
+        return callback(mockTx);
+      });
+
+      await completeStrap('STR-2024-001', true, 'user-123');
+
+      expect(pcbUpdateMock).toHaveBeenCalledWith({
+        where: { id: 'pcb-123' },
+        data: { status: 'InUse' },
+      });
+    });
+  });
+
+  describe('quarantineStrap - Story 4.5', () => {
+    const mockStrap = {
+      uid: 'STR-2024-001',
+      workflowId: 'wf-123',
+      status: 'InProgress' as StrapStatus,
+      currentStepIndex: 1,
+      startedAt: new Date(),
+      completedAt: null,
+      components: [],
+      pcbId: 'pcb-123',
+    };
+
+    it('should quarantine strap and mark unavailable (AC #7)', async () => {
+      const { quarantineStrap } = require('../../../src/services/strap.service');
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(mockStrap),
+            update: jest.fn().mockResolvedValue({
+              ...mockStrap,
+              status: 'Complete',
+            }),
+          },
+          finishedStrap: {
+            create: jest.fn().mockResolvedValue({
+              strapUid: mockStrap.uid,
+              isAvailableForOrders: false,
+              quarantineReason: 'Quality Issue',
+            }),
+          },
+          pCB: {
+            update: jest.fn().mockResolvedValue({}),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      const result = await quarantineStrap('STR-2024-001', 'Quality Issue', 'Defect found', 'user-123');
+
+      expect(result.status).toBe('Complete');
+    });
+
+    it('should update PCB status to Quarantined if assigned (AC #7)', async () => {
+      const { quarantineStrap } = require('../../../src/services/strap.service');
+
+      const pcbUpdateMock = jest.fn().mockResolvedValue({});
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(mockStrap),
+            update: jest.fn().mockResolvedValue({
+              ...mockStrap,
+              status: 'Complete',
+            }),
+          },
+          finishedStrap: {
+            create: jest.fn().mockResolvedValue({}),
+          },
+          pCB: {
+            update: pcbUpdateMock,
+          },
+        };
+        return callback(mockTx);
+      });
+
+      await quarantineStrap('STR-2024-001', 'PCB Failure', 'PCB defective', 'user-123');
+
+      expect(pcbUpdateMock).toHaveBeenCalledWith({
+        where: { id: 'pcb-123' },
+        data: { status: 'Quarantined' },
+      });
+    });
+
+    it('should allow quarantine from any step (AC #7)', async () => {
+      const { quarantineStrap } = require('../../../src/services/strap.service');
+
+      const earlyStepStrap = {
+        ...mockStrap,
+        currentStepIndex: 0, // Early in workflow
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(earlyStepStrap),
+            update: jest.fn().mockResolvedValue({
+              ...earlyStepStrap,
+              status: 'Complete',
+            }),
+          },
+          finishedStrap: {
+            create: jest.fn().mockResolvedValue({}),
+          },
+          pCB: {
+            update: jest.fn().mockResolvedValue({}),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      const result = await quarantineStrap('STR-2024-001', 'Component Defect', 'Bad component', 'user-123');
+
+      expect(result.status).toBe('Complete');
+    });
+  });
+
+  describe('getFinishedInventory - Story 4.5', () => {
+    it('should return finished straps with filters (AC #3, #5)', async () => {
+      const { getFinishedInventory } = require('../../../src/services/strap.service');
+
+      const mockFinishedStraps = [
+        {
+          strapUid: 'STR-2024-001',
+          completedAt: new Date(),
+          isAvailableForOrders: true,
+          quarantineReason: null,
+        },
+        {
+          strapUid: 'STR-2024-002',
+          completedAt: new Date(),
+          isAvailableForOrders: false,
+          quarantineReason: 'Quality Issue',
+        },
+      ];
+
+      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue(mockFinishedStraps);
+      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(2);
+
+      const result = await getFinishedInventory({ availableForOrders: true });
+
+      expect(result.items).toHaveLength(2);
+      expect(result.total).toBe(2);
+    });
+  });
 });

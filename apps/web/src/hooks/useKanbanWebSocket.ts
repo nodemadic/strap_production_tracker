@@ -11,6 +11,8 @@ import type {
   StrapUnblockedEvent,
   StrapStepSkippedEvent,
   StrapStepUndoneEvent,
+  StrapCompletedEvent,
+  StrapQuarantinedEvent,
   KanbanWebSocketEvent,
 } from '@strap-tracker/shared/types';
 
@@ -25,6 +27,7 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
   const applyRealtimeUpdate = useKanbanStore(state => state.applyRealtimeUpdate);
   const updateStrapPCB = useKanbanStore(state => state.updateStrapPCB);
   const handleStepExecutionEvent = useKanbanStore(state => state.handleStepExecutionEvent);
+  const handleCompletionEvent = useKanbanStore(state => state.handleCompletionEvent);
 
   // State for toast notifications (AC #7)
   const [notification, setNotification] = useState<{
@@ -147,6 +150,32 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
       );
     });
 
+    // Story 4.5: Completion Event Listeners (AC #1, #6, #7)
+    socket.on('strap.completed', (event: StrapCompletedEvent) => {
+      console.log('Received strap.completed event:', event);
+      handleCompletionEvent(event);
+
+      // Format metrics summary for notification (AC #6)
+      const durationMinutes = Math.round((event.metrics?.totalDurationMs || 0) / 60000);
+      const metricsText = event.metrics
+        ? ` - Duration: ${durationMinutes}m`
+        : '';
+
+      showNotification(
+        `Strap ${event.strapUid} completed by ${event.completedBy}${metricsText}`,
+        'success'
+      );
+    });
+
+    socket.on('strap.quarantined', (event: StrapQuarantinedEvent) => {
+      console.log('Received strap.quarantined event:', event);
+      handleCompletionEvent(event);
+      showNotification(
+        `Strap ${event.strapUid} quarantined: ${event.reason}`,
+        'warning'
+      );
+    });
+
     // Cleanup on unmount or when dependencies change
     return () => {
       if (socket) {
@@ -154,7 +183,7 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
         socket.disconnect();
       }
     };
-  }, [workflowId, token, enabled, applyRealtimeUpdate, updateStrapPCB, handleStepExecutionEvent]);
+  }, [workflowId, token, enabled, applyRealtimeUpdate, updateStrapPCB, handleStepExecutionEvent, handleCompletionEvent]);
 
   return {
     isConnected: socketRef.current?.connected ?? false,
