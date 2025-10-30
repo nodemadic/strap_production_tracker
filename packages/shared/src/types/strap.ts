@@ -37,6 +37,10 @@ export interface StepHistoryEntry {
   completedAt: Date | null;
   completedBy: string | null;
   notes: string | null;
+  // Story 4.4: Extended fields (AC #2, #4, #5)
+  duration?: number; // milliseconds (AC #2)
+  skipped?: boolean; // (AC #5)
+  blockReason?: string; // (AC #4)
 }
 
 // Strap Model (AC #3, #4, #5)
@@ -146,4 +150,32 @@ export interface BulkPCBAssignmentResponse {
     reason: string;
   }>;
   totalProcessed: number;
+}
+
+// Story 4.4: Production Step Execution - Request/Response Types
+
+// Step completion request (AC #1, #2, #3)
+export interface StepCompletionRequest {
+  notes?: string;
+  consumptionOverrides?: Record<string, number>; // componentId -> quantity overrides
+}
+
+// Block strap request (AC #4)
+export interface BlockStrapRequest {
+  reason: string;
+}
+
+// Unblock strap request (AC #4)
+export interface UnblockStrapRequest {
+  notes: string;
+}
+
+// Skip step request (AC #5)
+export interface SkipStepRequest {
+  reason: string;
+}
+
+// Undo step request (AC #6)
+export interface UndoStepRequest {
+  reason: string;
 }

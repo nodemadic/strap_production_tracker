@@ -51,3 +51,37 @@ export const updateStrapSchema = z.object({
 export const advanceStepSchema = z.object({
   notes: z.string().max(500).optional(),
 });
+
+// Story 4.4: Production Step Execution - Task 1
+
+// Block Strap Schema (AC: 4)
+export const blockStrapSchema = z.object({
+  reason: z.string().min(1).max(500, 'Reason must not exceed 500 characters'),
+});
+
+// Unblock Strap Schema (AC: 4)
+export const unblockStrapSchema = z.object({
+  notes: z.string().min(1).max(500, 'Notes must not exceed 500 characters'),
+});
+
+// Skip Step Schema (AC: 5)
+export const skipStepSchema = z.object({
+  reason: z.string().min(1).max(500, 'Reason must not exceed 500 characters'),
+});
+
+// Undo Step Schema (AC: 6)
+export const undoStepSchema = z.object({
+  reason: z.string().min(1).max(500, 'Reason must not exceed 500 characters'),
+});
+
+// Step Notes Schema (AC: 3)
+export const stepNotesSchema = z.object({
+  notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
+  consumptionOverrides: z.record(z.string(), z.number().int().positive()).optional(), // Component overrides
+});
+
+// Complete Step Schema (AC: 1, 2, 3)
+export const completeStepSchema = z.object({
+  notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
+  consumptionOverrides: z.record(z.string(), z.number().int().positive()).optional(),
+});

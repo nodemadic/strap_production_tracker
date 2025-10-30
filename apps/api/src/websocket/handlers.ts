@@ -7,6 +7,11 @@ import type {
   StrapUpdatedEvent,
   StrapCreatedEvent,
   StrapScrappedEvent,
+  StrapStepCompletedEvent,
+  StrapBlockedEvent,
+  StrapUnblockedEvent,
+  StrapStepSkippedEvent,
+  StrapStepUndoneEvent,
 } from '@strap-tracker/shared/types';
 
 /**
@@ -182,6 +187,125 @@ export const broadcastStrapScrapped = (
     workflowId,
     room,
     strapUid: event.strapUid,
+    reason: event.reason,
+  });
+};
+
+/**
+ * Story 4.4: Production Step Execution - Task 3
+ * Broadcast functions for step execution events
+ */
+
+/**
+ * Broadcast step completed event to workflow room
+ * @param io Socket.IO server instance
+ * @param workflowId Workflow ID
+ * @param event Step completed event data
+ */
+export const broadcastStepCompleted = (
+  io: SocketIOServer,
+  workflowId: string,
+  event: StrapStepCompletedEvent
+) => {
+  const room = getWorkflowRoom(workflowId);
+  io.to(room).emit('strap.step.completed', event);
+
+  logger.debug('Broadcast strap.step.completed event', {
+    workflowId,
+    room,
+    strapUid: event.strapUid,
+    stepIndex: event.stepIndex,
+    duration: event.duration,
+  });
+};
+
+/**
+ * Broadcast strap blocked event to workflow room
+ * @param io Socket.IO server instance
+ * @param workflowId Workflow ID
+ * @param event Strap blocked event data
+ */
+export const broadcastStrapBlocked = (
+  io: SocketIOServer,
+  workflowId: string,
+  event: StrapBlockedEvent
+) => {
+  const room = getWorkflowRoom(workflowId);
+  io.to(room).emit('strap.blocked', event);
+
+  logger.debug('Broadcast strap.blocked event', {
+    workflowId,
+    room,
+    strapUid: event.strapUid,
+    reason: event.reason,
+  });
+};
+
+/**
+ * Broadcast strap unblocked event to workflow room
+ * @param io Socket.IO server instance
+ * @param workflowId Workflow ID
+ * @param event Strap unblocked event data
+ */
+export const broadcastStrapUnblocked = (
+  io: SocketIOServer,
+  workflowId: string,
+  event: StrapUnblockedEvent
+) => {
+  const room = getWorkflowRoom(workflowId);
+  io.to(room).emit('strap.unblocked', event);
+
+  logger.debug('Broadcast strap.unblocked event', {
+    workflowId,
+    room,
+    strapUid: event.strapUid,
+    notes: event.notes,
+  });
+};
+
+/**
+ * Broadcast step skipped event to workflow room
+ * @param io Socket.IO server instance
+ * @param workflowId Workflow ID
+ * @param event Step skipped event data
+ */
+export const broadcastStepSkipped = (
+  io: SocketIOServer,
+  workflowId: string,
+  event: StrapStepSkippedEvent
+) => {
+  const room = getWorkflowRoom(workflowId);
+  io.to(room).emit('strap.step.skipped', event);
+
+  logger.debug('Broadcast strap.step.skipped event', {
+    workflowId,
+    room,
+    strapUid: event.strapUid,
+    stepIndex: event.stepIndex,
+    reason: event.reason,
+  });
+};
+
+/**
+ * Broadcast step undone event to workflow room
+ * @param io Socket.IO server instance
+ * @param workflowId Workflow ID
+ * @param event Step undone event data
+ */
+export const broadcastStepUndone = (
+  io: SocketIOServer,
+  workflowId: string,
+  event: StrapStepUndoneEvent
+) => {
+  const room = getWorkflowRoom(workflowId);
+  io.to(room).emit('strap.step.undone', event);
+
+  logger.debug('Broadcast strap.step.undone event', {
+    workflowId,
+    room,
+    strapUid: event.strapUid,
+    fromStepIndex: event.fromStepIndex,
+    toStepIndex: event.toStepIndex,
     reason: event.reason,
   });
 };

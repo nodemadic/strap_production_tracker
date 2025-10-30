@@ -407,4 +407,385 @@ describe('kanbanStore', () => {
       expect(state.error).toBeNull();
     });
   });
+
+  // Story 4.4 Tests - Task 21: Frontend Unit Tests for Kanban Store Step Execution Actions
+  describe('Step Execution Actions - Story 4.4', () => {
+    const mockStrap: Strap = {
+      uid: 'STRAP-001',
+      workflowId: 'workflow-1',
+      workflowVersion: 1,
+      currentStepIndex: 0,
+      status: 'InProgress',
+      priority: 'Normal',
+      components: [],
+      pcbId: null,
+      startedAt: new Date('2025-10-27T10:00:00Z'),
+      completedAt: null,
+      scrappedAt: null,
+      scrapReason: null,
+      orderId: null,
+      createdBy: 'user-1',
+      assignedTo: null,
+      productionNotes: null,
+      stepHistory: [
+        {
+          stepIndex: 0,
+          startedAt: new Date('2025-10-27T10:00:00Z'),
+          completedAt: null,
+          completedBy: null,
+          notes: null,
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      // Setup store with test data
+      useKanbanStore.setState({
+        straps: new Map([['STRAP-001', mockStrap]]),
+        columns: new Map([[0, ['STRAP-001']]]),
+        activeWorkflowId: 'workflow-1',
+        filters: {},
+        isLoading: false,
+        error: null,
+      });
+    });
+
+    describe('completeStep', () => {
+      it('should optimistically update strap to next step (AC #1)', async () => {
+        const updatedStrap: Strap = {
+          ...mockStrap,
+          currentStepIndex: 1,
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date('2025-10-27T10:00:00Z'),
+              completedAt: new Date(),
+              completedBy: 'user-1',
+              notes: 'Completed successfully',
+              duration: 300000,
+            },
+            {
+              stepIndex: 1,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+        };
+
+        // Mock service to return updated strap
+        vi.mocked(kanbanService).completeStep = vi.fn().mockResolvedValue(updatedStrap);
+
+        await useKanbanStore.getState().completeStep('STRAP-001', 'Completed successfully');
+
+        const state = useKanbanStore.getState();
+        const strap = state.straps.get('STRAP-001');
+        expect(strap?.currentStepIndex).toBe(1);
+        expect(strap?.stepHistory).toHaveLength(2);
+      });
+
+      it('should handle optional notes parameter', async () => {
+        const updatedStrap: Strap = { ...mockStrap, currentStepIndex: 1 };
+        vi.mocked(kanbanService).completeStep = vi.fn().mockResolvedValue(updatedStrap);
+
+        await useKanbanStore.getState().completeStep('STRAP-001');
+
+        expect(kanbanService.completeStep).toHaveBeenCalledWith('STRAP-001', undefined);
+      });
+
+      it('should revert optimistic update on API failure', async () => {
+        vi.mocked(kanbanService).completeStep = vi.fn().mockRejectedValue(
+          new Error('Insufficient inventory')
+        );
+
+        await expect(
+          useKanbanStore.getState().completeStep('STRAP-001')
+        ).rejects.toThrow();
+
+        // Verify strap was reverted to original state
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.currentStepIndex).toBe(0);
+      });
+    });
+
+    describe('blockStrap', () => {
+      it('should update strap status to Blocked (AC #4)', async () => {
+        const blockedStrap: Strap = {
+          ...mockStrap,
+          status: 'Blocked',
+          productionNotes: 'Missing tool',
+        };
+
+        vi.mocked(kanbanService).blockStrap = vi.fn().mockResolvedValue(blockedStrap);
+
+        await useKanbanStore.getState().blockStrap('STRAP-001', 'Missing tool');
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.status).toBe('Blocked');
+        expect(strap?.productionNotes).toContain('Missing tool');
+      });
+
+      it('should call API with correct parameters', async () => {
+        const blockedStrap: Strap = { ...mockStrap, status: 'Blocked' };
+        vi.mocked(kanbanService).blockStrap = vi.fn().mockResolvedValue(blockedStrap);
+
+        await useKanbanStore.getState().blockStrap('STRAP-001', 'Test reason');
+
+        expect(kanbanService.blockStrap).toHaveBeenCalledWith('STRAP-001', 'Test reason');
+      });
+    });
+
+    describe('unblockStrap', () => {
+      it('should update strap status from Blocked to InProgress (AC #4)', async () => {
+        const blockedStrap: Strap = { ...mockStrap, status: 'Blocked' };
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', blockedStrap]]),
+        });
+
+        const unblockedStrap: Strap = {
+          ...blockedStrap,
+          status: 'InProgress',
+        };
+
+        vi.mocked(kanbanService).unblockStrap = vi.fn().mockResolvedValue(unblockedStrap);
+
+        await useKanbanStore.getState().unblockStrap('STRAP-001', 'Issue resolved');
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.status).toBe('InProgress');
+      });
+
+      it('should call API with resolution notes', async () => {
+        const blockedStrap: Strap = { ...mockStrap, status: 'Blocked' };
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', blockedStrap]]),
+        });
+
+        vi.mocked(kanbanService).unblockStrap = vi.fn().mockResolvedValue(mockStrap);
+
+        await useKanbanStore.getState().unblockStrap('STRAP-001', 'Tool acquired');
+
+        expect(kanbanService.unblockStrap).toHaveBeenCalledWith('STRAP-001', 'Tool acquired');
+      });
+    });
+
+    describe('skipStep', () => {
+      it('should advance stepIndex without resource consumption (AC #5)', async () => {
+        const skippedStrap: Strap = {
+          ...mockStrap,
+          currentStepIndex: 1,
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date('2025-10-27T10:00:00Z'),
+              completedAt: new Date(),
+              completedBy: 'engineer-1',
+              notes: 'Step not applicable',
+              skipped: true,
+            },
+            {
+              stepIndex: 1,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+        };
+
+        vi.mocked(kanbanService).skipStep = vi.fn().mockResolvedValue(skippedStrap);
+
+        await useKanbanStore.getState().skipStep('STRAP-001', 'Step not applicable');
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.currentStepIndex).toBe(1);
+        expect(strap?.stepHistory[0].skipped).toBe(true);
+      });
+
+      it('should require reason parameter', async () => {
+        const skippedStrap: Strap = { ...mockStrap, currentStepIndex: 1 };
+        vi.mocked(kanbanService).skipStep = vi.fn().mockResolvedValue(skippedStrap);
+
+        await useKanbanStore.getState().skipStep('STRAP-001', 'Authorized skip');
+
+        expect(kanbanService.skipStep).toHaveBeenCalledWith('STRAP-001', 'Authorized skip');
+      });
+    });
+
+    describe('undoStep', () => {
+      it('should revert stepIndex to previous step (AC #6)', async () => {
+        const strapAtStep1: Strap = {
+          ...mockStrap,
+          currentStepIndex: 1,
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(Date.now() - 600000),
+              completedAt: new Date(Date.now() - 300000),
+              completedBy: 'user-1',
+              notes: null,
+            },
+            {
+              stepIndex: 1,
+              startedAt: new Date(Date.now() - 300000),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+        };
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', strapAtStep1]]),
+        });
+
+        const undoneStrap: Strap = {
+          ...strapAtStep1,
+          currentStepIndex: 0,
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(Date.now() - 600000),
+              completedAt: null,
+              completedBy: null,
+              notes: 'Undone: Need to redo',
+            },
+          ],
+        };
+
+        vi.mocked(kanbanService).undoStep = vi.fn().mockResolvedValue(undoneStrap);
+
+        await useKanbanStore.getState().undoStep('STRAP-001', 'Need to redo');
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.currentStepIndex).toBe(0);
+      });
+
+      it('should call API with reason', async () => {
+        const undoneStrap: Strap = { ...mockStrap };
+        vi.mocked(kanbanService).undoStep = vi.fn().mockResolvedValue(undoneStrap);
+
+        await useKanbanStore.getState().undoStep('STRAP-001', 'Incorrect assembly');
+
+        expect(kanbanService.undoStep).toHaveBeenCalledWith('STRAP-001', 'Incorrect assembly');
+      });
+    });
+
+    describe('WebSocket Event Handlers (AC #7)', () => {
+      it('should handle strap.step.completed event', () => {
+        const event: any = {
+          type: 'strap.step.completed',
+          strapUid: 'STRAP-001',
+          stepIndex: 1,
+          duration: 300000,
+          notes: 'Completed',
+          completedBy: 'user-1',
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleWebSocketEvent(event);
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.currentStepIndex).toBe(1);
+      });
+
+      it('should handle strap.blocked event', () => {
+        const event: any = {
+          type: 'strap.blocked',
+          strapUid: 'STRAP-001',
+          reason: 'Missing tool',
+          blockedBy: 'tech-1',
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleWebSocketEvent(event);
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.status).toBe('Blocked');
+      });
+
+      it('should handle strap.unblocked event', () => {
+        const blockedStrap: Strap = { ...mockStrap, status: 'Blocked' };
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', blockedStrap]]),
+        });
+
+        const event: any = {
+          type: 'strap.unblocked',
+          strapUid: 'STRAP-001',
+          notes: 'Resolved',
+          unblockedBy: 'tech-1',
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleWebSocketEvent(event);
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.status).toBe('InProgress');
+      });
+
+      it('should handle strap.step.skipped event', () => {
+        const event: any = {
+          type: 'strap.step.skipped',
+          strapUid: 'STRAP-001',
+          stepIndex: 1,
+          reason: 'Not applicable',
+          skippedBy: 'engineer-1',
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleWebSocketEvent(event);
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.currentStepIndex).toBe(1);
+      });
+
+      it('should handle strap.step.undone event', () => {
+        const strapAtStep1: Strap = { ...mockStrap, currentStepIndex: 1 };
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', strapAtStep1]]),
+        });
+
+        const event: any = {
+          type: 'strap.step.undone',
+          strapUid: 'STRAP-001',
+          fromStepIndex: 1,
+          toStepIndex: 0,
+          reason: 'Redo needed',
+          undoneBy: 'engineer-1',
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleWebSocketEvent(event);
+
+        const strap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(strap?.currentStepIndex).toBe(0);
+      });
+
+      it('should update strap state when receiving real-time events from other users', () => {
+        const originalStrap = mockStrap;
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', originalStrap]]),
+        });
+
+        // Simulate another user completing a step
+        const event: any = {
+          type: 'strap.step.completed',
+          strapUid: 'STRAP-001',
+          stepIndex: 1,
+          duration: 400000,
+          notes: 'Completed by other user',
+          completedBy: 'user-2',
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleWebSocketEvent(event);
+
+        const updatedStrap = useKanbanStore.getState().straps.get('STRAP-001');
+        expect(updatedStrap?.currentStepIndex).toBe(1);
+        expect(updatedStrap).not.toBe(originalStrap); // Verify new object
+      });
+    });
+  });
 });

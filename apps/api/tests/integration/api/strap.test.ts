@@ -594,4 +594,626 @@ describe('Strap/Kanban API', () => {
         .expect(400);
     });
   });
+
+  // Story 4.4 Tests - Task 18: Backend Integration Tests for Step Execution
+  describe('POST /api/v1/straps/:uid/complete-step - Story 4.4', () => {
+    let testComponent: any;
+    let testStrap: any;
+
+    beforeEach(async () => {
+      // Create test component
+      testComponent = await prisma.component.create({
+        data: {
+          sku: 'TEST-COMP-STEP',
+          name: 'Test Component for Step',
+          category: 'Other',
+          currentStock: 50,
+          reorderThreshold: 10,
+          unitOfMeasure: 'pcs',
+          unitCost: 5.0,
+          isActive: true,
+          createdBy: engineerUser.id,
+        },
+      });
+
+      // Create workflow with resource consumption step
+      const workflowWithConsumption = await prisma.workflow.create({
+        data: {
+          name: 'Test Step Execution Workflow',
+          version: 1,
+          productLine: 'Respiration',
+          description: 'Test workflow for step execution',
+          isActive: true,
+          isDefault: false,
+          createdBy: engineerUser.id,
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Assembly with Resources',
+              type: 'ResourceConsumption',
+              requiredComponents: [
+                {
+                  componentId: testComponent.id,
+                  quantity: 5,
+                  consumeOnComplete: true,
+                },
+              ],
+              estimatedDuration: 60,
+            },
+            {
+              id: 'step-2',
+              order: 1,
+              name: 'Final Testing',
+              type: 'QualityGate',
+              requiredComponents: [],
+              estimatedDuration: 30,
+            },
+          ],
+        },
+      });
+
+      // Create test strap at step 0
+      testStrap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-STEP-001',
+          workflowId: workflowWithConsumption.id,
+          workflowVersion: workflowWithConsumption.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: workflowWithConsumption,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(Date.now() - 300000), // 5 minutes ago
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(Date.now() - 300000),
+          createdBy: technicianUser.id,
+        },
+      });
+    });
+
+    afterEach(async () => {
+      if (testComponent) {
+        await prisma.component.delete({ where: { id: testComponent.id } }).catch(() => {});
+      }
+    });
+
+    it('should complete step successfully with resource consumption (AC #1, #2, #3)', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ notes: 'Assembly completed successfully' })
+        .expect(200);
+
+      expect(response.body.uid).toBe(testStrap.uid);
+      expect(response.body.currentStepIndex).toBe(1);
+      expect(response.body.stepHistory).toHaveLength(2);
+
+      // Verify step history includes duration
+      const completedStep = response.body.stepHistory[0];
+      expect(completedStep.completedAt).not.toBeNull();
+      expect(completedStep.completedBy).toBe(technicianUser.id);
+      expect(completedStep.notes).toBe('Assembly completed successfully');
+      expect(completedStep.duration).toBeGreaterThan(0);
+
+      // Verify inventory was consumed
+      const component = await prisma.component.findUnique({
+        where: { id: testComponent.id },
+      });
+      expect(component?.currentStock).toBe(45); // 50 - 5
+    });
+
+    it('should fail when strap is blocked', async () => {
+      await prisma.strap.update({
+        where: { uid: testStrap.uid },
+        data: { status: 'Blocked' },
+      });
+
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({})
+        .expect(409);
+    });
+
+    it('should mark strap as Complete on final step', async () => {
+      // Move to final step first
+      await prisma.strap.update({
+        where: { uid: testStrap.uid },
+        data: { currentStepIndex: 1 },
+      });
+
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({})
+        .expect(200);
+
+      expect(response.body.status).toBe('Complete');
+      expect(response.body.completedAt).not.toBeNull();
+    });
+
+    it('should fail with insufficient inventory', async () => {
+      await prisma.component.update({
+        where: { id: testComponent.id },
+        data: { currentStock: 2 }, // Less than required 5
+      });
+
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({})
+        .expect(422);
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+        .send({})
+        .expect(401);
+    });
+  });
+
+  describe('POST /api/v1/straps/:uid/block - Story 4.4', () => {
+    let testStrap: any;
+
+    beforeEach(async () => {
+      testStrap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-BLOCK-001',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+    });
+
+    it('should block strap with reason (AC #4)', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/block`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ reason: 'Missing tool for assembly' })
+        .expect(200);
+
+      expect(response.body.uid).toBe(testStrap.uid);
+      expect(response.body.status).toBe('Blocked');
+      expect(response.body.productionNotes).toContain('Missing tool for assembly');
+
+      // Verify step history has block event
+      const stepHistory = response.body.stepHistory;
+      const blockEvent = stepHistory[stepHistory.length - 1];
+      expect(blockEvent.blockReason).toBe('Missing tool for assembly');
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/block`)
+        .send({ reason: 'Test reason' })
+        .expect(401);
+    });
+
+    it('should validate reason is required', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/block`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({})
+        .expect(400);
+    });
+  });
+
+  describe('POST /api/v1/straps/:uid/unblock - Story 4.4', () => {
+    let blockedStrap: any;
+
+    beforeEach(async () => {
+      blockedStrap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-UNBLOCK-001',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'Blocked',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+              blockReason: 'Missing component',
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+          productionNotes: 'Blocked: Missing component',
+        },
+      });
+    });
+
+    it('should unblock strap with notes (AC #4)', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${blockedStrap.uid}/unblock`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ notes: 'Component received, resuming work' })
+        .expect(200);
+
+      expect(response.body.uid).toBe(blockedStrap.uid);
+      expect(response.body.status).toBe('InProgress');
+
+      // Verify unblock event in step history
+      const stepHistory = response.body.stepHistory;
+      const unblockEvent = stepHistory[stepHistory.length - 1];
+      expect(unblockEvent.notes).toContain('Component received');
+    });
+
+    it('should fail if strap is not blocked', async () => {
+      await prisma.strap.update({
+        where: { uid: blockedStrap.uid },
+        data: { status: 'InProgress' },
+      });
+
+      await request(app)
+        .post(`/api/v1/straps/${blockedStrap.uid}/unblock`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ notes: 'Test' })
+        .expect(400);
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${blockedStrap.uid}/unblock`)
+        .send({ notes: 'Test' })
+        .expect(401);
+    });
+  });
+
+  describe('POST /api/v1/straps/:uid/skip-step - Story 4.4', () => {
+    let testStrap: any;
+
+    beforeEach(async () => {
+      testStrap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-SKIP-001',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+    });
+
+    it('should allow engineer to skip step with reason (AC #5)', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/skip-step`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ reason: 'Step not applicable for this unit' })
+        .expect(200);
+
+      expect(response.body.uid).toBe(testStrap.uid);
+      expect(response.body.currentStepIndex).toBe(1);
+
+      // Verify skip flag in step history
+      const stepHistory = response.body.stepHistory;
+      const skippedStep = stepHistory[0];
+      expect(skippedStep.skipped).toBe(true);
+      expect(skippedStep.notes).toContain('Step not applicable');
+    });
+
+    it('should allow admin to skip step', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/skip-step`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'Administrative override' })
+        .expect(200);
+    });
+
+    it('should deny technician from skipping step (AC #5)', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/skip-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ reason: 'Test' })
+        .expect(403);
+    });
+
+    it('should validate reason is required', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/skip-step`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({})
+        .expect(400);
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/skip-step`)
+        .send({ reason: 'Test' })
+        .expect(401);
+    });
+  });
+
+  describe('POST /api/v1/straps/:uid/undo-step - Story 4.4', () => {
+    let testComponent: any;
+    let testStrap: any;
+
+    beforeEach(async () => {
+      // Create test component
+      testComponent = await prisma.component.create({
+        data: {
+          sku: 'TEST-COMP-UNDO',
+          name: 'Test Component for Undo',
+          category: 'Other',
+          currentStock: 50,
+          reorderThreshold: 10,
+          unitOfMeasure: 'pcs',
+          unitCost: 5.0,
+          isActive: true,
+          createdBy: engineerUser.id,
+        },
+      });
+
+      // Create workflow
+      const workflowForUndo = await prisma.workflow.create({
+        data: {
+          name: 'Test Undo Workflow',
+          version: 1,
+          productLine: 'Respiration',
+          description: 'Test workflow for undo',
+          isActive: true,
+          isDefault: false,
+          createdBy: engineerUser.id,
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Assembly',
+              type: 'ResourceConsumption',
+              requiredComponents: [
+                {
+                  componentId: testComponent.id,
+                  quantity: 3,
+                  consumeOnComplete: true,
+                },
+              ],
+              estimatedDuration: 60,
+            },
+            {
+              id: 'step-2',
+              order: 1,
+              name: 'Testing',
+              type: 'QualityGate',
+              requiredComponents: [],
+              estimatedDuration: 30,
+            },
+          ],
+        },
+      });
+
+      // Create strap at step 1 (just completed step 0)
+      testStrap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-UNDO-001',
+          workflowId: workflowForUndo.id,
+          workflowVersion: workflowForUndo.version,
+          currentStepIndex: 1,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: workflowForUndo,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(Date.now() - 600000), // 10 minutes ago
+              completedAt: new Date(Date.now() - 300000), // 5 minutes ago (within 30 min window)
+              completedBy: technicianUser.id,
+              notes: 'Step completed',
+              duration: 300000,
+            },
+            {
+              stepIndex: 1,
+              startedAt: new Date(Date.now() - 300000),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(Date.now() - 600000),
+          createdBy: technicianUser.id,
+        },
+      });
+
+      // Simulate inventory consumption
+      await prisma.component.update({
+        where: { id: testComponent.id },
+        data: { currentStock: 47 }, // 50 - 3
+      });
+
+      await prisma.inventoryAdjustment.create({
+        data: {
+          componentId: testComponent.id,
+          adjustmentType: 'Consumption',
+          previousQuantity: 50,
+          newQuantity: 47,
+          quantity: -3,
+          reason: 'Step 0 completion',
+          relatedStrapId: testStrap.uid,
+          performedBy: technicianUser.id,
+          performedAt: new Date(Date.now() - 300000),
+        },
+      });
+    });
+
+    afterEach(async () => {
+      if (testComponent) {
+        await prisma.component.delete({ where: { id: testComponent.id } }).catch(() => {});
+      }
+    });
+
+    it('should undo step within time window with inventory reversal (AC #6)', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/undo-step`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ reason: 'Incorrect assembly, need to redo' })
+        .expect(200);
+
+      expect(response.body.uid).toBe(testStrap.uid);
+      expect(response.body.currentStepIndex).toBe(0);
+
+      // Verify undo event in step history
+      const stepHistory = response.body.stepHistory;
+      expect(stepHistory[stepHistory.length - 1].notes).toContain('Incorrect assembly');
+
+      // Verify inventory was restored
+      const component = await prisma.component.findUnique({
+        where: { id: testComponent.id },
+      });
+      expect(component?.currentStock).toBe(50); // 47 + 3 restored
+    });
+
+    it('should fail when outside time window (AC #6)', async () => {
+      // Update step history to be 45 minutes ago (outside 30 min default window)
+      await prisma.strap.update({
+        where: { uid: testStrap.uid },
+        data: {
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(Date.now() - 3000000), // 50 minutes ago
+              completedAt: new Date(Date.now() - 2700000), // 45 minutes ago (outside window)
+              completedBy: technicianUser.id,
+              notes: 'Step completed',
+              duration: 300000,
+            },
+            {
+              stepIndex: 1,
+              startedAt: new Date(Date.now() - 2700000),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+        },
+      });
+
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/undo-step`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ reason: 'Too late to undo' })
+        .expect(422);
+    });
+
+    it('should require authentication', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/undo-step`)
+        .send({ reason: 'Test' })
+        .expect(401);
+    });
+
+    it('should validate reason is required', async () => {
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/undo-step`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({})
+        .expect(400);
+    });
+  });
+
+  describe('WebSocket Event Broadcasting - Story 4.4', () => {
+    let testStrap: any;
+
+    beforeEach(async () => {
+      testStrap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-WS-001',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+    });
+
+    it('should broadcast step completion event (AC #7)', async () => {
+      // Note: Full WebSocket testing would require socket.io-client
+      // This test verifies the endpoint succeeds (broadcasting is tested in unit tests)
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({})
+        .expect(200);
+
+      expect(response.body).toBeDefined();
+    });
+
+    it('should broadcast block event (AC #7)', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/block`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ reason: 'Test block' })
+        .expect(200);
+
+      expect(response.body.status).toBe('Blocked');
+    });
+
+    it('should broadcast skip event (AC #7)', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/skip-step`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ reason: 'Test skip' })
+        .expect(200);
+
+      expect(response.body.currentStepIndex).toBe(1);
+    });
+  });
 });

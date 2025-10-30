@@ -14,10 +14,12 @@ import {
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
   Schedule as ScheduleIcon,
+  AccessTime as AccessTimeIcon,
 } from '@mui/icons-material';
 import { useDraggable } from '@dnd-kit/core';
 import type { Strap, WorkflowStep } from '@shared/types';
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow, formatDuration, intervalToDuration } from 'date-fns';
+import { StepActionMenu } from './StepActionMenu';
 
 interface StrapCardProps {
   strap: Strap;
@@ -126,6 +128,7 @@ export const StrapCard: React.FC<StrapCardProps> = ({
 }) => {
   const [elapsedTime, setElapsedTime] = useState<string>('');
   const [elapsedMinutes, setElapsedMinutes] = useState<number>(0);
+  const [stepDuration, setStepDuration] = useState<string | null>(null);
 
   // Setup draggable (only for non-overlay cards)
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
@@ -143,7 +146,7 @@ export const StrapCard: React.FC<StrapCardProps> = ({
       }
     : undefined;
 
-  // Calculate elapsed time for current step
+  // Calculate elapsed time for current step and step duration (AC #2)
   useEffect(() => {
     const updateElapsedTime = () => {
       const currentStepHistory = strap.stepHistory.find(
@@ -161,6 +164,16 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           (Date.now() - new Date(currentStepHistory.startedAt).getTime()) / 60000
         );
         setElapsedMinutes(minutes);
+
+        // Calculate step duration from stepHistory (AC #2)
+        const durationMs = Date.now() - new Date(currentStepHistory.startedAt).getTime();
+        const duration = intervalToDuration({ start: 0, end: durationMs });
+        const formatted = formatDuration(duration, {
+          format: ['hours', 'minutes'],
+          zero: false,
+          delimiter: ' ',
+        });
+        setStepDuration(formatted || '< 1 minute');
       } else {
         // Fallback to strap startedAt
         const elapsed = formatDistanceToNow(new Date(strap.startedAt), {
@@ -172,6 +185,7 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           (Date.now() - new Date(strap.startedAt).getTime()) / 60000
         );
         setElapsedMinutes(minutes);
+        setStepDuration(null);
       }
     };
 
@@ -212,7 +226,7 @@ export const StrapCard: React.FC<StrapCardProps> = ({
       }}
     >
       <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-        {/* Header - UID and Priority */}
+        {/* Header - UID, Priority, and Action Menu */}
         <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
           <Typography
             variant="subtitle2"
@@ -223,14 +237,23 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           >
             {strap.uid}
           </Typography>
-          {strap.priority !== 'Normal' && (
-            <Chip
-              label={strap.priority}
-              size="small"
-              color={getPriorityChipColor(strap.priority)}
-              sx={{ height: 20, fontSize: '0.7rem' }}
-            />
-          )}
+          <Stack direction="row" spacing={0.5} alignItems="center">
+            {strap.priority !== 'Normal' && (
+              <Chip
+                label={strap.priority}
+                size="small"
+                color={getPriorityChipColor(strap.priority)}
+                sx={{ height: 20, fontSize: '0.7rem' }}
+              />
+            )}
+            {!isDragOverlay && (
+              <StepActionMenu
+                strap={strap}
+                stepName={workflowStep.name}
+                undoTimeWindowMinutes={30}
+              />
+            )}
+          </Stack>
         </Box>
 
         {/* Product Line */}
@@ -238,7 +261,7 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           {productLine}
         </Typography>
 
-        {/* Status and Time */}
+        {/* Status and Time - Story 4.4 AC #2: Step Duration Display */}
         <Stack direction="row" spacing={0.5} alignItems="center" mb={1}>
           <ScheduleIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
           <Typography variant="caption" color="text.secondary">
@@ -250,6 +273,43 @@ export const StrapCard: React.FC<StrapCardProps> = ({
             </Tooltip>
           )}
         </Stack>
+
+        {/* Current Step Duration with Color Coding (AC #2) */}
+        {stepDuration && workflowStep.estimatedDuration && (
+          <Stack direction="row" spacing={0.5} alignItems="center" mb={1}>
+            <AccessTimeIcon
+              sx={{
+                fontSize: 14,
+                color:
+                  elapsedMinutes > workflowStep.estimatedDuration * 2
+                    ? 'error.main'
+                    : elapsedMinutes > workflowStep.estimatedDuration
+                    ? 'warning.main'
+                    : 'success.main',
+              }}
+            />
+            <Tooltip
+              title={`Estimated: ${Math.floor(workflowStep.estimatedDuration / 60)}h ${
+                workflowStep.estimatedDuration % 60
+              }m`}
+            >
+              <Typography
+                variant="caption"
+                sx={{
+                  color:
+                    elapsedMinutes > workflowStep.estimatedDuration * 2
+                      ? 'error.main'
+                      : elapsedMinutes > workflowStep.estimatedDuration
+                      ? 'warning.main'
+                      : 'success.main',
+                  fontWeight: elapsedMinutes > workflowStep.estimatedDuration ? 'bold' : 'normal',
+                }}
+              >
+                Step: {stepDuration}
+              </Typography>
+            </Tooltip>
+          </Stack>
+        )}
 
         {/* Components and PCB Indicators */}
         <Stack direction="row" spacing={1} alignItems="center">

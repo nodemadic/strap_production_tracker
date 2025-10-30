@@ -2,6 +2,7 @@
  * Unit Tests for Strap Service
  * Story 4.1: Kanban Board Interface - Tasks 2, 3
  * Story 4.2: Strap Creation and Initialization
+ * Story 4.4: Production Step Execution - Task 17
  */
 
 import {
@@ -10,6 +11,11 @@ import {
   generateStrapUID,
   checkInventoryAvailability,
   preAllocateComponents,
+  completeStep,
+  blockStrap,
+  unblockStrap,
+  skipStep,
+  undoStep,
 } from '../../../src/services/strap.service';
 import { prisma } from '../../../src/utils/prisma';
 import { AppError } from '../../../src/utils/errors';
@@ -732,6 +738,553 @@ describe('Strap Service', () => {
       expect(result.failed[0].error).toBe('Missing required fields');
       expect(result.failed[1].error).toBe('Missing required fields');
       expect(result.successful).toHaveLength(0);
+    });
+  });
+
+  // Story 4.4: Step Execution Tests - Task 17
+  describe('completeStep - Story 4.4', () => {
+    let mockWorkflow: any;
+    let mockStrap: any;
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+
+      mockWorkflow = {
+        steps: [
+          { id: 'step-0', order: 0, name: 'Assembly', type: 'ResourceConsumption', requiredComponents: [{ componentId: 'comp-1', quantity: 1, consumeOnComplete: true }], estimatedDuration: 600 },
+          { id: 'step-1', order: 1, name: 'Testing', type: 'Manual', requiredComponents: [], estimatedDuration: 300 },
+          { id: 'step-2', order: 2, name: 'Final QC', type: 'QualityGate', requiredComponents: [], estimatedDuration: 180 },
+        ],
+      };
+
+      mockStrap = {
+        uid: 'STR-2024-001',
+        workflowId: 'workflow-1',
+        workflowVersion: 1,
+        currentStepIndex: 0,
+        status: 'InProgress',
+        priority: 'Normal',
+        components: [],
+        pcbId: null,
+        orderId: null,
+        productionNotes: null,
+        assignedTo: null,
+        stepHistory: [{
+          stepIndex: 0,
+          startedAt: new Date(Date.now() - 600000), // Started 10 minutes ago
+          completedAt: null,
+          completedBy: null,
+          notes: null,
+        }],
+        scrapReason: null,
+        startedAt: new Date(),
+        completedAt: null,
+        scrappedAt: null,
+        createdBy: 'user-1',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        workflowSnapshot: mockWorkflow,
+      };
+
+      // Mock inventory service
+      jest.mock('../../../src/services/inventory.service', () => ({
+        consumeStepResources: jest.fn().mockResolvedValue(undefined),
+        revertStepConsumption: jest.fn().mockResolvedValue(undefined),
+      }));
+    });
+
+    it('should complete step successfully with resource consumption (AC #1)', async () => {
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(mockStrap),
+            update: jest.fn().mockResolvedValue({
+              ...mockStrap,
+              currentStepIndex: 1,
+              stepHistory: [
+                { ...mockStrap.stepHistory[0], completedAt: new Date(), completedBy: 'user-123', duration: 600000 },
+                { stepIndex: 1, startedAt: new Date(), completedAt: null, completedBy: null, notes: null },
+              ],
+            }),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      const result = await completeStep('STR-2024-001', 'Test notes', undefined, 'user-123');
+
+      expect(result.currentStepIndex).toBe(1);
+      expect(result.status).toBe('InProgress');
+    });
+
+    it('should calculate and record step duration (AC #2)', async () => {
+      const completeStep = require('../../../src/services/strap.service').completeStep;
+
+      const startTime = Date.now() - 900000; // Started 15 minutes ago
+      const strapWithTiming = {
+        ...mockStrap,
+        stepHistory: [{
+          stepIndex: 0,
+          startedAt: new Date(startTime),
+          completedAt: null,
+          completedBy: null,
+          notes: null,
+        }],
+      };
+
+      let capturedStepHistory: any;
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(strapWithTiming),
+            update: jest.fn().mockImplementation(({ data }) => {
+              capturedStepHistory = data.stepHistory;
+              return Promise.resolve({
+                ...strapWithTiming,
+                currentStepIndex: 1,
+                stepHistory: data.stepHistory,
+              });
+            }),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      await completeStep('STR-2024-001', undefined, undefined, 'user-123');
+
+      // Check that duration was calculated
+      expect(capturedStepHistory[0].duration).toBeGreaterThan(0);
+      expect(capturedStepHistory[0].duration).toBeLessThanOrEqual(900000 + 1000); // Allow 1s margin
+    });
+
+    it('should save notes in stepHistory (AC #3)', async () => {
+      const completeStep = require('../../../src/services/strap.service').completeStep;
+
+      let capturedStepHistory: any;
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(mockStrap),
+            update: jest.fn().mockImplementation(({ data }) => {
+              capturedStepHistory = data.stepHistory;
+              return Promise.resolve({
+                ...mockStrap,
+                currentStepIndex: 1,
+                stepHistory: data.stepHistory,
+              });
+            }),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      const testNotes = 'Component installed successfully';
+      await completeStep('STR-2024-001', testNotes, undefined, 'user-123');
+
+      expect(capturedStepHistory[0].notes).toBe(testNotes);
+    });
+
+    it('should fail when strap is blocked', async () => {
+      const completeStep = require('../../../src/services/strap.service').completeStep;
+
+      const blockedStrap = { ...mockStrap, status: 'Blocked', productionNotes: 'Missing component' };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(blockedStrap),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      await expect(completeStep('STR-2024-001', undefined, undefined, 'user-123')).rejects.toThrow(AppError);
+      await expect(completeStep('STR-2024-001', undefined, undefined, 'user-123')).rejects.toMatchObject({
+        statusCode: 409,
+        message: expect.stringContaining('blocked'),
+      });
+    });
+
+    it('should mark strap as Complete on final step', async () => {
+      const completeStep = require('../../../src/services/strap.service').completeStep;
+
+      const finalStepStrap = {
+        ...mockStrap,
+        currentStepIndex: 2, // Last step
+        stepHistory: [{
+          stepIndex: 2,
+          startedAt: new Date(),
+          completedAt: null,
+          completedBy: null,
+          notes: null,
+        }],
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(finalStepStrap),
+            update: jest.fn().mockResolvedValue({
+              ...finalStepStrap,
+              status: 'Complete',
+              completedAt: new Date(),
+            }),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      const result = await completeStep('STR-2024-001', undefined, undefined, 'user-123');
+
+      expect(result.status).toBe('Complete');
+      expect(result.completedAt).toBeDefined();
+    });
+  });
+
+  describe('blockStrap - Story 4.4', () => {
+    const mockStrap = {
+      uid: 'STR-2024-001',
+      workflowId: 'workflow-1',
+      workflowVersion: 1,
+      currentStepIndex: 0,
+      status: 'InProgress',
+      priority: 'Normal',
+      components: [],
+      pcbId: null,
+      orderId: null,
+      productionNotes: null,
+      assignedTo: null,
+      stepHistory: [{
+        stepIndex: 0,
+        startedAt: new Date(),
+        completedAt: null,
+        completedBy: null,
+        notes: null,
+      }],
+      scrapReason: null,
+      startedAt: new Date(),
+      completedAt: null,
+      scrappedAt: null,
+      createdBy: 'user-1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      workflowSnapshot: { steps: [] },
+    };
+
+    it('should update status to Blocked and record reason (AC #4)', async () => {
+      const blockStrap = require('../../../src/services/strap.service').blockStrap;
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({
+        ...mockStrap,
+        status: 'Blocked',
+        productionNotes: 'Missing PCB',
+      });
+
+      const result = await blockStrap('STR-2024-001', 'Missing PCB', 'user-123');
+
+      expect(result.status).toBe('Blocked');
+      expect(result.productionNotes).toBe('Missing PCB');
+    });
+
+    it('should throw error when strap not found', async () => {
+      const blockStrap = require('../../../src/services/strap.service').blockStrap;
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(null);
+
+      await expect(blockStrap('INVALID-UID', 'Test reason', 'user-123')).rejects.toThrow(AppError);
+      await expect(blockStrap('INVALID-UID', 'Test reason', 'user-123')).rejects.toMatchObject({
+        statusCode: 404,
+      });
+    });
+  });
+
+  describe('unblockStrap - Story 4.4', () => {
+    const mockBlockedStrap = {
+      uid: 'STR-2024-001',
+      workflowId: 'workflow-1',
+      workflowVersion: 1,
+      currentStepIndex: 0,
+      status: 'Blocked',
+      priority: 'Normal',
+      components: [],
+      pcbId: null,
+      orderId: null,
+      productionNotes: 'Missing PCB',
+      assignedTo: null,
+      stepHistory: [{
+        stepIndex: 0,
+        startedAt: new Date(),
+        completedAt: null,
+        completedBy: null,
+        notes: null,
+        blockReason: 'Missing PCB',
+      }],
+      scrapReason: null,
+      startedAt: new Date(),
+      completedAt: null,
+      scrappedAt: null,
+      createdBy: 'user-1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      workflowSnapshot: { steps: [] },
+    };
+
+    it('should change status from Blocked to InProgress (AC #4)', async () => {
+      const unblockStrap = require('../../../src/services/strap.service').unblockStrap;
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockBlockedStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({
+        ...mockBlockedStrap,
+        status: 'InProgress',
+      });
+
+      const result = await unblockStrap('STR-2024-001', 'PCB now available', 'user-123');
+
+      expect(result.status).toBe('InProgress');
+    });
+
+    it('should fail when strap is not blocked', async () => {
+      const unblockStrap = require('../../../src/services/strap.service').unblockStrap;
+
+      const inProgressStrap = { ...mockBlockedStrap, status: 'InProgress' };
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(inProgressStrap);
+
+      await expect(unblockStrap('STR-2024-001', 'Test notes', 'user-123')).rejects.toThrow(AppError);
+      await expect(unblockStrap('STR-2024-001', 'Test notes', 'user-123')).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('not blocked'),
+      });
+    });
+  });
+
+  describe('skipStep - Story 4.4', () => {
+    const mockWorkflow = {
+      steps: [
+        { id: 'step-0', order: 0, name: 'Assembly', type: 'Manual' },
+        { id: 'step-1', order: 1, name: 'Testing', type: 'Manual' },
+      ],
+    };
+
+    const mockStrap = {
+      uid: 'STR-2024-001',
+      workflowId: 'workflow-1',
+      workflowVersion: 1,
+      currentStepIndex: 0,
+      status: 'InProgress',
+      priority: 'Normal',
+      components: [],
+      pcbId: null,
+      orderId: null,
+      productionNotes: null,
+      assignedTo: null,
+      stepHistory: [{
+        stepIndex: 0,
+        startedAt: new Date(),
+        completedAt: null,
+        completedBy: null,
+        notes: null,
+      }],
+      scrapReason: null,
+      startedAt: new Date(),
+      completedAt: null,
+      scrappedAt: null,
+      createdBy: 'user-1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      workflowSnapshot: mockWorkflow,
+    };
+
+    it('should advance without resource consumption (AC #5)', async () => {
+      const skipStep = require('../../../src/services/strap.service').skipStep;
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({
+        ...mockStrap,
+        currentStepIndex: 1,
+      });
+
+      const result = await skipStep('STR-2024-001', 'Equipment unavailable', 'user-123', 'Engineer');
+
+      expect(result.currentStepIndex).toBe(1);
+    });
+
+    it('should fail without proper authorization (AC #5)', async () => {
+      const skipStep = require('../../../src/services/strap.service').skipStep;
+
+      await expect(skipStep('STR-2024-001', 'Test reason', 'user-123', 'Technician')).rejects.toThrow(AppError);
+      await expect(skipStep('STR-2024-001', 'Test reason', 'user-123', 'Technician')).rejects.toMatchObject({
+        statusCode: 403,
+        message: expect.stringContaining('Engineer or Admin'),
+      });
+    });
+
+    it('should allow Engineer role to skip step', async () => {
+      const skipStep = require('../../../src/services/strap.service').skipStep;
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({
+        ...mockStrap,
+        currentStepIndex: 1,
+      });
+
+      const result = await skipStep('STR-2024-001', 'Test skip', 'user-123', 'Engineer');
+      expect(result).toBeDefined();
+    });
+
+    it('should allow Admin role to skip step', async () => {
+      const skipStep = require('../../../src/services/strap.service').skipStep;
+
+      (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({
+        ...mockStrap,
+        currentStepIndex: 1,
+      });
+
+      const result = await skipStep('STR-2024-001', 'Test skip', 'user-123', 'Admin');
+      expect(result).toBeDefined();
+    });
+  });
+
+  describe('undoStep - Story 4.4', () => {
+    const mockWorkflow = {
+      steps: [
+        { id: 'step-0', order: 0, name: 'Assembly', type: 'ResourceConsumption', requiredComponents: [{ componentId: 'comp-1', quantity: 1, consumeOnComplete: true }] },
+        { id: 'step-1', order: 1, name: 'Testing', type: 'Manual' },
+      ],
+    };
+
+    const mockStrap = {
+      uid: 'STR-2024-001',
+      workflowId: 'workflow-1',
+      workflowVersion: 1,
+      currentStepIndex: 1,
+      status: 'InProgress',
+      priority: 'Normal',
+      components: [],
+      pcbId: null,
+      orderId: null,
+      productionNotes: null,
+      assignedTo: null,
+      stepHistory: [
+        {
+          stepIndex: 0,
+          startedAt: new Date(Date.now() - 900000),
+          completedAt: new Date(Date.now() - 300000), // Completed 5 minutes ago
+          completedBy: 'user-123',
+          notes: null,
+        },
+        {
+          stepIndex: 1,
+          startedAt: new Date(Date.now() - 300000),
+          completedAt: null,
+          completedBy: null,
+          notes: null,
+        },
+      ],
+      scrapReason: null,
+      startedAt: new Date(),
+      completedAt: null,
+      scrappedAt: null,
+      createdBy: 'user-1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      workflowSnapshot: mockWorkflow,
+    };
+
+    beforeEach(() => {
+      process.env.UNDO_TIME_WINDOW_MINUTES = '30';
+      jest.clearAllMocks();
+      // Mock inventory service
+      jest.mock('../../../src/services/inventory.service', () => ({
+        revertStepConsumption: jest.fn().mockResolvedValue(undefined),
+      }));
+    });
+
+    it('should revert inventory and stepIndex (AC #6)', async () => {
+      const undoStep = require('../../../src/services/strap.service').undoStep;
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(mockStrap),
+            update: jest.fn().mockResolvedValue({
+              ...mockStrap,
+              currentStepIndex: 0,
+            }),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      const result = await undoStep('STR-2024-001', 'Mistake in assembly', 'user-123');
+
+      expect(result.currentStepIndex).toBe(0);
+    });
+
+    it('should fail when outside time window (AC #6)', async () => {
+      const undoStep = require('../../../src/services/strap.service').undoStep;
+
+      const oldStrap = {
+        ...mockStrap,
+        stepHistory: [
+          {
+            stepIndex: 0,
+            startedAt: new Date(Date.now() - 7200000),
+            completedAt: new Date(Date.now() - 3600000), // Completed 60 minutes ago (outside 30 min window)
+            completedBy: 'user-123',
+            notes: null,
+          },
+          {
+            stepIndex: 1,
+            startedAt: new Date(Date.now() - 3600000),
+            completedAt: null,
+            completedBy: null,
+            notes: null,
+          },
+        ],
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(oldStrap),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      await expect(undoStep('STR-2024-001', 'Test undo', 'user-123')).rejects.toThrow(AppError);
+      await expect(undoStep('STR-2024-001', 'Test undo', 'user-123')).rejects.toMatchObject({
+        statusCode: 422,
+        message: expect.stringContaining('Time window expired'),
+      });
+    });
+
+    it('should fail when at step 0', async () => {
+      const undoStep = require('../../../src/services/strap.service').undoStep;
+
+      const step0Strap = {
+        ...mockStrap,
+        currentStepIndex: 0,
+      };
+
+      (prisma.$transaction as jest.Mock).mockImplementation(async (callback) => {
+        const mockTx = {
+          strap: {
+            findUnique: jest.fn().mockResolvedValue(step0Strap),
+          },
+        };
+        return callback(mockTx);
+      });
+
+      await expect(undoStep('STR-2024-001', 'Test undo', 'user-123')).rejects.toThrow(AppError);
+      await expect(undoStep('STR-2024-001', 'Test undo', 'user-123')).rejects.toMatchObject({
+        statusCode: 400,
+        message: expect.stringContaining('first step'),
+      });
     });
   });
 });

@@ -202,3 +202,163 @@ export class InventoryService {
     }));
   }
 }
+
+/**
+ * Story 4.4: Production Step Execution - Task 5
+ * Export functions for use in strap.service.ts
+ */
+
+/**
+ * Consume resources for a workflow step
+ * AC #1
+ */
+export async function consumeStepResources(
+  step: any,
+  strapUid: string,
+  consumptionOverrides: Record<string, number> | undefined,
+  tx: any
+): Promise<void> {
+  const requiredComponents = step.requiredComponents || [];
+
+  for (const requirement of requiredComponents) {
+    // Only consume if consumeOnComplete is true
+    if (!requirement.consumeOnComplete) {
+      continue;
+    }
+
+    const componentId = requirement.componentId;
+    let quantity = requirement.quantity;
+
+    // Apply overrides if provided
+    if (consumptionOverrides && consumptionOverrides[componentId] !== undefined) {
+      quantity = consumptionOverrides[componentId];
+    }
+
+    // Use SELECT FOR UPDATE to lock the row
+    const result = await tx.$queryRaw<{ id: string; current_stock: bigint }[]>`
+      SELECT id, current_stock
+      FROM components
+      WHERE id = ${componentId}
+      FOR UPDATE
+    `;
+
+    const component = result[0];
+    if (!component) {
+      throw new AppError(`Component ${componentId} not found`, 404);
+    }
+
+    const currentStock = Number(component.current_stock);
+    if (currentStock < quantity) {
+      // Get component name for better error message
+      const comp = await tx.component.findUnique({
+        where: { id: componentId },
+        select: { name: true },
+      });
+      throw new AppError(
+        `Cannot complete step: Insufficient inventory for component ${comp?.name || componentId}. Required: ${quantity}, Available: ${currentStock}`,
+        422
+      );
+    }
+
+    // Decrement stock
+    await tx.component.update({
+      where: { id: componentId },
+      data: {
+        currentStock: currentStock - quantity,
+        updatedAt: new Date(),
+      },
+    });
+
+    // Create inventory adjustment record
+    await tx.inventoryAdjustment.create({
+      data: {
+        componentId,
+        adjustmentType: 'Consumption',
+        previousQuantity: currentStock,
+        newQuantity: currentStock - quantity,
+        quantity,
+        reason: `Step completion for strap ${strapUid}`,
+        relatedStrapId: strapUid,
+        performedAt: new Date(),
+        performedBy: 'system', // Will be updated by controller to actual user
+      },
+    });
+  }
+}
+
+/**
+ * Revert resource consumption for a workflow step (used in undo)
+ * AC #6
+ */
+export async function revertStepConsumption(
+  step: any,
+  strapUid: string,
+  tx: any
+): Promise<void> {
+  const requiredComponents = step.requiredComponents || [];
+
+  for (const requirement of requiredComponents) {
+    // Only revert if it was consumed on complete
+    if (!requirement.consumeOnComplete) {
+      continue;
+    }
+
+    const componentId = requirement.componentId;
+
+    // Find the consumption adjustment to revert
+    const adjustment = await tx.inventoryAdjustment.findFirst({
+      where: {
+        componentId,
+        relatedStrapId: strapUid,
+        adjustmentType: 'Consumption',
+      },
+      orderBy: { performedAt: 'desc' },
+    });
+
+    if (!adjustment) {
+      // No adjustment found, skip
+      continue;
+    }
+
+    const quantity = Number(adjustment.quantity);
+
+    // Use SELECT FOR UPDATE to lock the row
+    const result = await tx.$queryRaw<{ id: string; current_stock: bigint }[]>`
+      SELECT id, current_stock
+      FROM components
+      WHERE id = ${componentId}
+      FOR UPDATE
+    `;
+
+    const component = result[0];
+    if (!component) {
+      throw new AppError(`Component ${componentId} not found`, 404);
+    }
+
+    const currentStock = Number(component.current_stock);
+
+    // Increment stock (revert consumption)
+    await tx.component.update({
+      where: { id: componentId },
+      data: {
+        currentStock: currentStock + quantity,
+        updatedAt: new Date(),
+      },
+    });
+
+    // Create reversal adjustment record
+    await tx.inventoryAdjustment.create({
+      data: {
+        componentId,
+        adjustmentType: 'Increment',
+        previousQuantity: currentStock,
+        newQuantity: currentStock + quantity,
+        quantity,
+        reason: `Step undo for strap ${strapUid}`,
+        relatedStrapId: strapUid,
+        performedAt: new Date(),
+        performedBy: 'system', // Will be updated by controller to actual user
+      },
+    });
+  }
+}
