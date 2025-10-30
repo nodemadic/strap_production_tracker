@@ -17,7 +17,10 @@ import {
   blockStrapHandler,
   unblockStrapHandler,
   skipStepHandler,
-  undoStepHandler
+  undoStepHandler,
+  completeStrap as completeStrapHandler,
+  quarantineStrap as quarantineStrapHandler,
+  getFinishedInventory as getFinishedInventoryHandler
 } from '../../controllers/strap.controller';
 
 const router = Router();
@@ -61,6 +64,20 @@ router.post(
   authenticate,
   authorize(['Technician', 'Engineer', 'Admin']),
   bulkAssignPCBsHandler
+);
+
+/**
+ * GET /v1/straps/finished
+ * Get finished inventory with filtering
+ * Story 4.5: Strap Completion and Inventory Entry - AC #3, #5
+ * Authorization: All authenticated users can view finished inventory
+ * IMPORTANT: Must come BEFORE /:uid routes to avoid path conflicts
+ */
+router.get(
+  '/finished',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'OrderManagement', 'Admin']),
+  getFinishedInventoryHandler
 );
 
 /**
@@ -163,6 +180,32 @@ router.post(
   authenticate,
   authorize(['Technician', 'Engineer', 'Admin']),
   undoStepHandler
+);
+
+/**
+ * POST /v1/straps/:uid/complete
+ * Complete strap production and add to finished inventory
+ * Story 4.5: Strap Completion and Inventory Entry - AC #1, #2, #3, #4
+ * Authorization: Technicians, Engineers, and Admins can complete straps
+ */
+router.post(
+  '/:uid/complete',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  completeStrapHandler
+);
+
+/**
+ * POST /v1/straps/:uid/quarantine
+ * Quarantine strap due to quality issues
+ * Story 4.5: Strap Completion and Inventory Entry - AC #7
+ * Authorization: Technicians, Engineers, and Admins can quarantine straps
+ */
+router.post(
+  '/:uid/quarantine',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  quarantineStrapHandler
 );
 
 export default router;

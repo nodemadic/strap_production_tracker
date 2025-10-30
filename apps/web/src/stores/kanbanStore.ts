@@ -18,7 +18,10 @@ import type {
   StrapUnblockedEvent,
   StrapStepSkippedEvent,
   StrapStepUndoneEvent,
+  StrapCompletedEvent,
+  StrapQuarantinedEvent,
   KanbanWebSocketEvent,
+  QuarantineStrapRequest,
 } from '@strap-tracker/shared/types';
 import type { PCB } from '@strap-tracker/shared/types/pcb';
 
@@ -68,6 +71,11 @@ interface KanbanState {
   skipStep: (uid: string, reason: string) => Promise<void>;
   undoStep: (uid: string, reason: string) => Promise<void>;
   handleStepExecutionEvent: (event: KanbanWebSocketEvent) => void;
+
+  // Strap Completion actions (Story 4.5)
+  completeStrapProduction: (uid: string, qualityCheckConfirmed: boolean) => Promise<void>;
+  quarantineStrapProduction: (uid: string, reason: QuarantineStrapRequest['reason'], issueDescription: string) => Promise<void>;
+  handleCompletionEvent: (event: StrapCompletedEvent | StrapQuarantinedEvent) => void;
 
   // Preferences actions
   loadPreferences: (userId: string) => Promise<void>;
@@ -820,6 +828,128 @@ export const useKanbanStore = create<KanbanState>()(
             break;
           }
         }
+      },
+
+      // Story 4.5: Strap Completion and Inventory Entry actions
+      completeStrapProduction: async (uid: string, qualityCheckConfirmed: boolean) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        const currentStepIndex = strap.currentStepIndex;
+
+        // Optimistic update: Remove from kanban
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (!strapData) return;
+
+          // Mark as Complete
+          strapData.status = 'Complete';
+          strapData.completedAt = new Date();
+
+          // Remove from current column
+          const column = state.columns.get(currentStepIndex) || [];
+          state.columns.set(
+            currentStepIndex,
+            column.filter(u => u !== uid)
+          );
+        });
+
+        try {
+          // Call API to complete strap
+          await strapService.completeStrap(uid, qualityCheckConfirmed);
+        } catch (error: any) {
+          // Rollback optimistic update on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (!strapData) return;
+
+            // Revert status
+            strapData.status = 'InProgress';
+            strapData.completedAt = null;
+
+            // Restore to column
+            const column = state.columns.get(currentStepIndex) || [];
+            column.push(uid);
+            state.columns.set(currentStepIndex, column);
+
+            state.error = error.message || 'Failed to complete strap';
+          });
+
+          throw error;
+        }
+      },
+
+      quarantineStrapProduction: async (uid: string, reason: QuarantineStrapRequest['reason'], issueDescription: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        const currentStepIndex = strap.currentStepIndex;
+
+        // Optimistic update: Remove from kanban
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (!strapData) return;
+
+          // Mark as Complete (quarantined)
+          strapData.status = 'Complete';
+
+          // Remove from current column
+          const column = state.columns.get(currentStepIndex) || [];
+          state.columns.set(
+            currentStepIndex,
+            column.filter(u => u !== uid)
+          );
+        });
+
+        try {
+          // Call API to quarantine strap
+          await strapService.quarantineStrap(uid, reason, issueDescription);
+        } catch (error: any) {
+          // Rollback optimistic update on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (!strapData) return;
+
+            // Revert status
+            strapData.status = 'InProgress';
+
+            // Restore to column
+            const column = state.columns.get(currentStepIndex) || [];
+            column.push(uid);
+            state.columns.set(currentStepIndex, column);
+
+            state.error = error.message || 'Failed to quarantine strap';
+          });
+
+          throw error;
+        }
+      },
+
+      handleCompletionEvent: (event: StrapCompletedEvent | StrapQuarantinedEvent) => {
+        set(state => {
+          const strap = state.straps.get(event.strapUid);
+          if (!strap) return;
+
+          // Mark as complete
+          strap.status = 'Complete';
+          strap.completedAt = new Date(event.timestamp);
+
+          // Remove from kanban columns
+          const currentColumn = state.columns.get(strap.currentStepIndex) || [];
+          state.columns.set(
+            strap.currentStepIndex,
+            currentColumn.filter(uid => uid !== event.strapUid)
+          );
+
+          // Remove from straps map as it's no longer in active production
+          state.straps.delete(event.strapUid);
+        });
       },
 
       reset: () => {

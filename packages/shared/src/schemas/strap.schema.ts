@@ -90,3 +90,30 @@ export type BlockStrapInput = z.infer<typeof BlockStrapSchema>;
 export type UnblockStrapInput = z.infer<typeof UnblockStrapSchema>;
 export type SkipStepInput = z.infer<typeof SkipStepSchema>;
 export type UndoStepInput = z.infer<typeof UndoStepSchema>;
+
+// Story 4.5: Strap Completion and Inventory Entry - Frontend Validation Schemas
+
+// Complete strap schema (AC: 2)
+export const CompleteStrapSchema = z.object({
+  qualityCheckConfirmed: z.literal(true, {
+    errorMap: () => ({ message: 'Quality check must be confirmed to complete strap' }),
+  }),
+  verifiedBy: z.string().uuid('Invalid user ID format'),
+  notes: z.string().max(1000, 'Completion notes must not exceed 1000 characters').optional(),
+});
+
+// Quarantine strap schema (AC: 7)
+export const QuarantineStrapSchema = z.object({
+  reason: z.enum(['Quality Issue', 'Component Defect', 'PCB Failure', 'Other'], {
+    errorMap: () => ({ message: 'Please select a quarantine reason' }),
+  }),
+  issueDescription: z.string()
+    .min(1, 'Issue description is required')
+    .max(1000, 'Issue description must not exceed 1000 characters'),
+  quarantinedBy: z.string().uuid('Invalid user ID format'),
+  salvagedPcb: z.boolean().optional(),
+});
+
+// Export type inference for TypeScript
+export type CompleteStrapInput = z.infer<typeof CompleteStrapSchema>;
+export type QuarantineStrapInput = z.infer<typeof QuarantineStrapSchema>;

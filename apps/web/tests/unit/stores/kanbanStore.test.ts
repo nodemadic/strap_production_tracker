@@ -788,4 +788,352 @@ describe('kanbanStore', () => {
       });
     });
   });
+
+  /**
+   * Story 4.5: Strap Completion and Inventory Entry - Task 22
+   * Tests for completion actions: completeStrap, quarantineStrap
+   * AC #1: Final workflow step marks strap as complete
+   * AC #5: Completion triggers availability for order allocation
+   * AC #7: Option to quarantine if quality issues found
+   */
+  describe('Completion Actions (Story 4.5)', () => {
+    const mockStrapOnFinalStep: Strap = {
+      uid: 'STRAP-001',
+      workflowId: 'workflow-1',
+      workflowVersion: 1,
+      currentStepIndex: 5, // Assume final step
+      status: 'InProgress',
+      priority: 'Normal',
+      components: [],
+      pcbId: null,
+      startedAt: new Date('2025-10-30T10:00:00Z'),
+      completedAt: null,
+      scrappedAt: null,
+      scrapReason: null,
+      orderId: null,
+      createdBy: 'user-1',
+      assignedTo: 'user-2',
+      productionNotes: null,
+      stepHistory: [],
+    } as any;
+
+    beforeEach(() => {
+      useKanbanStore.getState().reset();
+      vi.clearAllMocks();
+    });
+
+    describe('completeStrapProduction', () => {
+      it('should remove strap from kanban after successful completion', async () => {
+        // Mock the API call
+        vi.mock('../../../src/services/api/strapService', () => ({
+          default: {
+            completeStrap: vi.fn().mockResolvedValue({
+              ...mockStrapOnFinalStep,
+              status: 'Complete',
+              completedAt: new Date('2025-10-30T14:00:00Z'),
+            }),
+          },
+        }));
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        await useKanbanStore.getState().completeStrapProduction('STRAP-001', true);
+
+        // Strap should be removed from kanban
+        const { straps, columns } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(false);
+        expect(columns.get(5)).not.toContain('STRAP-001');
+      });
+
+      it('should handle completion errors gracefully', async () => {
+        vi.mock('../../../src/services/api/strapService', () => ({
+          default: {
+            completeStrap: vi.fn().mockRejectedValue(new Error('Not on final step')),
+          },
+        }));
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        await expect(
+          useKanbanStore.getState().completeStrapProduction('STRAP-001', true)
+        ).rejects.toThrow();
+
+        // Strap should remain in kanban on error
+        const { straps } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(true);
+      });
+
+      it('should perform optimistic update then rollback on error', async () => {
+        vi.mock('../../../src/services/api/strapService', () => ({
+          default: {
+            completeStrap: vi.fn().mockRejectedValue(new Error('Quality check not confirmed')),
+          },
+        }));
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        try {
+          await useKanbanStore.getState().completeStrapProduction('STRAP-001', false);
+        } catch (e) {
+          // Expected to fail
+        }
+
+        // Strap should be restored after rollback
+        const { straps } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(true);
+      });
+    });
+
+    describe('quarantineStrapProduction', () => {
+      it('should remove strap from kanban after quarantine', async () => {
+        vi.mock('../../../src/services/api/strapService', () => ({
+          default: {
+            quarantineStrap: vi.fn().mockResolvedValue({
+              ...mockStrapOnFinalStep,
+              status: 'Complete',
+              quarantineReason: 'Quality Issue',
+            }),
+          },
+        }));
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        await useKanbanStore.getState().quarantineStrapProduction(
+          'STRAP-001',
+          'Quality Issue',
+          'Component defect found'
+        );
+
+        // Strap should be removed from kanban
+        const { straps } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(false);
+      });
+
+      it('should work from any step, not just final step', async () => {
+        const strapAtMiddleStep = { ...mockStrapOnFinalStep, currentStepIndex: 2 };
+
+        vi.mock('../../../src/services/api/strapService', () => ({
+          default: {
+            quarantineStrap: vi.fn().mockResolvedValue({
+              ...strapAtMiddleStep,
+              status: 'Complete',
+              quarantineReason: 'PCB Failure',
+            }),
+          },
+        }));
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', strapAtMiddleStep]]),
+          columns: new Map([[2, ['STRAP-001']]]),
+        });
+
+        await useKanbanStore.getState().quarantineStrapProduction(
+          'STRAP-001',
+          'PCB Failure',
+          'PCB failed during testing'
+        );
+
+        // Should work regardless of step
+        const { straps } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(false);
+      });
+
+      it('should handle quarantine errors gracefully', async () => {
+        vi.mock('../../../src/services/api/strapService', () => ({
+          default: {
+            quarantineStrap: vi.fn().mockRejectedValue(new Error('Strap not found')),
+          },
+        }));
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        await expect(
+          useKanbanStore.getState().quarantineStrapProduction(
+            'STRAP-001',
+            'Quality Issue',
+            'Description'
+          )
+        ).rejects.toThrow();
+
+        // Strap should remain in kanban on error
+        const { straps } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(true);
+      });
+    });
+
+    describe('handleCompletionEvent', () => {
+      it('should remove strap on strap.completed event', () => {
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        const event: any = {
+          type: 'strap.completed',
+          strapUid: 'STRAP-001',
+          workflowId: 'workflow-1',
+          completedBy: 'user-2',
+          completionMetrics: {
+            totalDurationMs: 3600000,
+            stepDurations: [],
+            resourcesConsumed: [],
+            bottleneckSteps: [],
+          },
+          isAvailableForOrders: true,
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleCompletionEvent(event);
+
+        const { straps, columns } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(false);
+        expect(columns.get(5)).not.toContain('STRAP-001');
+      });
+
+      it('should remove strap on strap.quarantined event', () => {
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        const event: any = {
+          type: 'strap.quarantined',
+          strapUid: 'STRAP-001',
+          workflowId: 'workflow-1',
+          reason: 'Quality Issue',
+          issueDescription: 'Failed inspection',
+          quarantinedBy: 'user-2',
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleCompletionEvent(event);
+
+        const { straps, columns } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(false);
+        expect(columns.get(5)).not.toContain('STRAP-001');
+      });
+
+      it('should handle events for straps not in current kanban view', () => {
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-002', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-002']]]),
+        });
+
+        const event: any = {
+          type: 'strap.completed',
+          strapUid: 'STRAP-001', // Different strap
+          workflowId: 'workflow-1',
+          completedBy: 'user-2',
+          completionMetrics: {},
+          isAvailableForOrders: true,
+          timestamp: new Date(),
+        };
+
+        // Should not throw error
+        useKanbanStore.getState().handleCompletionEvent(event);
+
+        // STRAP-002 should remain
+        const { straps } = useKanbanStore.getState();
+        expect(straps.has('STRAP-002')).toBe(true);
+      });
+
+      it('should update UI when receiving real-time completion from other users', () => {
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        // Simulate another user completing the strap
+        const event: any = {
+          type: 'strap.completed',
+          strapUid: 'STRAP-001',
+          workflowId: 'workflow-1',
+          completedBy: 'user-3', // Different user
+          completionMetrics: {
+            totalDurationMs: 3600000,
+            stepDurations: [],
+            resourcesConsumed: [],
+            bottleneckSteps: [],
+          },
+          isAvailableForOrders: true,
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleCompletionEvent(event);
+
+        // Strap should be removed (moved to finished inventory)
+        const { straps } = useKanbanStore.getState();
+        expect(straps.has('STRAP-001')).toBe(false);
+      });
+    });
+
+    describe('WebSocket Integration', () => {
+      it('should route strap.completed events to handleCompletionEvent', () => {
+        const handleCompletionEventSpy = vi.spyOn(
+          useKanbanStore.getState(),
+          'handleCompletionEvent'
+        );
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        const event: any = {
+          type: 'strap.completed',
+          strapUid: 'STRAP-001',
+          workflowId: 'workflow-1',
+          completedBy: 'user-2',
+          completionMetrics: {},
+          isAvailableForOrders: true,
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleWebSocketEvent(event);
+
+        expect(handleCompletionEventSpy).toHaveBeenCalledWith(event);
+      });
+
+      it('should route strap.quarantined events to handleCompletionEvent', () => {
+        const handleCompletionEventSpy = vi.spyOn(
+          useKanbanStore.getState(),
+          'handleCompletionEvent'
+        );
+
+        useKanbanStore.setState({
+          straps: new Map([['STRAP-001', mockStrapOnFinalStep]]),
+          columns: new Map([[5, ['STRAP-001']]]),
+        });
+
+        const event: any = {
+          type: 'strap.quarantined',
+          strapUid: 'STRAP-001',
+          workflowId: 'workflow-1',
+          reason: 'Quality Issue',
+          issueDescription: 'Failed inspection',
+          quarantinedBy: 'user-2',
+          timestamp: new Date(),
+        };
+
+        useKanbanStore.getState().handleWebSocketEvent(event);
+
+        expect(handleCompletionEventSpy).toHaveBeenCalledWith(event);
+      });
+    });
+  });
 });

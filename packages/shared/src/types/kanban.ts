@@ -3,7 +3,7 @@
  * Story 4.1: Kanban Board Interface
  */
 
-import { Strap, StrapStatus, StrapPriority } from './strap';
+import { Strap, StrapStatus, StrapPriority, CompletionMetrics } from './strap';
 import { PCB } from './pcb';
 
 // Kanban Column Interface (AC #1)
@@ -146,6 +146,30 @@ export interface StrapStepUndoneEvent {
   timestamp: Date;
 }
 
+// Story 4.5: Strap Completion and Inventory Entry - WebSocket Events
+
+// Strap completion notification (AC #1, #6)
+export interface StrapCompletedEvent {
+  type: 'strap.completed';
+  strapUid: string;
+  workflowId: string;
+  completedBy: string;
+  completionMetrics: CompletionMetrics; // Include metrics in event (AC #6)
+  isAvailableForOrders: boolean; // (AC #5)
+  timestamp: Date;
+}
+
+// Strap quarantine notification (AC #7)
+export interface StrapQuarantinedEvent {
+  type: 'strap.quarantined';
+  strapUid: string;
+  workflowId: string;
+  reason: string;
+  issueDescription: string;
+  quarantinedBy: string;
+  timestamp: Date;
+}
+
 // Union type for all WebSocket events
 export type KanbanWebSocketEvent =
   | StrapMovedEvent
@@ -157,7 +181,9 @@ export type KanbanWebSocketEvent =
   | StrapBlockedEvent
   | StrapUnblockedEvent
   | StrapStepSkippedEvent
-  | StrapStepUndoneEvent;
+  | StrapStepUndoneEvent
+  | StrapCompletedEvent
+  | StrapQuarantinedEvent;
 
 // User Preferences Interface (AC #7)
 export interface UserPreferences {

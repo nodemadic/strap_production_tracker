@@ -122,6 +122,7 @@ model User {
   createdSnapshots       InventorySnapshot[]
   compatibilityRules     ComponentCompatibility[]
   workflowValidations    WorkflowValidation[]       @relation("ValidationPerformer")
+  verifiedFinishedStraps FinishedStrap[]            @relation("QualityVerifier")
 
   @@index([email])
   @@index([role, isActive])
@@ -306,6 +307,7 @@ model Strap {
   completer        User?         @relation("StrapCompleter", fields: [completedBy], references: [id])
   assignedUser     User?         @relation("AssignedStraps", fields: [assignedTo], references: [id])
   inventoryAdjustments InventoryAdjustment[]
+  finishedStrap    FinishedStrap? // Story 4.5: Link to finished inventory record
 
   @@index([status], name: "idx_straps_status")
   @@index([workflowId], name: "idx_straps_workflow")
@@ -419,4 +421,28 @@ model AuditLog {
   @@index([userId])
   @@index([createdAt])
   @@map("audit_logs")
+}
+
+// Story 4.5: Strap Completion and Inventory Entry - Task 3
+// Finished Straps Model (AC #3, #4, #5, #6, #7)
+model FinishedStrap {
+  id                  String   @id @default(uuid())
+  strapUid            String   @unique @map("strap_uid") @db.VarChar(50) // FK to straps.uid (AC #4)
+  completedAt         DateTime @map("completed_at") // Timestamp of completion (AC #1)
+  qualityVerifiedBy   String   @map("quality_verified_by") // User who confirmed quality check (AC #2)
+  completionMetrics   Json     @map("completion_metrics") // Completion metrics (AC #6)
+  componentSnapshot   Json     @map("component_snapshot") // Copy of components at completion (AC #4)
+  isAvailableForOrders Boolean @default(true) @map("is_available_for_orders") // (AC #5)
+  quarantineReason    String?  @map("quarantine_reason") // If quarantined (AC #7)
+  quarantinedAt       DateTime? @map("quarantined_at") // Timestamp of quarantine (AC #7)
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  // Relations
+  strap               Strap    @relation(fields: [strapUid], references: [uid], onDelete: Restrict)
+  qualityVerifier     User     @relation("QualityVerifier", fields: [qualityVerifiedBy], references: [id])
+
+  @@index([completedAt])
+  @@index([isAvailableForOrders])
+  @@index([qualityVerifiedBy])
+  @@map("finished_straps")
 }
