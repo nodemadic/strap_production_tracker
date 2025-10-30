@@ -12,7 +12,12 @@ import {
   create,
   createBatchHandler,
   assignPCBHandler,
-  bulkAssignPCBsHandler
+  bulkAssignPCBsHandler,
+  completeStepHandler,
+  blockStrapHandler,
+  unblockStrapHandler,
+  skipStepHandler,
+  undoStepHandler
 } from '../../controllers/strap.controller';
 
 const router = Router();
@@ -93,6 +98,71 @@ router.post(
   authenticate,
   authorize(['Technician', 'Engineer', 'Admin']),
   assignPCBHandler
+);
+
+/**
+ * POST /v1/straps/:uid/complete-step
+ * Complete current step with automatic resource consumption
+ * Story 4.4: Production Step Execution - AC #1, #2, #3
+ * Authorization: Technicians, Engineers, and Admins can complete steps
+ */
+router.post(
+  '/:uid/complete-step',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  completeStepHandler
+);
+
+/**
+ * POST /v1/straps/:uid/block
+ * Block strap with reason
+ * Story 4.4: Production Step Execution - AC #4
+ * Authorization: Technicians, Engineers, and Admins can block straps
+ */
+router.post(
+  '/:uid/block',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  blockStrapHandler
+);
+
+/**
+ * POST /v1/straps/:uid/unblock
+ * Unblock strap
+ * Story 4.4: Production Step Execution - AC #4
+ * Authorization: Technicians, Engineers, and Admins can unblock straps
+ */
+router.post(
+  '/:uid/unblock',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  unblockStrapHandler
+);
+
+/**
+ * POST /v1/straps/:uid/skip-step
+ * Skip step (Engineer/Admin only)
+ * Story 4.4: Production Step Execution - AC #5
+ * Authorization: Engineers and Admins only
+ */
+router.post(
+  '/:uid/skip-step',
+  authenticate,
+  authorize(['Engineer', 'Admin']),
+  skipStepHandler
+);
+
+/**
+ * POST /v1/straps/:uid/undo-step
+ * Undo last step within time window
+ * Story 4.4: Production Step Execution - AC #6
+ * Authorization: Technicians, Engineers, and Admins can undo steps
+ */
+router.post(
+  '/:uid/undo-step',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  undoStepHandler
 );
 
 export default router;

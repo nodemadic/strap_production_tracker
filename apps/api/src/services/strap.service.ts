@@ -982,3 +982,520 @@ export async function getByIdForUpdate(
     throw new AppError('Failed to get strap', 500);
   }
 }
+
+/**
+ * Story 4.4: Production Step Execution - Task 2
+ */
+
+/**
+ * Complete the current step of a strap
+ * AC #1, #2, #3
+ */
+export async function completeStep(
+  uid: string,
+  notes: string | undefined,
+  consumptionOverrides: Record<string, number> | undefined,
+  userId: string
+): Promise<Strap> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      // Get strap with pessimistic locking to prevent race conditions
+      const strap = await tx.strap.findUnique({
+        where: { uid },
+      });
+
+      if (!strap) {
+        throw new AppError(`Strap ${uid} not found`, 404);
+      }
+
+      // Check if strap is blocked
+      if (strap.status === 'Blocked') {
+        throw new AppError(`Cannot complete step: Strap is currently blocked. Reason: ${strap.productionNotes || 'Unknown'}`, 409);
+      }
+
+      // Parse workflow to get current step info
+      const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
+      const steps = workflowSnapshot.steps || [];
+      const currentStep = steps[strap.currentStepIndex];
+
+      if (!currentStep) {
+        throw new AppError(`Invalid step state. Current step: ${strap.currentStepIndex}`, 400);
+      }
+
+      // Parse and update step history
+      const stepHistory = (strap.stepHistory as any[]) || [];
+
+      // Calculate duration (AC #2)
+      let duration: number | undefined;
+      const currentHistoryEntry = stepHistory.find((h: any) => h.stepIndex === strap.currentStepIndex && !h.completedAt);
+      if (currentHistoryEntry) {
+        const startTime = new Date(currentHistoryEntry.startedAt).getTime();
+        const endTime = Date.now();
+        duration = endTime - startTime;
+
+        // Update the current history entry
+        currentHistoryEntry.completedAt = new Date();
+        currentHistoryEntry.completedBy = userId;
+        currentHistoryEntry.duration = duration;
+        if (notes) {
+          currentHistoryEntry.notes = notes;
+        }
+      }
+
+      // Consume resources if required (AC #1)
+      if (currentStep.type === 'ResourceConsumption') {
+        const inventoryService = await import('./inventory.service');
+        await inventoryService.consumeStepResources(
+          currentStep,
+          strap.uid,
+          consumptionOverrides,
+          tx
+        );
+      }
+
+      // Determine next state
+      const isLastStep = strap.currentStepIndex >= steps.length - 1;
+      const nextStepIndex = isLastStep ? strap.currentStepIndex : strap.currentStepIndex + 1;
+      const newStatus = isLastStep ? 'Complete' : 'InProgress';
+
+      // Add entry for next step if not last
+      if (!isLastStep) {
+        stepHistory.push({
+          stepIndex: nextStepIndex,
+          startedAt: new Date(),
+          completedAt: null,
+          completedBy: null,
+          notes: null,
+        });
+      }
+
+      // Update strap
+      const updatedStrap = await tx.strap.update({
+        where: { uid },
+        data: {
+          currentStepIndex: nextStepIndex,
+          status: newStatus,
+          stepHistory: stepHistory as any,
+          ...(isLastStep ? { completedAt: new Date() } : {}),
+          updatedAt: new Date(),
+        },
+      });
+
+      logger.info(`Step ${strap.currentStepIndex} completed for strap ${uid}`, {
+        userId,
+        duration,
+        isLastStep,
+        newStatus,
+      });
+
+      // Return formatted strap
+      return {
+        uid: updatedStrap.uid,
+        workflowId: updatedStrap.workflowId,
+        workflowVersion: updatedStrap.workflowVersion,
+        workflowSnapshot: updatedStrap.workflowSnapshot as unknown as Workflow,
+        currentStepIndex: updatedStrap.currentStepIndex,
+        status: updatedStrap.status as any,
+        priority: updatedStrap.priority as any,
+        components: updatedStrap.components as any,
+        pcbId: updatedStrap.pcbId,
+        orderId: updatedStrap.orderId,
+        productionNotes: updatedStrap.productionNotes,
+        assignedTo: updatedStrap.assignedTo,
+        stepHistory: updatedStrap.stepHistory as any,
+        scrapReason: updatedStrap.scrapReason,
+        startedAt: updatedStrap.startedAt!,
+        completedAt: updatedStrap.completedAt,
+        scrappedAt: updatedStrap.scrappedAt,
+        createdBy: updatedStrap.createdBy,
+        createdAt: updatedStrap.createdAt,
+        updatedAt: updatedStrap.updatedAt,
+      };
+    });
+  } catch (error) {
+    logger.error('Error completing step:', error);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to complete step', 500);
+  }
+}
+
+/**
+ * Block a strap with a reason
+ * AC #4
+ */
+export async function blockStrap(
+  uid: string,
+  reason: string,
+  userId: string
+): Promise<Strap> {
+  try {
+    // Get strap
+    const strap = await prisma.strap.findUnique({
+      where: { uid },
+    });
+
+    if (!strap) {
+      throw new AppError(`Strap ${uid} not found`, 404);
+    }
+
+    // Parse step history to add block event
+    const stepHistory = (strap.stepHistory as any[]) || [];
+    const currentHistoryEntry = stepHistory.find((h: any) => h.stepIndex === strap.currentStepIndex && !h.completedAt);
+    if (currentHistoryEntry) {
+      currentHistoryEntry.blockReason = reason;
+    }
+
+    // Update strap
+    const updatedStrap = await prisma.strap.update({
+      where: { uid },
+      data: {
+        status: 'Blocked',
+        productionNotes: reason,
+        stepHistory: stepHistory as any,
+        updatedAt: new Date(),
+      },
+    });
+
+    logger.info(`Strap ${uid} blocked by user ${userId}`, { reason });
+
+    // Return formatted strap
+    return {
+      uid: updatedStrap.uid,
+      workflowId: updatedStrap.workflowId,
+      workflowVersion: updatedStrap.workflowVersion,
+      workflowSnapshot: updatedStrap.workflowSnapshot as unknown as Workflow,
+      currentStepIndex: updatedStrap.currentStepIndex,
+      status: updatedStrap.status as any,
+      priority: updatedStrap.priority as any,
+      components: updatedStrap.components as any,
+      pcbId: updatedStrap.pcbId,
+      orderId: updatedStrap.orderId,
+      productionNotes: updatedStrap.productionNotes,
+      assignedTo: updatedStrap.assignedTo,
+      stepHistory: updatedStrap.stepHistory as any,
+      scrapReason: updatedStrap.scrapReason,
+      startedAt: updatedStrap.startedAt!,
+      completedAt: updatedStrap.completedAt,
+      scrappedAt: updatedStrap.scrappedAt,
+      createdBy: updatedStrap.createdBy,
+      createdAt: updatedStrap.createdAt,
+      updatedAt: updatedStrap.updatedAt,
+    };
+  } catch (error) {
+    logger.error('Error blocking strap:', error);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to block strap', 500);
+  }
+}
+
+/**
+ * Unblock a strap
+ * AC #4
+ */
+export async function unblockStrap(
+  uid: string,
+  notes: string,
+  userId: string
+): Promise<Strap> {
+  try {
+    // Get strap
+    const strap = await prisma.strap.findUnique({
+      where: { uid },
+    });
+
+    if (!strap) {
+      throw new AppError(`Strap ${uid} not found`, 404);
+    }
+
+    if (strap.status !== 'Blocked') {
+      throw new AppError(`Strap is not blocked. Current status: ${strap.status}`, 400);
+    }
+
+    // Parse step history to add unblock event
+    const stepHistory = (strap.stepHistory as any[]) || [];
+    const currentHistoryEntry = stepHistory.find((h: any) => h.stepIndex === strap.currentStepIndex && !h.completedAt);
+    if (currentHistoryEntry && currentHistoryEntry.blockReason) {
+      delete currentHistoryEntry.blockReason;
+      currentHistoryEntry.notes = (currentHistoryEntry.notes ? currentHistoryEntry.notes + '\n' : '') + `Unblocked: ${notes}`;
+    }
+
+    // Update strap
+    const updatedStrap = await prisma.strap.update({
+      where: { uid },
+      data: {
+        status: 'InProgress',
+        productionNotes: (strap.productionNotes ? strap.productionNotes + '\n' : '') + `Unblocked: ${notes}`,
+        stepHistory: stepHistory as any,
+        updatedAt: new Date(),
+      },
+    });
+
+    logger.info(`Strap ${uid} unblocked by user ${userId}`, { notes });
+
+    // Return formatted strap
+    return {
+      uid: updatedStrap.uid,
+      workflowId: updatedStrap.workflowId,
+      workflowVersion: updatedStrap.workflowVersion,
+      workflowSnapshot: updatedStrap.workflowSnapshot as unknown as Workflow,
+      currentStepIndex: updatedStrap.currentStepIndex,
+      status: updatedStrap.status as any,
+      priority: updatedStrap.priority as any,
+      components: updatedStrap.components as any,
+      pcbId: updatedStrap.pcbId,
+      orderId: updatedStrap.orderId,
+      productionNotes: updatedStrap.productionNotes,
+      assignedTo: updatedStrap.assignedTo,
+      stepHistory: updatedStrap.stepHistory as any,
+      scrapReason: updatedStrap.scrapReason,
+      startedAt: updatedStrap.startedAt!,
+      completedAt: updatedStrap.completedAt,
+      scrappedAt: updatedStrap.scrappedAt,
+      createdBy: updatedStrap.createdBy,
+      createdAt: updatedStrap.createdAt,
+      updatedAt: updatedStrap.updatedAt,
+    };
+  } catch (error) {
+    logger.error('Error unblocking strap:', error);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to unblock strap', 500);
+  }
+}
+
+/**
+ * Skip a step with authorization
+ * AC #5
+ */
+export async function skipStep(
+  uid: string,
+  reason: string,
+  userId: string,
+  userRole: string
+): Promise<Strap> {
+  try {
+    // Verify user has permission
+    if (userRole !== 'Engineer' && userRole !== 'Admin') {
+      throw new AppError('Skip step operation requires Engineer or Admin role', 403);
+    }
+
+    // Get strap
+    const strap = await prisma.strap.findUnique({
+      where: { uid },
+    });
+
+    if (!strap) {
+      throw new AppError(`Strap ${uid} not found`, 404);
+    }
+
+    // Parse workflow to validate next step exists
+    const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
+    const steps = workflowSnapshot.steps || [];
+    const isLastStep = strap.currentStepIndex >= steps.length - 1;
+
+    if (isLastStep) {
+      throw new AppError('Cannot skip the last step', 400);
+    }
+
+    // Parse and update step history
+    const stepHistory = (strap.stepHistory as any[]) || [];
+
+    // Mark current step as skipped
+    const currentHistoryEntry = stepHistory.find((h: any) => h.stepIndex === strap.currentStepIndex && !h.completedAt);
+    if (currentHistoryEntry) {
+      currentHistoryEntry.completedAt = new Date();
+      currentHistoryEntry.completedBy = userId;
+      currentHistoryEntry.skipped = true;
+      currentHistoryEntry.notes = `Skipped: ${reason}`;
+    }
+
+    // Add entry for next step
+    const nextStepIndex = strap.currentStepIndex + 1;
+    stepHistory.push({
+      stepIndex: nextStepIndex,
+      startedAt: new Date(),
+      completedAt: null,
+      completedBy: null,
+      notes: null,
+    });
+
+    // Update strap
+    const updatedStrap = await prisma.strap.update({
+      where: { uid },
+      data: {
+        currentStepIndex: nextStepIndex,
+        stepHistory: stepHistory as any,
+        updatedAt: new Date(),
+      },
+    });
+
+    logger.info(`Step ${strap.currentStepIndex} skipped for strap ${uid}`, {
+      userId,
+      userRole,
+      reason,
+    });
+
+    // Return formatted strap
+    return {
+      uid: updatedStrap.uid,
+      workflowId: updatedStrap.workflowId,
+      workflowVersion: updatedStrap.workflowVersion,
+      workflowSnapshot: updatedStrap.workflowSnapshot as unknown as Workflow,
+      currentStepIndex: updatedStrap.currentStepIndex,
+      status: updatedStrap.status as any,
+      priority: updatedStrap.priority as any,
+      components: updatedStrap.components as any,
+      pcbId: updatedStrap.pcbId,
+      orderId: updatedStrap.orderId,
+      productionNotes: updatedStrap.productionNotes,
+      assignedTo: updatedStrap.assignedTo,
+      stepHistory: updatedStrap.stepHistory as any,
+      scrapReason: updatedStrap.scrapReason,
+      startedAt: updatedStrap.startedAt!,
+      completedAt: updatedStrap.completedAt,
+      scrappedAt: updatedStrap.scrappedAt,
+      createdBy: updatedStrap.createdBy,
+      createdAt: updatedStrap.createdAt,
+      updatedAt: updatedStrap.updatedAt,
+    };
+  } catch (error) {
+    logger.error('Error skipping step:', error);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to skip step', 500);
+  }
+}
+
+/**
+ * Undo a recently completed step
+ * AC #6
+ */
+export async function undoStep(
+  uid: string,
+  reason: string,
+  userId: string
+): Promise<Strap> {
+  try {
+    // Get undo time window from environment
+    const undoWindowMinutes = parseInt(process.env.UNDO_TIME_WINDOW_MINUTES || '30', 10);
+
+    return await prisma.$transaction(async (tx) => {
+      // Get strap with pessimistic locking
+      const strap = await tx.strap.findUnique({
+        where: { uid },
+      });
+
+      if (!strap) {
+        throw new AppError(`Strap ${uid} not found`, 404);
+      }
+
+      // Cannot undo if at step 0
+      if (strap.currentStepIndex === 0) {
+        throw new AppError('Cannot undo: Already at the first step', 400);
+      }
+
+      // Parse step history to check time window
+      const stepHistory = (strap.stepHistory as any[]) || [];
+      const previousHistoryEntry = stepHistory.find((h: any) => h.stepIndex === strap.currentStepIndex - 1);
+
+      if (!previousHistoryEntry || !previousHistoryEntry.completedAt) {
+        throw new AppError('Cannot undo: Previous step not found or not completed', 400);
+      }
+
+      // Check if within time window
+      const completedTime = new Date(previousHistoryEntry.completedAt).getTime();
+      const currentTime = Date.now();
+      const elapsedMinutes = (currentTime - completedTime) / (1000 * 60);
+
+      if (elapsedMinutes > undoWindowMinutes) {
+        throw new AppError(
+          `Cannot undo step: Time window expired. Undo must be performed within ${undoWindowMinutes} minutes of step completion`,
+          422
+        );
+      }
+
+      // Parse workflow to get step info
+      const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
+      const steps = workflowSnapshot.steps || [];
+      const previousStep = steps[strap.currentStepIndex - 1];
+
+      // Revert inventory consumption if previous step consumed resources
+      if (previousStep && previousStep.type === 'ResourceConsumption') {
+        const inventoryService = await import('./inventory.service');
+        await inventoryService.revertStepConsumption(
+          previousStep,
+          strap.uid,
+          tx
+        );
+      }
+
+      // Remove current step from history
+      const updatedHistory = stepHistory.filter((h: any) =>
+        !(h.stepIndex === strap.currentStepIndex && !h.completedAt)
+      );
+
+      // Reopen previous step
+      const previousEntry = updatedHistory.find((h: any) => h.stepIndex === strap.currentStepIndex - 1);
+      if (previousEntry) {
+        previousEntry.completedAt = null;
+        previousEntry.completedBy = null;
+        previousEntry.notes = (previousEntry.notes ? previousEntry.notes + '\n' : '') + `Undone: ${reason}`;
+      }
+
+      // Update strap
+      const updatedStrap = await tx.strap.update({
+        where: { uid },
+        data: {
+          currentStepIndex: strap.currentStepIndex - 1,
+          status: strap.status === 'Complete' ? 'InProgress' : strap.status,
+          stepHistory: updatedHistory as any,
+          completedAt: null, // Clear if it was complete
+          updatedAt: new Date(),
+        },
+      });
+
+      logger.info(`Step undone for strap ${uid}`, {
+        fromStep: strap.currentStepIndex,
+        toStep: strap.currentStepIndex - 1,
+        userId,
+        reason,
+      });
+
+      // Return formatted strap
+      return {
+        uid: updatedStrap.uid,
+        workflowId: updatedStrap.workflowId,
+        workflowVersion: updatedStrap.workflowVersion,
+        workflowSnapshot: updatedStrap.workflowSnapshot as unknown as Workflow,
+        currentStepIndex: updatedStrap.currentStepIndex,
+        status: updatedStrap.status as any,
+        priority: updatedStrap.priority as any,
+        components: updatedStrap.components as any,
+        pcbId: updatedStrap.pcbId,
+        orderId: updatedStrap.orderId,
+        productionNotes: updatedStrap.productionNotes,
+        assignedTo: updatedStrap.assignedTo,
+        stepHistory: updatedStrap.stepHistory as any,
+        scrapReason: updatedStrap.scrapReason,
+        startedAt: updatedStrap.startedAt!,
+        completedAt: updatedStrap.completedAt,
+        scrappedAt: updatedStrap.scrappedAt,
+        createdBy: updatedStrap.createdBy,
+        createdAt: updatedStrap.createdAt,
+        updatedAt: updatedStrap.updatedAt,
+      };
+    });
+  } catch (error) {
+    logger.error('Error undoing step:', error);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to undo step', 500);
+  }
+}

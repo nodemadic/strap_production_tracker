@@ -13,6 +13,12 @@ import type {
   UserPreferences,
   StrapCreate,
   PCBAssignmentResponse,
+  StrapStepCompletedEvent,
+  StrapBlockedEvent,
+  StrapUnblockedEvent,
+  StrapStepSkippedEvent,
+  StrapStepUndoneEvent,
+  KanbanWebSocketEvent,
 } from '@strap-tracker/shared/types';
 import type { PCB } from '@strap-tracker/shared/types/pcb';
 
@@ -54,6 +60,14 @@ interface KanbanState {
   // PCB Assignment actions (Story 4.3)
   updateStrapPCB: (strapUid: string, pcb: PCB) => void;
   handlePCBAssignedEvent: (data: { strapUid: string; pcbSerialNumber: string; userId: string }) => void;
+
+  // Step Execution actions (Story 4.4)
+  completeStep: (uid: string, notes?: string) => Promise<void>;
+  blockStrap: (uid: string, reason: string) => Promise<void>;
+  unblockStrap: (uid: string, notes: string) => Promise<void>;
+  skipStep: (uid: string, reason: string) => Promise<void>;
+  undoStep: (uid: string, reason: string) => Promise<void>;
+  handleStepExecutionEvent: (event: KanbanWebSocketEvent) => void;
 
   // Preferences actions
   loadPreferences: (userId: string) => Promise<void>;
@@ -408,6 +422,404 @@ export const useKanbanStore = create<KanbanState>()(
 
         // Note: Show notification if update from other user
         // This would be handled by the component layer
+      },
+
+      // Story 4.4: Step Execution actions
+      completeStep: async (uid: string, notes?: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        const oldStepIndex = strap.currentStepIndex;
+        const oldStatus = strap.status;
+
+        // Optimistic update
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (!strapData) return;
+
+          // Advance to next step or mark complete
+          const newStepIndex = strapData.currentStepIndex + 1;
+          strapData.currentStepIndex = newStepIndex;
+
+          // Update stepHistory with completion
+          if (Array.isArray(strapData.stepHistory)) {
+            const lastEntry = strapData.stepHistory[strapData.stepHistory.length - 1];
+            if (lastEntry && lastEntry.stepIndex === oldStepIndex) {
+              lastEntry.completedAt = new Date();
+              if (notes) lastEntry.notes = notes;
+            }
+          }
+
+          // Move to next column
+          const fromColumn = state.columns.get(oldStepIndex) || [];
+          state.columns.set(
+            oldStepIndex,
+            fromColumn.filter(u => u !== uid)
+          );
+
+          const toColumn = state.columns.get(newStepIndex) || [];
+          toColumn.push(uid);
+          state.columns.set(newStepIndex, toColumn);
+        });
+
+        try {
+          // Call API to complete step
+          const updatedStrap = await strapService.completeStep(uid, notes);
+
+          // Update with server response
+          set(state => {
+            state.straps.set(uid, updatedStrap);
+          });
+        } catch (error: any) {
+          // Rollback optimistic update on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (!strapData) return;
+
+            // Revert step index and status
+            strapData.currentStepIndex = oldStepIndex;
+            strapData.status = oldStatus;
+
+            // Revert column changes
+            const newColumn = state.columns.get(oldStepIndex + 1) || [];
+            state.columns.set(
+              oldStepIndex + 1,
+              newColumn.filter(u => u !== uid)
+            );
+
+            const oldColumn = state.columns.get(oldStepIndex) || [];
+            oldColumn.push(uid);
+            state.columns.set(oldStepIndex, oldColumn);
+
+            state.error = error.message || 'Failed to complete step';
+          });
+
+          throw error;
+        }
+      },
+
+      blockStrap: async (uid: string, reason: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        const oldStatus = strap.status;
+
+        // Optimistic update
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (strapData) {
+            strapData.status = 'Blocked';
+          }
+        });
+
+        try {
+          const updatedStrap = await strapService.blockStrap(uid, reason);
+
+          set(state => {
+            state.straps.set(uid, updatedStrap);
+          });
+        } catch (error: any) {
+          // Rollback on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (strapData) {
+              strapData.status = oldStatus;
+            }
+            state.error = error.message || 'Failed to block strap';
+          });
+
+          throw error;
+        }
+      },
+
+      unblockStrap: async (uid: string, notes: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        const oldStatus = strap.status;
+
+        // Optimistic update
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (strapData) {
+            strapData.status = 'InProgress';
+          }
+        });
+
+        try {
+          const updatedStrap = await strapService.unblockStrap(uid, notes);
+
+          set(state => {
+            state.straps.set(uid, updatedStrap);
+          });
+        } catch (error: any) {
+          // Rollback on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (strapData) {
+              strapData.status = oldStatus;
+            }
+            state.error = error.message || 'Failed to unblock strap';
+          });
+
+          throw error;
+        }
+      },
+
+      skipStep: async (uid: string, reason: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        const oldStepIndex = strap.currentStepIndex;
+
+        // Optimistic update
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (!strapData) return;
+
+          // Advance to next step
+          const newStepIndex = strapData.currentStepIndex + 1;
+          strapData.currentStepIndex = newStepIndex;
+
+          // Move to next column
+          const fromColumn = state.columns.get(oldStepIndex) || [];
+          state.columns.set(
+            oldStepIndex,
+            fromColumn.filter(u => u !== uid)
+          );
+
+          const toColumn = state.columns.get(newStepIndex) || [];
+          toColumn.push(uid);
+          state.columns.set(newStepIndex, toColumn);
+        });
+
+        try {
+          const updatedStrap = await strapService.skipStep(uid, reason);
+
+          set(state => {
+            state.straps.set(uid, updatedStrap);
+          });
+        } catch (error: any) {
+          // Rollback on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (!strapData) return;
+
+            strapData.currentStepIndex = oldStepIndex;
+
+            // Revert column changes
+            const newColumn = state.columns.get(oldStepIndex + 1) || [];
+            state.columns.set(
+              oldStepIndex + 1,
+              newColumn.filter(u => u !== uid)
+            );
+
+            const oldColumn = state.columns.get(oldStepIndex) || [];
+            oldColumn.push(uid);
+            state.columns.set(oldStepIndex, oldColumn);
+
+            state.error = error.message || 'Failed to skip step';
+          });
+
+          throw error;
+        }
+      },
+
+      undoStep: async (uid: string, reason: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        const currentStepIndex = strap.currentStepIndex;
+        if (currentStepIndex === 0) {
+          console.error('Cannot undo step at beginning of workflow');
+          return;
+        }
+
+        const previousStepIndex = currentStepIndex - 1;
+
+        // Optimistic update
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (!strapData) return;
+
+          // Revert to previous step
+          strapData.currentStepIndex = previousStepIndex;
+
+          // Move to previous column
+          const currentColumn = state.columns.get(currentStepIndex) || [];
+          state.columns.set(
+            currentStepIndex,
+            currentColumn.filter(u => u !== uid)
+          );
+
+          const previousColumn = state.columns.get(previousStepIndex) || [];
+          previousColumn.push(uid);
+          state.columns.set(previousStepIndex, previousColumn);
+        });
+
+        try {
+          const updatedStrap = await strapService.undoStep(uid, reason);
+
+          set(state => {
+            state.straps.set(uid, updatedStrap);
+          });
+        } catch (error: any) {
+          // Rollback on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (!strapData) return;
+
+            strapData.currentStepIndex = currentStepIndex;
+
+            // Revert column changes
+            const prevColumn = state.columns.get(previousStepIndex) || [];
+            state.columns.set(
+              previousStepIndex,
+              prevColumn.filter(u => u !== uid)
+            );
+
+            const currColumn = state.columns.get(currentStepIndex) || [];
+            currColumn.push(uid);
+            state.columns.set(currentStepIndex, currColumn);
+
+            state.error = error.message || 'Failed to undo step';
+          });
+
+          throw error;
+        }
+      },
+
+      handleStepExecutionEvent: (event: KanbanWebSocketEvent) => {
+        switch (event.type) {
+          case 'strap.step.completed': {
+            const e = event as StrapStepCompletedEvent;
+            set(state => {
+              const strap = state.straps.get(e.strapUid);
+              if (!strap) return;
+
+              const oldStepIndex = strap.currentStepIndex;
+              const newStepIndex = e.stepIndex + 1;
+
+              // Update strap step index
+              strap.currentStepIndex = newStepIndex;
+
+              // Update stepHistory if present
+              if (Array.isArray(strap.stepHistory)) {
+                const entry = strap.stepHistory.find(h => h.stepIndex === e.stepIndex);
+                if (entry) {
+                  entry.completedAt = new Date(e.timestamp);
+                  entry.completedBy = e.completedBy;
+                  if (e.notes) entry.notes = e.notes;
+                  if (e.duration) (entry as any).duration = e.duration;
+                }
+              }
+
+              // Move between columns
+              const fromColumn = state.columns.get(oldStepIndex) || [];
+              state.columns.set(
+                oldStepIndex,
+                fromColumn.filter(uid => uid !== e.strapUid)
+              );
+
+              const toColumn = state.columns.get(newStepIndex) || [];
+              if (!toColumn.includes(e.strapUid)) {
+                toColumn.push(e.strapUid);
+                state.columns.set(newStepIndex, toColumn);
+              }
+            });
+            break;
+          }
+
+          case 'strap.blocked': {
+            const e = event as StrapBlockedEvent;
+            set(state => {
+              const strap = state.straps.get(e.strapUid);
+              if (strap) {
+                strap.status = 'Blocked';
+              }
+            });
+            break;
+          }
+
+          case 'strap.unblocked': {
+            const e = event as StrapUnblockedEvent;
+            set(state => {
+              const strap = state.straps.get(e.strapUid);
+              if (strap) {
+                strap.status = 'InProgress';
+              }
+            });
+            break;
+          }
+
+          case 'strap.step.skipped': {
+            const e = event as StrapStepSkippedEvent;
+            set(state => {
+              const strap = state.straps.get(e.strapUid);
+              if (!strap) return;
+
+              const oldStepIndex = strap.currentStepIndex;
+              const newStepIndex = e.stepIndex + 1;
+
+              // Update strap step index
+              strap.currentStepIndex = newStepIndex;
+
+              // Move between columns
+              const fromColumn = state.columns.get(oldStepIndex) || [];
+              state.columns.set(
+                oldStepIndex,
+                fromColumn.filter(uid => uid !== e.strapUid)
+              );
+
+              const toColumn = state.columns.get(newStepIndex) || [];
+              if (!toColumn.includes(e.strapUid)) {
+                toColumn.push(e.strapUid);
+                state.columns.set(newStepIndex, toColumn);
+              }
+            });
+            break;
+          }
+
+          case 'strap.step.undone': {
+            const e = event as StrapStepUndoneEvent;
+            set(state => {
+              const strap = state.straps.get(e.strapUid);
+              if (!strap) return;
+
+              // Update strap step index
+              strap.currentStepIndex = e.toStepIndex;
+
+              // Move between columns
+              const fromColumn = state.columns.get(e.fromStepIndex) || [];
+              state.columns.set(
+                e.fromStepIndex,
+                fromColumn.filter(uid => uid !== e.strapUid)
+              );
+
+              const toColumn = state.columns.get(e.toStepIndex) || [];
+              if (!toColumn.includes(e.strapUid)) {
+                toColumn.push(e.strapUid);
+                state.columns.set(e.toStepIndex, toColumn);
+              }
+            });
+            break;
+          }
+        }
       },
 
       reset: () => {

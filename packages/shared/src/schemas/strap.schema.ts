@@ -52,3 +52,41 @@ export const BulkPCBAssignmentSchema = z.object({
 
 export type PCBAssignmentInput = z.infer<typeof PCBAssignmentSchema>;
 export type BulkPCBAssignmentInput = z.infer<typeof BulkPCBAssignmentSchema>;
+
+// Story 4.4: Production Step Execution - Frontend Validation Schemas
+
+// Step completion schema (AC: 1, 3)
+export const StepCompletionSchema = z.object({
+  notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
+  consumptionOverrides: z.record(
+    z.string(),
+    z.number().int().positive('Override quantity must be positive')
+  ).optional(),
+});
+
+// Block strap schema (AC: 4)
+export const BlockStrapSchema = z.object({
+  reason: z.string().min(1, 'Reason is required').max(500, 'Reason must not exceed 500 characters'),
+});
+
+// Unblock strap schema (AC: 4)
+export const UnblockStrapSchema = z.object({
+  notes: z.string().min(1, 'Notes are required').max(500, 'Notes must not exceed 500 characters'),
+});
+
+// Skip step schema (AC: 5)
+export const SkipStepSchema = z.object({
+  reason: z.string().min(1, 'Reason is required').max(500, 'Reason must not exceed 500 characters'),
+});
+
+// Undo step schema (AC: 6)
+export const UndoStepSchema = z.object({
+  reason: z.string().min(1, 'Reason is required').max(500, 'Reason must not exceed 500 characters'),
+});
+
+// Export type inference for TypeScript
+export type StepCompletionInput = z.infer<typeof StepCompletionSchema>;
+export type BlockStrapInput = z.infer<typeof BlockStrapSchema>;
+export type UnblockStrapInput = z.infer<typeof UnblockStrapSchema>;
+export type SkipStepInput = z.infer<typeof SkipStepSchema>;
+export type UndoStepInput = z.infer<typeof UndoStepSchema>;

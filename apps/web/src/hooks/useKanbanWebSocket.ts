@@ -1,7 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useKanbanStore } from '../stores/kanbanStore';
-import type { StrapMovedEvent, StrapUpdatedEvent, StrapPCBAssignedEvent } from '@strap-tracker/shared/types';
+import { Snackbar, Alert } from '@mui/material';
+import type {
+  StrapMovedEvent,
+  StrapUpdatedEvent,
+  StrapPCBAssignedEvent,
+  StrapStepCompletedEvent,
+  StrapBlockedEvent,
+  StrapUnblockedEvent,
+  StrapStepSkippedEvent,
+  StrapStepUndoneEvent,
+  KanbanWebSocketEvent,
+} from '@strap-tracker/shared/types';
 
 interface UseKanbanWebSocketOptions {
   workflowId: string | null;
@@ -13,6 +24,26 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
   const socketRef = useRef<Socket | null>(null);
   const applyRealtimeUpdate = useKanbanStore(state => state.applyRealtimeUpdate);
   const updateStrapPCB = useKanbanStore(state => state.updateStrapPCB);
+  const handleStepExecutionEvent = useKanbanStore(state => state.handleStepExecutionEvent);
+
+  // State for toast notifications (AC #7)
+  const [notification, setNotification] = useState<{
+    open: boolean;
+    message: string;
+    severity: 'success' | 'info' | 'warning' | 'error';
+  }>({
+    open: false,
+    message: '',
+    severity: 'info',
+  });
+
+  const showNotification = (message: string, severity: 'success' | 'info' | 'warning' | 'error' = 'info') => {
+    setNotification({ open: true, message, severity });
+  };
+
+  const hideNotification = () => {
+    setNotification(prev => ({ ...prev, open: false }));
+  };
 
   useEffect(() => {
     // Don't connect if disabled, no workflow, or no token
@@ -70,6 +101,52 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
       }
     });
 
+    // Story 4.4: Step Execution Event Listeners (AC #7)
+    socket.on('strap.step.completed', (event: StrapStepCompletedEvent) => {
+      console.log('Received strap.step.completed event:', event);
+      handleStepExecutionEvent(event);
+      showNotification(
+        `Step completed on ${event.strapUid} by ${event.completedBy}`,
+        'success'
+      );
+    });
+
+    socket.on('strap.blocked', (event: StrapBlockedEvent) => {
+      console.log('Received strap.blocked event:', event);
+      handleStepExecutionEvent(event);
+      showNotification(
+        `Strap ${event.strapUid} blocked by ${event.blockedBy}: ${event.reason}`,
+        'warning'
+      );
+    });
+
+    socket.on('strap.unblocked', (event: StrapUnblockedEvent) => {
+      console.log('Received strap.unblocked event:', event);
+      handleStepExecutionEvent(event);
+      showNotification(
+        `Strap ${event.strapUid} unblocked by ${event.unblockedBy}`,
+        'success'
+      );
+    });
+
+    socket.on('strap.step.skipped', (event: StrapStepSkippedEvent) => {
+      console.log('Received strap.step.skipped event:', event);
+      handleStepExecutionEvent(event);
+      showNotification(
+        `Step skipped on ${event.strapUid} by ${event.skippedBy}`,
+        'info'
+      );
+    });
+
+    socket.on('strap.step.undone', (event: StrapStepUndoneEvent) => {
+      console.log('Received strap.step.undone event:', event);
+      handleStepExecutionEvent(event);
+      showNotification(
+        `Step undone on ${event.strapUid} by ${event.undoneBy}`,
+        'warning'
+      );
+    });
+
     // Cleanup on unmount or when dependencies change
     return () => {
       if (socket) {
@@ -77,9 +154,21 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
         socket.disconnect();
       }
     };
-  }, [workflowId, token, enabled, applyRealtimeUpdate, updateStrapPCB]);
+  }, [workflowId, token, enabled, applyRealtimeUpdate, updateStrapPCB, handleStepExecutionEvent]);
 
   return {
     isConnected: socketRef.current?.connected ?? false,
+    NotificationComponent: (
+      <Snackbar
+        open={notification.open}
+        autoHideDuration={5000}
+        onClose={hideNotification}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      >
+        <Alert onClose={hideNotification} severity={notification.severity} sx={{ width: '100%' }}>
+          {notification.message}
+        </Alert>
+      </Snackbar>
+    ),
   };
 };

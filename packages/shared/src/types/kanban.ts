@@ -94,13 +94,70 @@ export interface StrapPCBAssignedEvent {
   timestamp: Date;
 }
 
+// Story 4.4: Production Step Execution - WebSocket Events (AC #7)
+
+// Step completion notification
+export interface StrapStepCompletedEvent {
+  type: 'strap.step.completed';
+  strapUid: string;
+  stepIndex: number;
+  duration: number; // milliseconds
+  notes?: string;
+  completedBy: string;
+  timestamp: Date;
+}
+
+// Strap blocked notification
+export interface StrapBlockedEvent {
+  type: 'strap.blocked';
+  strapUid: string;
+  reason: string;
+  blockedBy: string;
+  timestamp: Date;
+}
+
+// Strap unblocked notification
+export interface StrapUnblockedEvent {
+  type: 'strap.unblocked';
+  strapUid: string;
+  notes: string;
+  unblockedBy: string;
+  timestamp: Date;
+}
+
+// Step skipped notification
+export interface StrapStepSkippedEvent {
+  type: 'strap.step.skipped';
+  strapUid: string;
+  stepIndex: number;
+  reason: string;
+  skippedBy: string;
+  timestamp: Date;
+}
+
+// Step undone notification
+export interface StrapStepUndoneEvent {
+  type: 'strap.step.undone';
+  strapUid: string;
+  fromStepIndex: number;
+  toStepIndex: number;
+  reason: string;
+  undoneBy: string;
+  timestamp: Date;
+}
+
 // Union type for all WebSocket events
 export type KanbanWebSocketEvent =
   | StrapMovedEvent
   | StrapUpdatedEvent
   | StrapCreatedEvent
   | StrapScrappedEvent
-  | StrapPCBAssignedEvent;
+  | StrapPCBAssignedEvent
+  | StrapStepCompletedEvent
+  | StrapBlockedEvent
+  | StrapUnblockedEvent
+  | StrapStepSkippedEvent
+  | StrapStepUndoneEvent;
 
 // User Preferences Interface (AC #7)
 export interface UserPreferences {

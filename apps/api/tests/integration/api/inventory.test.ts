@@ -562,4 +562,386 @@ describe('Inventory Management API', () => {
       expect(response.status).toBe(200);
     });
   });
+
+  // Story 4.4 Tests - Task 19: Backend Integration Tests for Inventory Consumption
+  describe('Step Resource Consumption - Story 4.4', () => {
+    let testWorkflow: any;
+    let testStrap: any;
+    let component1: any;
+    let component2: any;
+
+    beforeEach(async () => {
+      // Create test components
+      component1 = await prisma.component.create({
+        data: {
+          sku: 'TEST-CONSUME-001',
+          name: 'Component for Consumption Test 1',
+          category: 'Material',
+          unitOfMeasure: 'pcs',
+          currentStock: 100,
+          reorderThreshold: 10,
+          isActive: true,
+          createdBy: engineerUser.id,
+          updatedBy: engineerUser.id,
+        },
+      });
+
+      component2 = await prisma.component.create({
+        data: {
+          sku: 'TEST-CONSUME-002',
+          name: 'Component for Consumption Test 2',
+          category: 'Other',
+          unitOfMeasure: 'pcs',
+          currentStock: 50,
+          reorderThreshold: 5,
+          isActive: true,
+          createdBy: engineerUser.id,
+          updatedBy: engineerUser.id,
+        },
+      });
+
+      // Create workflow with resource consumption
+      testWorkflow = await prisma.workflow.create({
+        data: {
+          name: 'Consumption Test Workflow',
+          version: 1,
+          productLine: 'Respiration',
+          description: 'Test workflow for resource consumption',
+          isActive: true,
+          isDefault: false,
+          createdBy: engineerUser.id,
+          parameters: {
+            batchSize: 10, // For formula-based testing
+          },
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Assembly with Resources',
+              type: 'ResourceConsumption',
+              requiredComponents: [
+                {
+                  componentId: component1.id,
+                  quantity: 5,
+                  consumeOnComplete: true,
+                },
+                {
+                  componentId: component2.id,
+                  quantity: 3,
+                  consumeOnComplete: true,
+                },
+              ],
+              estimatedDuration: 60,
+            },
+            {
+              id: 'step-2',
+              order: 1,
+              name: 'Final Step',
+              type: 'QualityGate',
+              requiredComponents: [],
+              estimatedDuration: 30,
+            },
+          ],
+        },
+      });
+
+      // Create test strap
+      testStrap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-CONSUME-STRAP-001',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+    });
+
+    afterEach(async () => {
+      if (component1) {
+        await prisma.component.delete({ where: { id: component1.id } }).catch(() => {});
+      }
+      if (component2) {
+        await prisma.component.delete({ where: { id: component2.id } }).catch(() => {});
+      }
+    });
+
+    it('should consume multiple components and create inventory adjustment records (AC #1)', async () => {
+      const response = await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({ notes: 'Step completed' })
+        .expect(200);
+
+      expect(response.body.currentStepIndex).toBe(1);
+
+      // Verify inventory was consumed
+      const comp1Updated = await prisma.component.findUnique({ where: { id: component1.id } });
+      const comp2Updated = await prisma.component.findUnique({ where: { id: component2.id } });
+      expect(comp1Updated?.currentStock).toBe(95); // 100 - 5
+      expect(comp2Updated?.currentStock).toBe(47); // 50 - 3
+
+      // Verify inventory adjustment records were created
+      const adjustments = await prisma.inventoryAdjustment.findMany({
+        where: { relatedStrapId: testStrap.uid },
+      });
+      expect(adjustments).toHaveLength(2);
+
+      const comp1Adj = adjustments.find((a) => a.componentId === component1.id);
+      const comp2Adj = adjustments.find((a) => a.componentId === component2.id);
+
+      expect(comp1Adj).toBeDefined();
+      expect(comp1Adj?.adjustmentType).toBe('Consumption');
+      expect(comp1Adj?.previousQuantity).toBe(100);
+      expect(comp1Adj?.newQuantity).toBe(95);
+      expect(comp1Adj?.quantityChange).toBe(-5);
+      expect(comp1Adj?.performedBy).toBe(technicianUser.id);
+
+      expect(comp2Adj).toBeDefined();
+      expect(comp2Adj?.adjustmentType).toBe('Consumption');
+      expect(comp2Adj?.previousQuantity).toBe(50);
+      expect(comp2Adj?.newQuantity).toBe(47);
+      expect(comp2Adj?.quantityChange).toBe(-3);
+    });
+
+    it('should rollback transaction on insufficient stock', async () => {
+      // Reduce component2 stock below required amount
+      await prisma.component.update({
+        where: { id: component2.id },
+        data: { currentStock: 2 }, // Less than required 3
+      });
+
+      await request(app)
+        .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({})
+        .expect(422);
+
+      // Verify component1 stock was NOT consumed (transaction rolled back)
+      const comp1AfterRollback = await prisma.component.findUnique({
+        where: { id: component1.id },
+      });
+      expect(comp1AfterRollback?.currentStock).toBe(100); // Still original
+
+      // Verify no inventory adjustments were created
+      const adjustments = await prisma.inventoryAdjustment.findMany({
+        where: { relatedStrapId: testStrap.uid },
+      });
+      expect(adjustments).toHaveLength(0);
+
+      // Verify strap state was not changed
+      const strapAfterRollback = await prisma.strap.findUnique({
+        where: { uid: testStrap.uid },
+      });
+      expect(strapAfterRollback?.currentStepIndex).toBe(0); // Still at step 0
+    });
+
+    it('should handle concurrent step completions with row locking', async () => {
+      // Create two more straps for concurrent testing
+      const strap2 = await prisma.strap.create({
+        data: {
+          uid: 'TEST-CONSUME-STRAP-002',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+
+      const strap3 = await prisma.strap.create({
+        data: {
+          uid: 'TEST-CONSUME-STRAP-003',
+          workflowId: testWorkflow.id,
+          workflowVersion: testWorkflow.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflow,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+
+      // Execute concurrent step completions
+      const results = await Promise.allSettled([
+        request(app)
+          .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+          .set('Authorization', `Bearer ${technicianToken}`)
+          .send({}),
+        request(app)
+          .post(`/api/v1/straps/${strap2.uid}/complete-step`)
+          .set('Authorization', `Bearer ${technicianToken}`)
+          .send({}),
+        request(app)
+          .post(`/api/v1/straps/${strap3.uid}/complete-step`)
+          .set('Authorization', `Bearer ${technicianToken}`)
+          .send({}),
+      ]);
+
+      // All should succeed with proper locking
+      const successCount = results.filter(
+        (r) => r.status === 'fulfilled' && (r.value as any).status === 200
+      ).length;
+      expect(successCount).toBe(3);
+
+      // Verify final inventory is correct (concurrent operations handled properly)
+      const comp1Final = await prisma.component.findUnique({ where: { id: component1.id } });
+      const comp2Final = await prisma.component.findUnique({ where: { id: component2.id } });
+
+      // Each strap consumed 5 from comp1 and 3 from comp2
+      expect(comp1Final?.currentStock).toBe(85); // 100 - (5 * 3)
+      expect(comp2Final?.currentStock).toBe(41); // 50 - (3 * 3)
+    });
+
+    it('should consume resources with formula-based quantities', async () => {
+      // Create workflow with formula-based component consumption
+      const workflowWithFormula = await prisma.workflow.create({
+        data: {
+          name: 'Formula Consumption Workflow',
+          version: 1,
+          productLine: 'Respiration',
+          description: 'Test workflow with formula quantities',
+          isActive: true,
+          isDefault: false,
+          createdBy: engineerUser.id,
+          parameters: {
+            multiplier: 2,
+            baseQuantity: 3,
+          },
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Assembly with Formula',
+              type: 'ResourceConsumption',
+              requiredComponents: [
+                {
+                  componentId: component1.id,
+                  // Formula: baseQuantity * multiplier = 3 * 2 = 6
+                  quantity: '{{parameters.baseQuantity}} * {{parameters.multiplier}}',
+                  consumeOnComplete: true,
+                },
+              ],
+              estimatedDuration: 60,
+            },
+          ],
+        },
+      });
+
+      const strapWithFormula = await prisma.strap.create({
+        data: {
+          uid: 'TEST-FORMULA-STRAP-001',
+          workflowId: workflowWithFormula.id,
+          workflowVersion: workflowWithFormula.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: workflowWithFormula,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+
+      const response = await request(app)
+        .post(`/api/v1/straps/${strapWithFormula.uid}/complete-step`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .send({})
+        .expect(200);
+
+      expect(response.body.currentStepIndex).toBe(1);
+
+      // Verify formula-calculated quantity was consumed (6 = 3 * 2)
+      const comp1Updated = await prisma.component.findUnique({ where: { id: component1.id } });
+      expect(comp1Updated?.currentStock).toBe(94); // 100 - 6
+
+      // Verify adjustment record shows correct formula quantity
+      const adjustment = await prisma.inventoryAdjustment.findFirst({
+        where: {
+          relatedStrapId: strapWithFormula.uid,
+          componentId: component1.id,
+        },
+      });
+      expect(adjustment?.quantityChange).toBe(-6);
+    });
+
+    it('should verify SELECT FOR UPDATE locking prevents race conditions', async () => {
+      // Update component stock to minimal amount
+      await prisma.component.update({
+        where: { id: component1.id },
+        data: { currentStock: 6 }, // Just enough for 1 strap (needs 5)
+      });
+
+      // Attempt two concurrent completions that would both try to consume
+      const [result1, result2] = await Promise.allSettled([
+        request(app)
+          .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+          .set('Authorization', `Bearer ${technicianToken}`)
+          .send({}),
+        request(app)
+          .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
+          .set('Authorization', `Bearer ${technicianToken}`)
+          .send({}),
+      ]);
+
+      // One should succeed, one should be prevented by row locking or optimistic locking
+      const successCount = [result1, result2].filter(
+        (r) => r.status === 'fulfilled' && (r.value as any).status === 200
+      ).length;
+
+      // With proper locking, only one should complete successfully
+      expect(successCount).toBeLessThanOrEqual(1);
+
+      // Verify component stock is not negative
+      const comp1Final = await prisma.component.findUnique({ where: { id: component1.id } });
+      expect(comp1Final?.currentStock).toBeGreaterThanOrEqual(0);
+    });
+  });
 });

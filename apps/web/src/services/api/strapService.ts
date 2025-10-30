@@ -3,7 +3,7 @@
  * Story 4.2: Strap Creation and Initialization
  */
 
-import apiClient from './client';
+import { apiClient } from './client';
 import {
   Strap,
   StrapCreate,
@@ -87,12 +87,93 @@ export async function bulkAssignPCBs(
   return response.data;
 }
 
+/**
+ * Story 4.4: Complete current step
+ * AC #1, #2, #3
+ */
+export async function completeStep(
+  uid: string,
+  notes?: string,
+  consumptionOverrides?: Record<string, number>
+): Promise<Strap> {
+  const response = await apiClient.post<Strap>(
+    `/straps/${uid}/complete-step`,
+    { notes, consumptionOverrides }
+  );
+  return response.data;
+}
+
+/**
+ * Story 4.4: Block strap with reason
+ * AC #4
+ */
+export async function blockStrap(
+  uid: string,
+  reason: string
+): Promise<Strap> {
+  const response = await apiClient.post<Strap>(
+    `/straps/${uid}/block`,
+    { reason }
+  );
+  return response.data;
+}
+
+/**
+ * Story 4.4: Unblock strap
+ * AC #4
+ */
+export async function unblockStrap(
+  uid: string,
+  notes: string
+): Promise<Strap> {
+  const response = await apiClient.post<Strap>(
+    `/straps/${uid}/unblock`,
+    { notes }
+  );
+  return response.data;
+}
+
+/**
+ * Story 4.4: Skip step (Engineer/Admin only)
+ * AC #5
+ */
+export async function skipStep(
+  uid: string,
+  reason: string
+): Promise<Strap> {
+  const response = await apiClient.post<Strap>(
+    `/straps/${uid}/skip-step`,
+    { reason }
+  );
+  return response.data;
+}
+
+/**
+ * Story 4.4: Undo last step
+ * AC #6
+ */
+export async function undoStep(
+  uid: string,
+  reason: string
+): Promise<Strap> {
+  const response = await apiClient.post<Strap>(
+    `/straps/${uid}/undo-step`,
+    { reason }
+  );
+  return response.data;
+}
+
 const strapService = {
   create,
   createBatch,
   assignPCB,
   scrapWithReason,
   bulkAssignPCBs,
+  completeStep,
+  blockStrap,
+  unblockStrap,
+  skipStep,
+  undoStep,
 };
 
 export default strapService;
