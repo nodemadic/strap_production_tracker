@@ -20,6 +20,7 @@ import {
   Menu,
   MenuItem,
   Alert,
+  CircularProgress,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -31,6 +32,7 @@ import {
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import * as workflowService from '@/services/api/workflowService';
+import type { Workflow } from '@shared/types/workflow';
 
 export const WorkflowsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -40,22 +42,7 @@ export const WorkflowsPage: React.FC = () => {
   // Fetch workflows
   const { data: workflows = [], isLoading, error } = useQuery({
     queryKey: ['workflows'],
-    queryFn: async () => {
-      // Note: This would need to be implemented in workflowService
-      // For now, return empty array
-      try {
-        const response = await fetch('http://localhost:3000/api/v1/workflows', {
-          headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`,
-          },
-        });
-        if (!response.ok) return [];
-        const data = await response.json();
-        return data.workflows || [];
-      } catch {
-        return [];
-      }
-    },
+    queryFn: workflowService.getWorkflows,
   });
 
   const handleMenuOpen = (event: React.MouseEvent<HTMLElement>, workflowId: string) => {
@@ -82,7 +69,7 @@ export const WorkflowsPage: React.FC = () => {
     handleMenuClose();
   };
 
-  const getStatusChip = (workflow: any) => {
+  const getStatusChip = (workflow: Workflow) => {
     if (workflow.isActive) {
       return <Chip label="Active" color="success" size="small" icon={<CheckCircleIcon />} />;
     }
@@ -115,6 +102,12 @@ export const WorkflowsPage: React.FC = () => {
         </Alert>
       )}
 
+      {isLoading && (
+        <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
+          <CircularProgress />
+        </Box>
+      )}
+
       {workflows.length === 0 && !isLoading && (
         <Card>
           <CardContent sx={{ textAlign: 'center', py: 8 }}>
@@ -136,7 +129,7 @@ export const WorkflowsPage: React.FC = () => {
       )}
 
       <Grid container spacing={3}>
-        {workflows.map((workflow: any) => (
+        {workflows.map((workflow: Workflow) => (
           <Grid item xs={12} sm={6} md={4} key={workflow.id}>
             <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
               <CardContent sx={{ flexGrow: 1 }}>

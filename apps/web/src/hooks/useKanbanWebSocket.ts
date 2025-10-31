@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useKanbanStore } from '../stores/kanbanStore';
 import { Snackbar, Alert } from '@mui/material';
@@ -187,17 +187,23 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
 
   return {
     isConnected: socketRef.current?.connected ?? false,
-    NotificationComponent: (
-      <Snackbar
-        open={notification.open}
-        autoHideDuration={5000}
-        onClose={hideNotification}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert onClose={hideNotification} severity={notification.severity} sx={{ width: '100%' }}>
-          {notification.message}
-        </Alert>
-      </Snackbar>
+    NotificationComponent: React.createElement(
+      Snackbar,
+      {
+        open: notification.open,
+        autoHideDuration: 5000,
+        onClose: hideNotification,
+        anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
+      },
+      React.createElement(
+        Alert,
+        {
+          onClose: hideNotification,
+          severity: notification.severity,
+          sx: { width: '100%' },
+        },
+        notification.message
+      )
     ),
   };
 };
