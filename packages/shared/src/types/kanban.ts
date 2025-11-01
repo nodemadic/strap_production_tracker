@@ -89,9 +89,11 @@ export interface StrapPCBAssignedEvent {
   type: 'strap.pcb_assigned';
   strapUid: string;
   pcbSerialNumber: string;
-  workflowId: string;
-  assignedBy: string;
-  timestamp: Date;
+  pcb: PCB; // Full PCB data for UI update without additional fetch
+  workflowId?: string;
+  assignedBy?: string;
+  userId?: string;
+  timestamp?: Date;
 }
 
 // Story 4.4: Production Step Execution - WebSocket Events (AC #7)

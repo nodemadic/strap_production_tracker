@@ -22,7 +22,7 @@ import {
 } from '@strap-tracker/shared/types';
 import type { Server as SocketIOServer } from 'socket.io';
 import { StrapRepository } from '../repositories/strap.repository';
-import { Prisma } from '@prisma/client';
+import { Prisma, PCBStatus } from '@prisma/client';
 import { PCBService } from './pcb.service';
 
 // WebSocket server instance (set from index.ts)
@@ -97,9 +97,12 @@ export async function getKanbanData(
       };
     }
 
-    // Fetch straps with filtering
+    // Fetch straps with filtering, including PCB relation for display
     const straps = await prisma.strap.findMany({
       where: whereClause,
+      include: {
+        pcb: true, // Include PCB data for cards that have PCBs assigned
+      },
       orderBy: [{ priority: 'desc' }, { startedAt: 'asc' }],
     });
 
@@ -123,6 +126,8 @@ export async function getKanbanData(
           priority: s.priority as any,
           components: s.components as any,
           pcbId: s.pcbId,
+          // Include PCB serial number for display if PCB is assigned
+          ...(s.pcb && { pcbSerialNumber: s.pcb.serialNumber }),
           orderId: s.orderId,
           productionNotes: s.productionNotes,
           assignedTo: s.assignedTo,
@@ -794,11 +799,11 @@ export async function assignPCB(
     }
 
     // Get strap for compatibility check
+    // Note: components is a JSONB field, not a relation, so it's included by default
     const strap = await client.strap.findUnique({
       where: { uid },
       include: {
         workflow: true,
-        components: true,
       },
     });
 
@@ -815,14 +820,15 @@ export async function assignPCB(
     }
 
     // Update PCB status and history
-    await pcbService.updateStatus(pcb.id, 'Assigned', uid, userId, tx);
+    await pcbService.updateStatus(pcb.id, PCBStatus.Assigned, uid, userId, tx);
 
-    // Update strap with PCB ID
+    // Update strap with PCB using relation connect syntax
     const updatedStrap = await client.strap.update({
       where: { uid },
       data: {
-        pcbId: pcb.id,
-        updatedBy: userId,
+        pcb: {
+          connect: { id: pcb.id }
+        },
       },
       include: {
         workflow: true,
@@ -838,9 +844,16 @@ export async function assignPCB(
       io.emit('strap:pcb-assigned', { strapId: uid, pcbId: pcb.id });
     }
 
-    return updatedStrap;
+    return { strap: updatedStrap, pcb };
   } catch (error) {
-    logger.error('Error assigning PCB to strap', { error, uid, assignment });
+    // Log full error details including message for Prisma errors
+    logger.error('Error assigning PCB to strap', {
+      error,
+      errorMessage: error instanceof Error ? error.message : String(error),
+      errorStack: error instanceof Error ? error.stack : undefined,
+      uid,
+      assignment
+    });
     if (error instanceof AppError) {
       throw error;
     }

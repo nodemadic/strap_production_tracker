@@ -63,9 +63,9 @@ export const PCBAssignmentDialog: React.FC<PCBAssignmentDialogProps> = ({
     resolver: zodResolver(PCBAssignmentSchema),
     defaultValues: {
       pcbSerialNumber: '',
-      notes: '',
+      notes: undefined,
       forceScrap: false,
-      scrapReason: '',
+      scrapReason: undefined,
     },
   });
 
@@ -92,15 +92,19 @@ export const PCBAssignmentDialog: React.FC<PCBAssignmentDialogProps> = ({
   };
 
   const onSubmit = async (data: PCBAssignment) => {
+    console.log('Form submitted with data:', data);
     setIsAssigning(true);
     setError(null);
 
     try {
       const response = await strapService.assignPCB(strapUid, data);
+      console.log('PCB assigned successfully:', response);
       setIsAssigning(false);
       onAssigned(response);
       handleClose();
     } catch (err: any) {
+      console.error('PCB assignment failed:', err);
+      console.error('Error response:', err.response?.data);
       setIsAssigning(false);
 
       // Handle 409 Conflict - PCB already assigned
@@ -222,7 +226,15 @@ export const PCBAssignmentDialog: React.FC<PCBAssignmentDialogProps> = ({
           Cancel
         </Button>
         <Button
-          onClick={handleSubmit(onSubmit)}
+          onClick={handleSubmit(
+            (data) => {
+              console.log('Form validation passed, submitting with data:', data);
+              onSubmit(data);
+            },
+            (errors) => {
+              console.error('Form validation failed with errors:', errors);
+            }
+          )}
           variant="contained"
           disabled={isLoading || isAssigning || !selectedPCB}
         >

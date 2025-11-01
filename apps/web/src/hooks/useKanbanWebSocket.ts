@@ -90,17 +90,13 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
     });
 
     // Listen for PCB assignment event - Story 4.3
-    socket.on('strap.pcb_assigned', async (event: StrapPCBAssignedEvent) => {
+    socket.on('strap.pcb_assigned', (event: StrapPCBAssignedEvent) => {
       console.log('Received strap.pcb_assigned event:', event);
-      // Fetch PCB details and update the strap in store
-      try {
-        const { pcbService } = await import('../services/api/pcbService');
-        const pcbResponse = await pcbService.getBySerialNumber(event.pcbSerialNumber);
-        if (pcbResponse.data) {
-          updateStrapPCB(event.strapUid, pcbResponse.data);
-        }
-      } catch (error) {
-        console.error('Failed to fetch PCB details for real-time update:', error);
+      // Update the strap in store with PCB data from event
+      if (event.pcb) {
+        updateStrapPCB(event.strapUid, event.pcb);
+      } else {
+        console.warn('PCB data missing from strap.pcb_assigned event');
       }
     });
 
