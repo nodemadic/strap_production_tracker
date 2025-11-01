@@ -27,6 +27,7 @@ import { PCBConflictDialog } from '../../components/production/PCBConflictDialog
 import { useKanbanStore } from '../../stores/kanbanStore';
 import { useKanbanWebSocket } from '../../hooks/useKanbanWebSocket';
 import { useAuthStore } from '../../stores/authStore';
+import { workflowService } from '../../services/api/workflowService';
 import type { Workflow, Strap, PCBAssignmentResponse, PCBConflict } from '@shared/types';
 
 interface KanbanBoardProps {
@@ -48,7 +49,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
   const [pendingConflict, setPendingConflict] = useState<{conflict: PCBConflict; pcbSerialNumber: string} | null>(null);
 
   // Auth store
-  const { user } = useAuthStore();
+  const { user, token } = useAuthStore();
 
   // Kanban store
   const {
@@ -56,16 +57,23 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     columns,
     isLoading,
     error,
+    filters,
     preferences,
     loadKanbanData,
     loadPreferences,
     moveStrap,
     setColumnWidth,
     savePreferences,
+    setFilters,
+    clearFilters,
   } = useKanbanStore();
 
   // WebSocket for real-time updates
-  useKanbanWebSocket(workflowId || null);
+  useKanbanWebSocket({
+    workflowId: workflowId || null,
+    token,
+    enabled: !!workflowId && !!token
+  });
 
   // Configure drag sensors
   const sensors = useSensors(
@@ -89,11 +97,13 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
       return;
     }
 
-    // Load with default filters from preferences if available
-    loadKanbanData(workflowId, preferences.defaultFilters);
+    // Fetch workflow data
+    workflowService.getWorkflowById(workflowId)
+      .then(setWorkflow)
+      .catch(err => console.error('Failed to load workflow:', err));
 
-    // TODO: Fetch actual workflow data to populate workflow state
-    // For now, this is a placeholder
+    // Load kanban data with status filter
+    loadKanbanData(workflowId, preferences.defaultFilters);
   }, [workflowId, loadKanbanData]);
 
   // Debounced save for column width changes
@@ -133,14 +143,22 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     if (toStepIndex === undefined) return;
 
     // Check if the target step is a PCBAssignment step
-    const targetColumn = columns[toStepIndex];
-    if (targetColumn?.stepType === 'PCBAssignment') {
+    const targetStep = workflow?.steps[toStepIndex];
+    if (targetStep?.stepType === 'PCBAssignment') {
       // Check if strap already has PCB assigned
-      const strap = straps.find(s => s.uid === strapUid);
+      const strap = straps.get(strapUid);
       if (strap && !strap.pcbId) {
-        // Store the pending move and open PCB assignment dialog
-        setPendingStrapMove({ strapUid, toStepIndex });
-        setPCBAssignmentOpen(true);
+        // Move strap FIRST, then show PCB assignment dialog
+        try {
+          console.log(`Moving strap ${strapUid} to step ${toStepIndex} (PCB Assignment)`);
+          await moveStrap(strapUid, toStepIndex);
+          console.log(`Strap ${strapUid} moved successfully, opening dialog`);
+          // Store the pending assignment and open PCB assignment dialog
+          setPendingStrapMove({ strapUid, toStepIndex });
+          setPCBAssignmentOpen(true);
+        } catch (error) {
+          console.error('Failed to move strap to PCB Assignment step:', error);
+        }
         return;
       }
     }
@@ -160,13 +178,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
   // PCB Assignment handlers
   const handlePCBAssigned = async (response: PCBAssignmentResponse) => {
     setPCBAssignmentOpen(false);
-
-    // Update strap with PCB information
-    if (pendingStrapMove) {
-      // Move the strap after successful PCB assignment
-      await moveStrap(pendingStrapMove.strapUid, pendingStrapMove.toStepIndex);
-      setPendingStrapMove(null);
-    }
+    setPendingStrapMove(null);
+    // Strap is already moved to PCB Assignment step, no additional move needed
   };
 
   const handlePCBConflict = (conflict: PCBConflict, pcbSerialNumber: string) => {
@@ -178,12 +191,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
   const handleConflictResolved = async () => {
     setPCBConflictOpen(false);
     setPendingConflict(null);
-
-    // After resolving conflict, complete the move
-    if (pendingStrapMove) {
-      await moveStrap(pendingStrapMove.strapUid, pendingStrapMove.toStepIndex);
-      setPendingStrapMove(null);
-    }
+    setPendingStrapMove(null);
+    // Strap is already at PCB Assignment step, no additional move needed
   };
 
   const handleDialogClose = () => {
@@ -291,7 +300,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
 
             {/* Filters */}
             <Box mt={2}>
-              <KanbanFilters />
+              <KanbanFilters
+                filters={filters}
+                onFiltersChange={setFilters}
+                onClearFilters={clearFilters}
+              />
             </Box>
           </Container>
         </Paper>
@@ -362,7 +375,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
           open={pcbAssignmentOpen}
           strapUid={pendingStrapMove.strapUid}
           strapComponents={
-            straps.find(s => s.uid === pendingStrapMove.strapUid)?.components || []
+            straps.get(pendingStrapMove.strapUid)?.components || []
           }
           onClose={handleDialogClose}
           onAssigned={handlePCBAssigned}

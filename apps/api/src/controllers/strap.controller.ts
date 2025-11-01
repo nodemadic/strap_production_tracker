@@ -241,7 +241,7 @@ export async function assignPCBHandler(
 
       // Validate strap is at PCBAssignment step
       const currentStep = strap.workflowSnapshot.steps[strap.currentStepIndex];
-      if (currentStep.type !== 'PCBAssignment') {
+      if (currentStep.stepType !== 'PCBAssignment') {
         throw new AppError('Current step does not require PCB assignment', 400);
       }
 
@@ -322,6 +322,7 @@ export async function assignPCBHandler(
         type: 'strap.pcb_assigned',
         strapUid: result.strap.uid,
         pcbSerialNumber: result.pcb.serialNumber,
+        pcb: result.pcb, // Include full PCB data for UI update
         userId,
       });
     }
