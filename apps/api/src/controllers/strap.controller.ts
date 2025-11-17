@@ -12,7 +12,7 @@ import {
   StrapCreateBatchSchema,
   PCBAssignmentSchema,
   BulkPCBAssignmentSchema,
-} from '@strap-tracker/shared';
+} from '@shared/schemas/strap.schema';
 import {
   getKanbanData,
   moveStrapToStep,
@@ -141,7 +141,7 @@ export async function create(
 
     if (!validationResult.success) {
       throw new AppError(
-        `Validation failed: ${validationResult.error.errors.map((e) => e.message).join(', ')}`,
+        `Validation failed: ${validationResult.error.errors.map((e: any) => e.message).join(', ')}`,
         400
       );
     }
@@ -180,7 +180,7 @@ export async function createBatchHandler(
 
     if (!validationResult.success) {
       throw new AppError(
-        `Validation failed: ${validationResult.error.errors.map((e) => e.message).join(', ')}`,
+        `Validation failed: ${validationResult.error.errors.map((e: any) => e.message).join(', ')}`,
         400
       );
     }

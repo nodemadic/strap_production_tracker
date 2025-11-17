@@ -27,6 +27,7 @@ import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuthStore } from '@/stores/authStore';
 import { authService } from '@/services/api/authService';
+import { DevBadge } from '@/components/common/DevBadge';
 import type { UserRole } from '@shared/types';
 
 const DRAWER_WIDTH = 240;
@@ -155,9 +156,12 @@ export const MainLayout = () => {
           <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
             {user?.name || 'User'} ({user?.role})
           </Typography>
-          <Button color="inherit" startIcon={<LogoutIcon />} onClick={handleLogout}>
-            Logout
-          </Button>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <DevBadge />
+            <Button color="inherit" startIcon={<LogoutIcon />} onClick={handleLogout}>
+              Logout
+            </Button>
+          </Box>
         </Toolbar>
       </AppBar>
       <Box

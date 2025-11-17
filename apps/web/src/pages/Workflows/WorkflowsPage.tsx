@@ -62,9 +62,9 @@ export const WorkflowsPage: React.FC = () => {
     handleMenuClose();
   };
 
-  const handleTest = () => {
+  const handleStartProduction = () => {
     if (selectedWorkflowId) {
-      navigate(`/workflows/${selectedWorkflowId}/edit?tab=1`);
+      navigate(`/production/kanban/${selectedWorkflowId}`);
     }
     handleMenuClose();
   };
@@ -177,9 +177,9 @@ export const WorkflowsPage: React.FC = () => {
                 <Button
                   size="small"
                   startIcon={<PlayArrowIcon />}
-                  onClick={() => navigate(`/workflows/${workflow.id}/edit?tab=1`)}
+                  onClick={() => navigate(`/production/kanban/${workflow.id}`)}
                 >
-                  Test
+                  Start Production
                 </Button>
               </CardActions>
             </Card>
@@ -197,9 +197,9 @@ export const WorkflowsPage: React.FC = () => {
           <EditIcon fontSize="small" sx={{ mr: 1 }} />
           Edit Workflow
         </MenuItem>
-        <MenuItem onClick={handleTest}>
+        <MenuItem onClick={handleStartProduction}>
           <PlayArrowIcon fontSize="small" sx={{ mr: 1 }} />
-          Test & Validate
+          Start Production
         </MenuItem>
       </Menu>
     </Container>

@@ -4,12 +4,13 @@
  *
  * Creates initial sample data for development and testing:
  * - 4 users (one per role)
- * - Sample components across all categories
- * - 3 workflows (one per product line)
- * - Sample PCBs with sequential serial numbers
+ * - Sample components across all categories (enclosures, PCBs, fibers, materials)
+ * - 3 workflows (Respiration, Blast, Internal Concept)
+ * - 10 sample PCBs with sequential serial numbers
+ * - 12 straps (10 Respiration, 1 Blast, 1 Internal)
  */
 
-import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus } from '@prisma/client';
+import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, StrapStatus, StrapPriority } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
 const prisma = new PrismaClient();
@@ -82,141 +83,251 @@ async function seedComponents() {
   const components = [
     // Enclosures
     {
-      sku: 'ENC-RESP-001',
-      name: 'Respiration Enclosure - Standard',
+      sku: 'ENC-R505-V202',
+      name: 'R5.05 Enc V2.02',
       category: ComponentCategory.Enclosure,
-      description: 'Standard aluminum enclosure for respiration straps',
+      description: 'Standard R5.05 enclosure version 2.02',
       currentStock: 150,
       reorderThreshold: 30,
       unitCost: 12.50,
       isActive: true,
     },
     {
-      sku: 'ENC-BLAST-001',
-      name: 'Blast Enclosure - Heavy Duty',
+      sku: 'ENC-R505-BLAST-V202',
+      name: 'R5.05 Enc Blast V2.02',
       category: ComponentCategory.Enclosure,
-      description: 'Reinforced enclosure for blast monitoring',
+      description: 'R5.05 blast enclosure version 2.02',
       currentStock: 80,
       reorderThreshold: 20,
       unitCost: 18.75,
       isActive: true,
     },
     {
-      sku: 'ENC-INT-001',
-      name: 'Internal Enclosure - Compact',
+      sku: 'ENC-RT01-INTERNAL',
+      name: 'RT.01 Internal Concept',
       category: ComponentCategory.Enclosure,
-      description: 'Compact enclosure for internal sensors',
-      currentStock: 200,
-      reorderThreshold: 40,
+      description: 'RT.01 internal concept enclosure',
+      currentStock: 100,
+      reorderThreshold: 25,
       unitCost: 10.00,
       isActive: true,
     },
 
     // PCB Components
     {
-      sku: 'PCB-MAIN-V2',
-      name: 'Main Controller PCB v2.0',
+      sku: 'PCB-R504',
+      name: 'R5.04',
       category: ComponentCategory.PCB,
-      description: 'Primary controller PCB with sensor interfaces',
+      description: 'R5.04 PCB',
+      currentStock: 50,
+      reorderThreshold: 15,
+      unitCost: 45.00,
+      isActive: true,
+    },
+    {
+      sku: 'PCB-R505',
+      name: 'R5.05',
+      category: ComponentCategory.PCB,
+      description: 'R5.05 PCB',
       currentStock: 100,
       reorderThreshold: 25,
       unitCost: 45.00,
       isActive: true,
     },
+    {
+      sku: 'PCB-R506',
+      name: 'R5.06',
+      category: ComponentCategory.PCB,
+      description: 'R5.06 PCB',
+      currentStock: 75,
+      reorderThreshold: 20,
+      unitCost: 45.00,
+      isActive: true,
+    },
+    {
+      sku: 'PCB-R5M01',
+      name: 'R5M.01',
+      category: ComponentCategory.PCB,
+      description: 'R5M.01 PCB',
+      currentStock: 60,
+      reorderThreshold: 15,
+      unitCost: 48.00,
+      isActive: true,
+    },
+    {
+      sku: 'PCB-RT01',
+      name: 'RT.01',
+      category: ComponentCategory.PCB,
+      description: 'RT.01 PCB',
+      currentStock: 80,
+      reorderThreshold: 20,
+      unitCost: 42.00,
+      isActive: true,
+    },
+    {
+      sku: 'PCB-R801',
+      name: 'R8.01',
+      category: ComponentCategory.PCB,
+      description: 'R8.01 PCB',
+      currentStock: 40,
+      reorderThreshold: 10,
+      unitCost: 50.00,
+      isActive: true,
+    },
+    {
+      sku: 'PCB-CS01',
+      name: 'CS.01',
+      category: ComponentCategory.PCB,
+      description: 'CS.01 PCB',
+      currentStock: 30,
+      reorderThreshold: 10,
+      unitCost: 46.00,
+      isActive: true,
+    },
+    {
+      sku: 'PCB-B4D',
+      name: 'B4d',
+      category: ComponentCategory.PCB,
+      description: 'B4d PCB',
+      currentStock: 25,
+      reorderThreshold: 8,
+      unitCost: 44.00,
+      isActive: true,
+    },
+    {
+      sku: 'PCB-B501',
+      name: 'B5.01',
+      category: ComponentCategory.PCB,
+      description: 'B5.01 PCB',
+      currentStock: 55,
+      reorderThreshold: 15,
+      unitCost: 47.00,
+      isActive: true,
+    },
 
     // Fibers
     {
-      sku: 'FIB-SINGLE-10M',
-      name: 'Single Mode Fiber - 10m',
+      sku: 'FIB-CRYS-18MM',
+      name: 'Crystaltec (1.8mm)',
       category: ComponentCategory.Fiber,
-      description: '10 meter single mode fiber optic cable',
+      description: 'Crystaltec fiber optic cable 1.8mm diameter',
       currentStock: 500,
       reorderThreshold: 100,
       unitCost: 8.50,
       isActive: true,
     },
     {
-      sku: 'FIB-SINGLE-20M',
-      name: 'Single Mode Fiber - 20m',
+      sku: 'FIB-CRYS-16MM',
+      name: 'Crystaltec (1.6mm)',
       category: ComponentCategory.Fiber,
-      description: '20 meter single mode fiber optic cable',
-      currentStock: 300,
-      reorderThreshold: 75,
-      unitCost: 15.00,
+      description: 'Crystaltec fiber optic cable 1.6mm diameter',
+      currentStock: 600,
+      reorderThreshold: 120,
+      unitCost: 7.80,
       isActive: true,
     },
     {
-      sku: 'FIB-MULTI-10M',
-      name: 'Multi Mode Fiber - 10m',
+      sku: 'FIB-FRANPLAST',
+      name: 'Franplast',
       category: ComponentCategory.Fiber,
-      description: '10 meter multi mode fiber optic cable',
-      currentStock: 250,
-      reorderThreshold: 50,
-      unitCost: 12.00,
+      description: 'Franplast fiber optic cable',
+      currentStock: 400,
+      reorderThreshold: 80,
+      unitCost: 9.20,
+      isActive: true,
+    },
+    {
+      sku: 'FIB-CLEARFLEX',
+      name: 'Clearflex',
+      category: ComponentCategory.Fiber,
+      description: 'Clearflex fiber optic cable',
+      currentStock: 350,
+      reorderThreshold: 70,
+      unitCost: 8.00,
       isActive: true,
     },
 
     // Materials
     {
-      sku: 'MAT-ADHESIVE-001',
-      name: 'Industrial Adhesive',
+      sku: 'MAT-ELASTOSIL-FX10',
+      name: 'Elastosil FX10',
       category: ComponentCategory.Material,
-      description: 'High-strength adhesive for component bonding',
-      currentStock: 50,
-      reorderThreshold: 10,
-      unitCost: 22.00,
+      description: 'Elastosil FX10 molding silicone',
+      currentStock: 5000,
+      reorderThreshold: 1000,
+      unitCost: 0.50,
       isActive: true,
     },
     {
-      sku: 'MAT-EPOXY-001',
-      name: 'Fiber Optic Epoxy',
+      sku: 'MAT-SS3006SF',
+      name: 'SS-3006SF',
       category: ComponentCategory.Material,
-      description: 'Specialized epoxy for fiber optic connections',
-      currentStock: 40,
-      reorderThreshold: 10,
+      description: 'SS-3006SF adhesive',
+      currentStock: 800,
+      reorderThreshold: 150,
+      unitCost: 1.20,
+      isActive: true,
+    },
+    {
+      sku: 'MAT-EPOXY-IR-BLOCK',
+      name: 'IR blocking epoxy',
+      category: ComponentCategory.Material,
+      description: 'Infrared blocking epoxy for optical applications',
+      currentStock: 300,
+      reorderThreshold: 60,
       unitCost: 35.00,
       isActive: true,
     },
     {
-      sku: 'MAT-COATING-001',
-      name: 'Protective Coating Spray',
+      sku: 'MAT-EPOXY-TRANS',
+      name: 'transparent epoxy',
       category: ComponentCategory.Material,
-      description: 'Water-resistant protective coating',
-      currentStock: 60,
-      reorderThreshold: 15,
-      unitCost: 18.50,
+      description: 'Transparent epoxy for optical applications',
+      currentStock: 350,
+      reorderThreshold: 70,
+      unitCost: 28.00,
+      isActive: true,
+    },
+    {
+      sku: 'MAT-EPOXY-TOA',
+      name: 'TOA optical epoxy',
+      category: ComponentCategory.Material,
+      description: 'TOA optical epoxy for fiber connections',
+      currentStock: 400,
+      reorderThreshold: 80,
+      unitCost: 32.00,
       isActive: true,
     },
 
     // Other components
     {
-      sku: 'CONN-USB-C',
-      name: 'USB-C Connector',
+      sku: 'PART-USBC-COVER',
+      name: 'USB-C port cover',
       category: ComponentCategory.Other,
-      description: 'USB-C data/power connector',
+      description: 'USB-C port protective cover',
       currentStock: 300,
-      reorderThreshold: 50,
-      unitCost: 3.25,
+      reorderThreshold: 60,
+      unitCost: 1.50,
       isActive: true,
     },
     {
-      sku: 'CONN-FIBER-LC',
-      name: 'LC Fiber Connector',
+      sku: 'PART-USBC-PLUG',
+      name: 'USB-C port plug',
       category: ComponentCategory.Other,
-      description: 'LC type fiber optic connector',
+      description: 'USB-C port plug',
+      currentStock: 280,
+      reorderThreshold: 55,
+      unitCost: 1.80,
+      isActive: true,
+    },
+    {
+      sku: 'PART-STRAP-CLAMP',
+      name: 'Strap end clamp',
+      category: ComponentCategory.Other,
+      description: 'Strap end clamping component',
       currentStock: 400,
       reorderThreshold: 80,
-      unitCost: 2.50,
-      isActive: true,
-    },
-    {
-      sku: 'SEAL-RUBBER-001',
-      name: 'Rubber Seal Kit',
-      category: ComponentCategory.Other,
-      description: 'Waterproof rubber seal kit',
-      currentStock: 120,
-      reorderThreshold: 30,
-      unitCost: 5.00,
+      unitCost: 2.25,
       isActive: true,
     },
   ];
@@ -249,45 +360,59 @@ async function seedWorkflows() {
       steps: [
         {
           stepNumber: 1,
-          name: 'PCB Assignment',
-          description: 'Assign and flash PCB with firmware',
+          name: 'Strap embroidery',
+          description: 'Embroider chest strap (consumes small/medium/large chest strap material based on size selection)',
           requiredRole: 'Technician',
-          estimatedDuration: 300,
+          estimatedDuration: 900,
         },
         {
           stepNumber: 2,
-          name: 'Fiber Installation',
-          description: 'Install fiber optic sensors',
+          name: 'Tack mold',
+          description: 'Apply tack mold (consumes 4mL Elastosil FX10 + 45cm Crystaltec 1.6mm)',
+          requiredRole: 'Technician',
+          estimatedDuration: 1800,
+        },
+        {
+          stepNumber: 3,
+          name: 'Over mold',
+          description: 'Apply over mold (consumes 7mL Elastosil FX10)',
+          requiredRole: 'Technician',
+          estimatedDuration: 1800,
+        },
+        {
+          stepNumber: 4,
+          name: 'Enclosure integration',
+          description: 'Integrate enclosure (consumes R5.05 Enc V2.02)',
           requiredRole: 'Technician',
           estimatedDuration: 600,
         },
         {
-          stepNumber: 3,
-          name: 'Enclosure Assembly',
-          description: 'Assemble enclosure and seal',
-          requiredRole: 'Technician',
-          estimatedDuration: 450,
-        },
-        {
-          stepNumber: 4,
-          name: 'Initial Testing',
-          description: 'Run diagnostic tests',
-          requiredRole: 'Engineer',
-          estimatedDuration: 300,
-        },
-        {
           stepNumber: 5,
-          name: 'QA Inspection',
-          description: 'Quality assurance inspection',
-          requiredRole: 'Engineer',
-          estimatedDuration: 240,
+          name: 'Bridge mold',
+          description: 'Apply bridge mold (consumes 8mL Elastosil FX10)',
+          requiredRole: 'Technician',
+          estimatedDuration: 1800,
         },
         {
           stepNumber: 6,
-          name: 'Final Packaging',
-          description: 'Package for delivery',
+          name: 'Integrate PCB',
+          description: 'Integrate PCB (initiates PCB assignment dialog)',
           requiredRole: 'Technician',
-          estimatedDuration: 180,
+          estimatedDuration: 600,
+        },
+        {
+          stepNumber: 7,
+          name: 'Baseline test and gain resistor swap',
+          description: 'Perform baseline test and swap gain resistor (consumes USB-C port cover)',
+          requiredRole: 'Engineer',
+          estimatedDuration: 1800,
+        },
+        {
+          stepNumber: 8,
+          name: 'Stretch rig testing',
+          description: 'Perform stretch rig testing',
+          requiredRole: 'Engineer',
+          estimatedDuration: 900,
         },
       ],
     },
@@ -301,50 +426,99 @@ async function seedWorkflows() {
       steps: [
         {
           stepNumber: 1,
-          name: 'PCB Assignment',
-          description: 'Assign and flash PCB with blast firmware',
-          requiredRole: 'Engineer',
-          estimatedDuration: 360,
-        },
-        {
-          stepNumber: 2,
-          name: 'Sensor Calibration',
-          description: 'Calibrate blast sensors',
-          requiredRole: 'Engineer',
+          name: 'Strap embroidery',
+          description: 'Embroider chest strap (consumes small/medium/large chest strap material based on size selection)',
+          requiredRole: 'Technician',
           estimatedDuration: 900,
         },
         {
-          stepNumber: 3,
-          name: 'Reinforced Assembly',
-          description: 'Assemble with reinforced components',
+          stepNumber: 2,
+          name: 'Tack mold',
+          description: 'Apply tack mold (consumes 4mL Elastosil FX10 + 45cm Crystaltec 1.6mm)',
           requiredRole: 'Technician',
-          estimatedDuration: 720,
+          estimatedDuration: 1800,
+        },
+        {
+          stepNumber: 3,
+          name: 'Over mold',
+          description: 'Apply over mold (consumes 7mL Elastosil FX10)',
+          requiredRole: 'Technician',
+          estimatedDuration: 1800,
         },
         {
           stepNumber: 4,
-          name: 'Stress Testing',
-          description: 'Run stress and impact tests',
-          requiredRole: 'Engineer',
+          name: 'Enclosure integration',
+          description: 'Integrate enclosure (consumes R5.05 Enc V2.02)',
+          requiredRole: 'Technician',
           estimatedDuration: 600,
         },
         {
           stepNumber: 5,
-          name: 'QA Certification',
-          description: 'Quality certification for blast monitoring',
-          requiredRole: 'Engineer',
-          estimatedDuration: 480,
+          name: 'Integrate PCB',
+          description: 'Integrate PCB (initiates PCB assignment dialog)',
+          requiredRole: 'Technician',
+          estimatedDuration: 600,
         },
         {
           stepNumber: 6,
-          name: 'Packaging',
-          description: 'Package with protective materials',
+          name: 'Inject optical epoxy',
+          description: 'Inject optical epoxy (consumes TOA optical epoxy)',
           requiredRole: 'Technician',
-          estimatedDuration: 240,
+          estimatedDuration: 600,
+        },
+        {
+          stepNumber: 7,
+          name: 'UV cure',
+          description: 'UV cure process (6 hours)',
+          requiredRole: 'Technician',
+          estimatedDuration: 21600,
+        },
+        {
+          stepNumber: 8,
+          name: 'Inject IR blocking epoxy',
+          description: 'Inject IR blocking epoxy (consumes IR blocking epoxy + USB-C port plug)',
+          requiredRole: 'Technician',
+          estimatedDuration: 600,
+        },
+        {
+          stepNumber: 9,
+          name: 'Bridge mold',
+          description: 'Apply bridge mold (consumes 8mL Elastosil FX10)',
+          requiredRole: 'Technician',
+          estimatedDuration: 1800,
+        },
+        {
+          stepNumber: 10,
+          name: 'Top plate fiber integration',
+          description: 'Integrate top plate fiber (consumes Franplast)',
+          requiredRole: 'Technician',
+          estimatedDuration: 1200,
+        },
+        {
+          stepNumber: 11,
+          name: 'Inject transparent epoxy',
+          description: 'Inject transparent epoxy (consumes transparent epoxy)',
+          requiredRole: 'Technician',
+          estimatedDuration: 600,
+        },
+        {
+          stepNumber: 12,
+          name: 'Baseline test and gain resistor swap',
+          description: 'Perform baseline test and swap gain resistor',
+          requiredRole: 'Engineer',
+          estimatedDuration: 1800,
+        },
+        {
+          stepNumber: 13,
+          name: 'Stretch rig testing',
+          description: 'Perform stretch rig testing',
+          requiredRole: 'Engineer',
+          estimatedDuration: 900,
         },
       ],
     },
     {
-      name: 'Internal Sensor Production',
+      name: 'Internal Concept Production',
       version: 1,
       productLine: 'Internal',
       description: 'Workflow for internal sensor assemblies',
@@ -353,38 +527,45 @@ async function seedWorkflows() {
       steps: [
         {
           stepNumber: 1,
-          name: 'PCB Assignment',
-          description: 'Assign compact PCB',
+          name: 'Strap end clamping prep',
+          description: 'Prepare strap end clamping (consumes strap end clamp)',
           requiredRole: 'Technician',
-          estimatedDuration: 240,
+          estimatedDuration: 600,
         },
         {
           stepNumber: 2,
-          name: 'Miniature Assembly',
-          description: 'Assemble compact components',
+          name: 'Glue enclosure to strap',
+          description: 'Glue enclosure to strap (consumes RT.01 Internal Concept)',
           requiredRole: 'Technician',
-          estimatedDuration: 540,
+          estimatedDuration: 900,
         },
         {
           stepNumber: 3,
-          name: 'Sealing',
-          description: 'Apply protective sealing',
+          name: 'Integrate fiber',
+          description: 'Integrate fiber (consumes Crystaltec 1.6mm)',
           requiredRole: 'Technician',
-          estimatedDuration: 360,
+          estimatedDuration: 1200,
         },
         {
           stepNumber: 4,
-          name: 'Testing',
-          description: 'Run compact sensor tests',
-          requiredRole: 'Engineer',
-          estimatedDuration: 300,
+          name: 'Integrate PCB',
+          description: 'Integrate PCB (initiates PCB assignment dialog)',
+          requiredRole: 'Technician',
+          estimatedDuration: 600,
         },
         {
           stepNumber: 5,
-          name: 'QA Check',
-          description: 'Quality check',
+          name: 'Baseline test and gain resistor swap',
+          description: 'Perform baseline test and swap gain resistor',
           requiredRole: 'Engineer',
-          estimatedDuration: 180,
+          estimatedDuration: 1800,
+        },
+        {
+          stepNumber: 6,
+          name: 'Stretch rig testing',
+          description: 'Perform stretch rig testing',
+          requiredRole: 'Engineer',
+          estimatedDuration: 900,
         },
       ],
     },
@@ -453,6 +634,189 @@ async function seedPCBs() {
 }
 
 /**
+ * Seed Straps
+ */
+async function seedStraps() {
+  console.log('Seeding straps...');
+
+  // Get workflows
+  const respirationWorkflow = await prisma.workflow.findFirst({
+    where: { productLine: 'Respiration' },
+  });
+
+  const blastWorkflow = await prisma.workflow.findFirst({
+    where: { productLine: 'Blast' },
+  });
+
+  const internalWorkflow = await prisma.workflow.findFirst({
+    where: { productLine: 'Internal' },
+  });
+
+  if (!respirationWorkflow || !blastWorkflow || !internalWorkflow) {
+    console.log('⚠ Workflows not found, skipping strap seeding');
+    return;
+  }
+
+  // Get some PCBs for assignment
+  const availablePCBs = await prisma.pCB.findMany({
+    take: 8,
+    where: {
+      OR: [
+        { status: PCBStatus.Available },
+        { status: PCBStatus.Flashed }
+      ]
+    },
+  });
+
+  const straps = [
+    // Respiration straps (10 total)
+    {
+      uid: 'RESP-2024-001',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.Complete,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 8,
+      pcbId: availablePCBs[0]?.id,
+      startedAt: new Date('2024-01-15T08:00:00Z'),
+      completedAt: new Date('2024-01-15T14:30:00Z'),
+    },
+    {
+      uid: 'RESP-2024-002',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.Complete,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 8,
+      pcbId: availablePCBs[1]?.id,
+      startedAt: new Date('2024-01-15T09:00:00Z'),
+      completedAt: new Date('2024-01-15T15:45:00Z'),
+    },
+    {
+      uid: 'RESP-2024-003',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.InProgress,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 5,
+      pcbId: availablePCBs[2]?.id,
+      startedAt: new Date('2024-01-16T08:00:00Z'),
+    },
+    {
+      uid: 'RESP-2024-004',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.InProgress,
+      priority: StrapPriority.High,
+      currentStepIndex: 7,
+      pcbId: availablePCBs[3]?.id,
+      startedAt: new Date('2024-01-16T09:30:00Z'),
+    },
+    {
+      uid: 'RESP-2024-005',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.InProgress,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 3,
+      startedAt: new Date('2024-01-16T10:00:00Z'),
+    },
+    {
+      uid: 'RESP-2024-006',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.Queued,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 0,
+    },
+    {
+      uid: 'RESP-2024-007',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.Queued,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 0,
+    },
+    {
+      uid: 'RESP-2024-008',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.Testing,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 7,
+      pcbId: availablePCBs[4]?.id,
+      startedAt: new Date('2024-01-15T13:00:00Z'),
+    },
+    {
+      uid: 'RESP-2024-009',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.Blocked,
+      priority: StrapPriority.High,
+      currentStepIndex: 4,
+      startedAt: new Date('2024-01-16T07:00:00Z'),
+      productionNotes: 'Waiting for Elastosil FX10 restock',
+    },
+    {
+      uid: 'RESP-2024-010',
+      workflowId: respirationWorkflow.id,
+      workflowVersion: respirationWorkflow.version,
+      workflowSnapshot: respirationWorkflow as any,
+      status: StrapStatus.InProgress,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 1,
+      startedAt: new Date('2024-01-16T11:00:00Z'),
+    },
+
+    // Blast strap (1)
+    {
+      uid: 'BLAST-2024-001',
+      workflowId: blastWorkflow.id,
+      workflowVersion: blastWorkflow.version,
+      workflowSnapshot: blastWorkflow as any,
+      status: StrapStatus.InProgress,
+      priority: StrapPriority.Normal,
+      currentStepIndex: 6,
+      pcbId: availablePCBs[5]?.id,
+      startedAt: new Date('2024-01-15T08:00:00Z'),
+      productionNotes: 'UV cure in progress - estimated completion 14:00',
+    },
+
+    // Internal Concept strap (1)
+    {
+      uid: 'INT-2024-001',
+      workflowId: internalWorkflow.id,
+      workflowVersion: internalWorkflow.version,
+      workflowSnapshot: internalWorkflow as any,
+      status: StrapStatus.InProgress,
+      priority: StrapPriority.High,
+      currentStepIndex: 3,
+      pcbId: availablePCBs[6]?.id,
+      startedAt: new Date('2024-01-16T09:00:00Z'),
+    },
+  ];
+
+  for (const strap of straps) {
+    await prisma.strap.upsert({
+      where: { uid: strap.uid },
+      update: {},
+      create: strap,
+    });
+  }
+
+  console.log(`✓ Created ${straps.length} straps (10 Respiration, 1 Blast, 1 Internal)`);
+}
+
+/**
  * Main seed function
  */
 async function main() {
@@ -463,6 +827,7 @@ async function main() {
     await seedComponents();
     await seedWorkflows();
     await seedPCBs();
+    await seedStraps();
 
     console.log('\n✅ Database seeding completed successfully!');
     console.log('\nDefault user credentials:');

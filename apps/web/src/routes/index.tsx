@@ -56,6 +56,7 @@ export const AppRouter = () => {
               <Route path="/workflows/library" element={<WorkflowLibrary />} />
               <Route path="/workflows/import" element={<WorkflowImport />} />
               <Route path="/workflows/new" element={<WorkflowBuilder />} />
+              <Route path="/workflows/:id" element={<WorkflowBuilder />} />
               <Route path="/workflows/:id/edit" element={<WorkflowBuilder />} />
               <Route
                 path="/workflows/:id/analytics"
