@@ -20,7 +20,17 @@ import {
   Tab,
 } from '@mui/material';
 import { Save, PlayArrow, CloudDone, CloudQueue, Error as ErrorIcon, ContentCopy, CheckCircle } from '@mui/icons-material';
-import { DndContext, DragEndEvent } from '@dnd-kit/core';
+import {
+  DndContext,
+  DragEndEvent,
+  DragOverEvent,
+  DragStartEvent,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragOverlay,
+} from '@dnd-kit/core';
+import { arrayMove } from '@dnd-kit/sortable';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import { workflowService } from '@/services/api/workflowService';
 import { WorkflowCanvas } from '@/components/workflow/WorkflowCanvas';
@@ -50,6 +60,9 @@ export const WorkflowBuilder: React.FC = () => {
     isDirty,
     loadWorkflow,
     addStep,
+    updateStep,
+    removeStep,
+    reorderSteps,
     validationErrors,
     validationWarnings,
     selectedStepId,
@@ -73,9 +86,19 @@ export const WorkflowBuilder: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [testDataResult, setTestDataResult] = useState<any>(null);
   const [isGeneratingTestData, setIsGeneratingTestData] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
   // Story 3.4: Tab state for validation/testing section
   const [validationTab, setValidationTab] = useState(0);
+
+  // Configure drag sensors with activation constraint to prevent conflicts with clicks
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8, // Require 8px movement before drag starts
+      },
+    })
+  );
 
   // AC #7: Auto-save functionality
   const saveStatus = useAutoSave(id);
@@ -191,31 +214,115 @@ export const WorkflowBuilder: React.FC = () => {
   };
 
   /**
-   * Handle drag end - Add new step from library to canvas
+   * Handle drag start - Track what's being dragged
+   */
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveId(event.active.id as string);
+  };
+
+  /**
+   * Handle drag over - Support insertion between steps
+   */
+  const handleDragOver = (event: DragOverEvent) => {
+    const { active, over } = event;
+
+    if (!over) return;
+
+    const dragData = active.data.current;
+
+    // Allow dragging step templates over existing steps for insertion
+    if (dragData?.type === 'step-template' && over.data.current?.type === 'step') {
+      // Visual feedback handled by DndKit
+      return;
+    }
+  };
+
+  /**
+   * Handle drag end - Add new step from library or reorder existing steps
    */
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
 
-    // Check if dropped on canvas
-    if (over && over.id === 'workflow-canvas') {
-      const dragData = active.data.current;
+    setActiveId(null); // Clear active drag state
 
-      // Check if dragging a step template from library
-      if (dragData?.type === 'step-template') {
-        const stepType = dragData.stepType as StepType;
+    if (!over) return;
 
-        // Create new step
-        const newStep: WorkflowStep = {
-          id: `step-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-          order: steps.size,
-          name: `${stepType} Step`,
-          type: stepType,
-          requiredComponents: [],
-          estimatedDuration: 0,
-        };
+    const dragData = active.data.current;
+    const overData = over.data.current;
 
-        // Add to store
-        addStep(newStep);
+    // SCENARIO 1: Dragging a step template from library
+    if (dragData?.type === 'step-template') {
+      const stepType = dragData.stepType as StepType;
+
+      // Get sorted steps for proper ordering
+      const sortedSteps = Array.from(steps.values()).sort((a, b) => a.order - b.order);
+
+      let insertIndex: number;
+
+      // If dropped on a step, insert at that position
+      if (overData?.type === 'step') {
+        insertIndex = sortedSteps.findIndex(s => s.id === over.id);
+        if (insertIndex === -1) {
+          insertIndex = sortedSteps.length; // fallback to end
+        }
+      } else {
+        // Dropped on canvas - add to end
+        insertIndex = sortedSteps.length;
+      }
+
+      // Create new step with proper order
+      const newStep: WorkflowStep = {
+        id: `step-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+        order: insertIndex,
+        name: `${stepType} Step`,
+        type: stepType,
+        requiredComponents: [],
+        estimatedDuration: 0,
+      };
+
+      // Update orders of existing steps that come after the insertion point
+      const updatedStepIds: string[] = [];
+      sortedSteps.forEach((step, index) => {
+        if (index >= insertIndex) {
+          updatedStepIds.push(step.id);
+        }
+      });
+
+      // First add the new step
+      addStep(newStep);
+
+      // Then update the order of steps that come after
+      updatedStepIds.forEach((stepId, idx) => {
+        const step = steps.get(stepId);
+        if (step) {
+          updateStep(stepId, { order: insertIndex + 1 + idx });
+        }
+      });
+
+      return;
+    }
+
+    // SCENARIO 2: Reordering existing steps within canvas
+    if (dragData?.type === 'step' && active.id !== over.id) {
+      // Handle reordering between existing steps or on another step
+      if (overData?.type === 'step' || over.id === 'workflow-canvas') {
+        // Get sorted steps
+        const sortedSteps = Array.from(steps.values()).sort((a, b) => a.order - b.order);
+        const stepIds = sortedSteps.map(s => s.id);
+
+        // Find old and new indices
+        const oldIndex = stepIds.indexOf(active.id as string);
+        const newIndex = over.id === 'workflow-canvas'
+          ? stepIds.length - 1
+          : stepIds.indexOf(over.id as string);
+
+        if (oldIndex !== -1 && newIndex !== -1 && oldIndex !== newIndex) {
+          // Reorder the step IDs array
+          const newOrder = arrayMove(stepIds, oldIndex, newIndex);
+
+          // Update the store with new order
+          reorderSteps(newOrder);
+        }
       }
     }
   };
@@ -447,7 +554,12 @@ export const WorkflowBuilder: React.FC = () => {
         )}
 
         {/* Main Content - Wrapped in DndContext for drag and drop */}
-        <DndContext onDragEnd={handleDragEnd}>
+        <DndContext
+          sensors={sensors}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={handleDragEnd}
+        >
           <Grid container spacing={3}>
             {/* Left: Step Library */}
             <Grid item xs={3}>
@@ -460,6 +572,7 @@ export const WorkflowBuilder: React.FC = () => {
                 workflowId={currentWorkflow?.id}
                 steps={Array.from(steps.values())}
                 onStepClick={setSelectedStep}
+                onStepDelete={removeStep}
                 validationErrors={validationErrors}
               />
             </Grid>
@@ -469,6 +582,20 @@ export const WorkflowBuilder: React.FC = () => {
               <StepConfigPanel stepId={selectedStepId} />
             </Grid>
           </Grid>
+
+          {/* Drag Overlay */}
+          <DragOverlay>
+            {activeId ? (
+              <Box sx={{ opacity: 0.8, cursor: 'grabbing' }}>
+                {/* Show preview of what's being dragged */}
+                <Paper elevation={4} sx={{ p: 2, bgcolor: 'background.paper' }}>
+                  <Typography variant="body2">
+                    {activeId.startsWith('template-') ? 'New Step' : 'Moving Step'}
+                  </Typography>
+                </Paper>
+              </Box>
+            ) : null}
+          </DragOverlay>
         </DndContext>
 
         {/* Story 3.3: Resource Consumption Preview and Validation */}
