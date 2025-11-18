@@ -93,10 +93,30 @@ export const WorkflowBuilder: React.FC = () => {
   const loadWorkflowData = async (workflowId: string) => {
     try {
       setLoading(true);
+      setError(null);
       const workflow = await workflowService.getWorkflowById(workflowId);
+
+      // Transform steps to match expected format
+      if (!workflow.steps) {
+        workflow.steps = [];
+      } else {
+        // Transform database format to frontend format
+        workflow.steps = workflow.steps.map((step: any, index: number) => ({
+          id: step.id || `step-${workflowId}-${step.stepNumber || index}`,
+          order: step.order !== undefined ? step.order : (step.stepNumber || index),
+          name: step.name || '',
+          type: step.type || 'Standard',
+          requiredComponents: step.requiredComponents || [],
+          conditionalComponents: step.conditionalComponents || [],
+          estimatedDuration: step.estimatedDuration || 0,
+          instructions: step.instructions || step.description || '',
+          validationRules: step.validationRules || {},
+        }));
+      }
+
       loadWorkflow(workflow);
     } catch (err: any) {
-      setError(err.message || 'Failed to load workflow');
+      setError(err.response?.data?.error?.message || err.message || 'Failed to load workflow');
     } finally {
       setLoading(false);
     }
@@ -107,10 +127,23 @@ export const WorkflowBuilder: React.FC = () => {
 
     try {
       setLoading(true);
+      // Transform steps back to database format
+      const stepsForSave = Array.from(steps.values()).map((step, index) => ({
+        stepNumber: step.order || index + 1,
+        name: step.name,
+        description: step.instructions || '',
+        requiredRole: 'Technician', // Default role, should be configurable
+        estimatedDuration: step.estimatedDuration,
+        type: step.type,
+        requiredComponents: step.requiredComponents,
+        conditionalComponents: step.conditionalComponents,
+        validationRules: step.validationRules,
+      }));
+
       await workflowService.updateWorkflow(currentWorkflow.id, {
         name: currentWorkflow.name,
         description: currentWorkflow.description,
-        steps: Array.from(steps.values()),
+        steps: stepsForSave,
       });
       useWorkflowStore.getState().markSaved();
       alert('Workflow saved successfully');
@@ -280,11 +313,45 @@ export const WorkflowBuilder: React.FC = () => {
     }
   }, [currentWorkflow?.id]);
 
+
+  // Show loading state
   if (loading && !currentWorkflow) {
     return (
       <Container>
         <Box mt={4}>
           <Typography>Loading workflow...</Typography>
+        </Box>
+      </Container>
+    );
+  }
+
+  // Show error state if workflow failed to load
+  if (!loading && id && !currentWorkflow && error) {
+    return (
+      <Container>
+        <Box mt={4}>
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+          <Button variant="outlined" onClick={() => navigate('/workflows/library')}>
+            Back to Library
+          </Button>
+        </Box>
+      </Container>
+    );
+  }
+
+  // Show empty state if no workflow and no ID (shouldn't happen with routes)
+  if (!currentWorkflow && !loading) {
+    return (
+      <Container>
+        <Box mt={4}>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Workflow not found or failed to load.
+          </Alert>
+          <Button variant="outlined" onClick={() => navigate('/workflows/library')}>
+            Back to Library
+          </Button>
         </Box>
       </Container>
     );

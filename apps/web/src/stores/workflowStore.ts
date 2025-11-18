@@ -141,10 +141,12 @@ export const useWorkflowStore = create<WorkflowState>()(
         state.currentWorkflow = workflow;
         state.steps.clear();
 
-        // Populate steps map
-        workflow.steps.forEach((step) => {
-          state.steps.set(step.id, step);
-        });
+        // Populate steps map - ensure steps array exists
+        if (workflow.steps && Array.isArray(workflow.steps)) {
+          workflow.steps.forEach((step) => {
+            state.steps.set(step.id, step);
+          });
+        }
 
         state.isDirty = false;
         state.lastSaved = new Date();
@@ -165,6 +167,9 @@ export const useWorkflowStore = create<WorkflowState>()(
 
         // Update workflow steps array
         if (state.currentWorkflow) {
+          if (!state.currentWorkflow.steps) {
+            state.currentWorkflow.steps = [];
+          }
           state.currentWorkflow.steps.push(step);
         }
 
@@ -180,7 +185,7 @@ export const useWorkflowStore = create<WorkflowState>()(
           Object.assign(step, updates);
 
           // Update step in workflow array
-          if (state.currentWorkflow) {
+          if (state.currentWorkflow && state.currentWorkflow.steps) {
             const index = state.currentWorkflow.steps.findIndex(s => s.id === stepId);
             if (index !== -1) {
               Object.assign(state.currentWorkflow.steps[index], updates);
@@ -197,7 +202,7 @@ export const useWorkflowStore = create<WorkflowState>()(
         state.steps.delete(stepId);
 
         // Remove from workflow steps array
-        if (state.currentWorkflow) {
+        if (state.currentWorkflow && state.currentWorkflow.steps) {
           state.currentWorkflow.steps = state.currentWorkflow.steps.filter(
             s => s.id !== stepId
           );

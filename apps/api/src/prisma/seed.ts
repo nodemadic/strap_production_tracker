@@ -12,6 +12,7 @@
 
 import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, StrapStatus, StrapPriority } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { getWorkflowDefinitions } from './seed-workflows';
 
 const prisma = new PrismaClient();
 
@@ -249,6 +250,36 @@ async function seedComponents() {
 
     // Materials
     {
+      sku: 'MAT-STRAP-SMALL',
+      name: 'Small Chest Strap',
+      category: ComponentCategory.Material,
+      description: 'Small size chest strap material',
+      currentStock: 200,
+      reorderThreshold: 40,
+      unitCost: 15.00,
+      isActive: true,
+    },
+    {
+      sku: 'MAT-STRAP-MEDIUM',
+      name: 'Medium Chest Strap',
+      category: ComponentCategory.Material,
+      description: 'Medium size chest strap material',
+      currentStock: 300,
+      reorderThreshold: 60,
+      unitCost: 15.00,
+      isActive: true,
+    },
+    {
+      sku: 'MAT-STRAP-LARGE',
+      name: 'Large Chest Strap',
+      category: ComponentCategory.Material,
+      description: 'Large size chest strap material',
+      currentStock: 200,
+      reorderThreshold: 40,
+      unitCost: 15.00,
+      isActive: true,
+    },
+    {
       sku: 'MAT-ELASTOSIL-FX10',
       name: 'Elastosil FX10',
       category: ComponentCategory.Material,
@@ -349,6 +380,16 @@ async function seedComponents() {
 async function seedWorkflows() {
   console.log('Seeding workflows...');
 
+  // Get all components for ID lookup
+  const componentMap = new Map();
+  const allComponents = await prisma.component.findMany();
+  allComponents.forEach(comp => {
+    componentMap.set(comp.sku, comp.id);
+  });
+
+  const workflows = getWorkflowDefinitions(componentMap);
+
+  /* OLD WORKFLOWS - REPLACED BY getWorkflowDefinitions
   const workflows = [
     {
       name: 'Respiration Strap Production',
@@ -362,57 +403,138 @@ async function seedWorkflows() {
           stepNumber: 1,
           name: 'Strap embroidery',
           description: 'Embroider chest strap (consumes small/medium/large chest strap material based on size selection)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 900,
+          parameters: [
+            {
+              name: 'size',
+              type: 'select',
+              required: true,
+              options: ['small', 'medium', 'large'],
+              defaultValue: 'medium',
+            },
+          ],
+          requiredComponents: [],
+          conditionalComponents: [
+            {
+              condition: "parameters.size === 'small'",
+              componentId: componentMap.get('MAT-STRAP-SMALL'),
+              quantity: 1,
+              consumeOnComplete: true,
+            },
+            {
+              condition: "parameters.size === 'medium'",
+              componentId: componentMap.get('MAT-STRAP-MEDIUM'),
+              quantity: 1,
+              consumeOnComplete: true,
+            },
+            {
+              condition: "parameters.size === 'large'",
+              componentId: componentMap.get('MAT-STRAP-LARGE'),
+              quantity: 1,
+              consumeOnComplete: true,
+            },
+          ],
         },
         {
           stepNumber: 2,
           name: 'Tack mold',
           description: 'Apply tack mold (consumes 4mL Elastosil FX10 + 45cm Crystaltec 1.6mm)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
+          requiredComponents: [
+            {
+              componentId: componentMap.get('MAT-ELASTOSIL-FX10'),
+              quantity: 4,
+              consumeOnComplete: true,
+            },
+            {
+              componentId: componentMap.get('FIB-CRYS-16MM'),
+              quantity: 0.45,
+              consumeOnComplete: true,
+            },
+          ],
         },
         {
           stepNumber: 3,
           name: 'Over mold',
           description: 'Apply over mold (consumes 7mL Elastosil FX10)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
+          requiredComponents: [
+            {
+              componentId: componentMap.get('MAT-ELASTOSIL-FX10'),
+              quantity: 7,
+              consumeOnComplete: true,
+            },
+          ],
         },
         {
           stepNumber: 4,
           name: 'Enclosure integration',
           description: 'Integrate enclosure (consumes R5.05 Enc V2.02)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          requiredComponents: [
+            {
+              componentId: componentMap.get('ENC-R505-V202'),
+              quantity: 1,
+              consumeOnComplete: true,
+            },
+          ],
         },
         {
           stepNumber: 5,
           name: 'Bridge mold',
           description: 'Apply bridge mold (consumes 8mL Elastosil FX10)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
+          requiredComponents: [
+            {
+              componentId: componentMap.get('MAT-ELASTOSIL-FX10'),
+              quantity: 8,
+              consumeOnComplete: true,
+            },
+          ],
         },
         {
           stepNumber: 6,
           name: 'Integrate PCB',
           description: 'Integrate PCB (initiates PCB assignment dialog)',
+          type: 'PCBAssignment',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          requiresPCBAssignment: true,
+          requiredComponents: [],
         },
         {
           stepNumber: 7,
           name: 'Baseline test and gain resistor swap',
           description: 'Perform baseline test and swap gain resistor (consumes USB-C port cover)',
+          type: 'QualityGate',
           requiredRole: 'Engineer',
           estimatedDuration: 1800,
+          requiredComponents: [
+            {
+              componentId: componentMap.get('PART-USBC-COVER'),
+              quantity: 1,
+              consumeOnComplete: true,
+            },
+          ],
         },
         {
           stepNumber: 8,
           name: 'Stretch rig testing',
           description: 'Perform stretch rig testing',
+          type: 'QualityGate',
           requiredRole: 'Engineer',
           estimatedDuration: 900,
+          requiredComponents: [],
         },
       ],
     },
@@ -428,48 +550,118 @@ async function seedWorkflows() {
           stepNumber: 1,
           name: 'Strap embroidery',
           description: 'Embroider chest strap (consumes small/medium/large chest strap material based on size selection)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 900,
+          parameters: [
+            {
+              name: 'size',
+              type: 'select',
+              required: true,
+              options: ['small', 'medium', 'large'],
+              defaultValue: 'medium',
+            },
+          ],
+          requiredComponents: [],
+          conditionalComponents: [
+            {
+              condition: "parameters.size === 'small'",
+              componentId: componentMap.get('MAT-STRAP-SMALL'),
+              quantity: 1,
+              consumeOnComplete: true,
+            },
+            {
+              condition: "parameters.size === 'medium'",
+              componentId: componentMap.get('MAT-STRAP-MEDIUM'),
+              quantity: 1,
+              consumeOnComplete: true,
+            },
+            {
+              condition: "parameters.size === 'large'",
+              componentId: componentMap.get('MAT-STRAP-LARGE'),
+              quantity: 1,
+              consumeOnComplete: true,
+            },
+          ],
         },
         {
           stepNumber: 2,
           name: 'Tack mold',
           description: 'Apply tack mold (consumes 4mL Elastosil FX10 + 45cm Crystaltec 1.6mm)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
+          resourceConsumption: [
+            {
+              componentSku: 'MAT-ELASTOSIL-FX10',
+              quantity: 4,
+              unit: 'mL',
+            },
+            {
+              componentSku: 'FIB-CRYS-16MM',
+              quantity: 45,
+              unit: 'cm',
+            },
+          ],
         },
         {
           stepNumber: 3,
           name: 'Over mold',
           description: 'Apply over mold (consumes 7mL Elastosil FX10)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
+          resourceConsumption: [
+            {
+              componentSku: 'MAT-ELASTOSIL-FX10',
+              quantity: 7,
+              unit: 'mL',
+            },
+          ],
         },
         {
           stepNumber: 4,
           name: 'Enclosure integration',
           description: 'Integrate enclosure (consumes R5.05 Enc V2.02)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          resourceConsumption: [
+            {
+              componentSku: 'ENC-R505-V202',
+              quantity: 1,
+            },
+          ],
         },
         {
           stepNumber: 5,
           name: 'Integrate PCB',
           description: 'Integrate PCB (initiates PCB assignment dialog)',
+          type: 'PCBAssignment',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          requiresPCBAssignment: true,
         },
         {
           stepNumber: 6,
           name: 'Inject optical epoxy',
           description: 'Inject optical epoxy (consumes TOA optical epoxy)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          resourceConsumption: [
+            {
+              componentSku: 'MAT-EPOXY-TOA',
+              quantity: 2,
+              unit: 'mL',
+            },
+          ],
         },
         {
           stepNumber: 7,
           name: 'UV cure',
           description: 'UV cure process (6 hours)',
+          type: 'Manual',
           requiredRole: 'Technician',
           estimatedDuration: 21600,
         },
@@ -477,34 +669,71 @@ async function seedWorkflows() {
           stepNumber: 8,
           name: 'Inject IR blocking epoxy',
           description: 'Inject IR blocking epoxy (consumes IR blocking epoxy + USB-C port plug)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          resourceConsumption: [
+            {
+              componentSku: 'MAT-EPOXY-IR-BLOCK',
+              quantity: 1.5,
+              unit: 'mL',
+            },
+            {
+              componentSku: 'PART-USBC-PLUG',
+              quantity: 1,
+            },
+          ],
         },
         {
           stepNumber: 9,
           name: 'Bridge mold',
           description: 'Apply bridge mold (consumes 8mL Elastosil FX10)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
+          resourceConsumption: [
+            {
+              componentSku: 'MAT-ELASTOSIL-FX10',
+              quantity: 8,
+              unit: 'mL',
+            },
+          ],
         },
         {
           stepNumber: 10,
           name: 'Top plate fiber integration',
           description: 'Integrate top plate fiber (consumes Franplast)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 1200,
+          resourceConsumption: [
+            {
+              componentSku: 'FIB-FRANPLAST',
+              quantity: 30,
+              unit: 'cm',
+            },
+          ],
         },
         {
           stepNumber: 11,
           name: 'Inject transparent epoxy',
           description: 'Inject transparent epoxy (consumes transparent epoxy)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          resourceConsumption: [
+            {
+              componentSku: 'MAT-EPOXY-TRANS',
+              quantity: 1.5,
+              unit: 'mL',
+            },
+          ],
         },
         {
           stepNumber: 12,
           name: 'Baseline test and gain resistor swap',
           description: 'Perform baseline test and swap gain resistor',
+          type: 'QualityGate',
           requiredRole: 'Engineer',
           estimatedDuration: 1800,
         },
@@ -512,6 +741,7 @@ async function seedWorkflows() {
           stepNumber: 13,
           name: 'Stretch rig testing',
           description: 'Perform stretch rig testing',
+          type: 'QualityGate',
           requiredRole: 'Engineer',
           estimatedDuration: 900,
         },
@@ -529,34 +759,59 @@ async function seedWorkflows() {
           stepNumber: 1,
           name: 'Strap end clamping prep',
           description: 'Prepare strap end clamping (consumes strap end clamp)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          resourceConsumption: [
+            {
+              componentSku: 'PART-STRAP-CLAMP',
+              quantity: 2,
+            },
+          ],
         },
         {
           stepNumber: 2,
           name: 'Glue enclosure to strap',
           description: 'Glue enclosure to strap (consumes RT.01 Internal Concept)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 900,
+          resourceConsumption: [
+            {
+              componentSku: 'ENC-RT01-INTERNAL',
+              quantity: 1,
+            },
+          ],
         },
         {
           stepNumber: 3,
           name: 'Integrate fiber',
           description: 'Integrate fiber (consumes Crystaltec 1.6mm)',
+          type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 1200,
+          resourceConsumption: [
+            {
+              componentSku: 'FIB-CRYS-16MM',
+              quantity: 35,
+              unit: 'cm',
+            },
+          ],
         },
         {
           stepNumber: 4,
           name: 'Integrate PCB',
           description: 'Integrate PCB (initiates PCB assignment dialog)',
+          type: 'PCBAssignment',
           requiredRole: 'Technician',
           estimatedDuration: 600,
+          requiresPCBAssignment: true,
         },
         {
           stepNumber: 5,
           name: 'Baseline test and gain resistor swap',
           description: 'Perform baseline test and swap gain resistor',
+          type: 'QualityGate',
           requiredRole: 'Engineer',
           estimatedDuration: 1800,
         },
@@ -564,12 +819,14 @@ async function seedWorkflows() {
           stepNumber: 6,
           name: 'Stretch rig testing',
           description: 'Perform stretch rig testing',
+          type: 'QualityGate',
           requiredRole: 'Engineer',
           estimatedDuration: 900,
         },
       ],
     },
   ];
+  */
 
   for (const workflow of workflows) {
     await prisma.workflow.upsert({
