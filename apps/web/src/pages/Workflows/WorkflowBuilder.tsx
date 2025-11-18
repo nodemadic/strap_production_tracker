@@ -567,7 +567,7 @@ export const WorkflowBuilder: React.FC = () => {
             </Grid>
 
             {/* Center: Canvas */}
-            <Grid item xs={6}>
+            <Grid item xs={5}>
               <WorkflowCanvas
                 workflowId={currentWorkflow?.id}
                 steps={Array.from(steps.values())}
@@ -578,7 +578,7 @@ export const WorkflowBuilder: React.FC = () => {
             </Grid>
 
             {/* Right: Configuration Panel */}
-            <Grid item xs={3}>
+            <Grid item xs={4}>
               <StepConfigPanel stepId={selectedStepId} />
             </Grid>
           </Grid>
