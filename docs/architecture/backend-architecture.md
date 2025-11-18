@@ -2,6 +2,64 @@
 
 ## Service Architecture
 
+### Modular Service Pattern
+
+To maintain code modularity and prevent service files from exceeding 500 lines, complex services are organized using a two-tier pattern of **specialized services** and **helper modules**. This pattern is currently implemented for strap operations:
+
+**Service Module Organization (strap.service.ts ecosystem):**
+
+**Main Coordinator (398 lines):**
+- **strap.service.ts**: Thin coordinator that delegates to specialized services
+  - WebSocket server management (`setWebSocketServer`, `getWebSocketServer`)
+  - Core Kanban operations (`getKanbanData`, `moveStrapToStep`)
+  - Re-exports all specialized service functions for backwards compatibility
+
+**Specialized Service Modules (1,563 lines total):**
+- **strap-creation.service.ts** (313 lines): Strap creation and initialization
+  - `generateStrapUID()`: Unique UID generation with retry logic
+  - `preAllocateComponents()`: Component pre-allocation from workflow
+  - `createStrap()`: Single strap creation with inventory validation
+  - `createStrapBatch()`: Batch creation with transactional safety
+- **strap-pcb.service.ts** (181 lines): PCB assignment operations
+  - `assignPCB()`: Assign PCB to strap with compatibility checks
+  - `bulkAssignPCBs()`: Bulk PCB assignment with conflict handling
+  - `getAvailablePCBs()`: Fetch available PCBs for assignment
+- **strap-scrap.service.ts** (384 lines): Scrap and salvage operations
+  - `scrapStrap()`: Scrap strap with PCB/component salvage
+  - `bulkScrapStraps()`: Bulk scrap with transactional rollback
+  - `unscrapStrap()`: Scrap reversal within time window
+- **strap-step.service.ts** (367 lines): Production step operations
+  - `completeStep()`: Complete current step with resource consumption
+  - `blockStrap()` / `unblockStrap()`: Block/unblock straps
+  - `skipStep()`: Skip step with authorization
+  - `undoStep()`: Undo recently completed step
+- **strap-completion.service.ts** (318 lines): Completion and finished inventory
+  - `completeStrap()`: Complete production with quality check
+  - `quarantineStrap()`: Quarantine failed straps
+  - `getFinishedInventory()`: Query finished inventory with filters
+
+**Helper Modules (783 lines total):**
+- **strap-formatting.helper.ts** (54 lines): Data transformation
+  - `formatStrapResponse()`: Converts Prisma models to shared types
+  - `formatStrapForKanban()`: Kanban-specific formatting
+- **strap-websocket.helper.ts** (236 lines): WebSocket broadcasting
+  - Event broadcasting for all strap operations
+- **strap-inventory.helper.ts** (98 lines): Inventory checks
+  - `checkInventoryAvailability()`: Non-transactional checks
+  - `checkInventoryAvailabilityWithTx()`: Transactional with locking
+- **strap-validation.helper.ts** (210 lines): Business logic validation
+  - Status validations, role checks, time window validations
+- **strap-history.helper.ts** (185 lines): Step history manipulation
+  - History updates, step transitions, status determination
+
+**Architecture Benefits:**
+- **Maintainability**: All files remain under 500 lines (main coordinator: 398 lines)
+- **Separation of Concerns**: Each service module handles a distinct domain
+- **Testability**: Focused modules are easier to unit test
+- **Backwards Compatibility**: Main service re-exports maintain existing imports
+- **Scalability**: New functionality can be added as new service modules
+- **Team Collaboration**: Different developers can work on different modules
+
 ### Controller/Route Organization
 ```text
 src/
@@ -17,7 +75,19 @@ src/
 │   ├── inventory.service.ts
 │   ├── workflow.service.ts
 │   ├── pcb.service.ts
-│   └── order.service.ts
+│   ├── strap.service.ts                    # Main coordinator (398 lines)
+│   ├── strap-creation.service.ts           # Strap creation (313 lines)
+│   ├── strap-pcb.service.ts                # PCB assignment (181 lines)
+│   ├── strap-scrap.service.ts              # Scrap operations (384 lines)
+│   ├── strap-step.service.ts               # Step operations (367 lines)
+│   ├── strap-completion.service.ts         # Completion & inventory (318 lines)
+│   ├── order.service.ts
+│   └── helpers/
+│       ├── strap-formatting.helper.ts      # Formatting (54 lines)
+│       ├── strap-websocket.helper.ts       # WebSocket events (236 lines)
+│       ├── strap-inventory.helper.ts       # Inventory checks (98 lines)
+│       ├── strap-validation.helper.ts      # Validations (210 lines)
+│       └── strap-history.helper.ts         # History management (185 lines)
 ├── repositories/
 │   ├── base.repository.ts
 │   ├── component.repository.ts
