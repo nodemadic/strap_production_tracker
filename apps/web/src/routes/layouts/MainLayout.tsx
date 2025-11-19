@@ -59,12 +59,6 @@ const menuItems: MenuItem[] = [
     allowedRoles: ['Engineer', 'Admin'],
   },
   {
-    label: 'Inventory',
-    path: '/inventory',
-    icon: <InventoryIcon />,
-    allowedRoles: ['Engineer', 'Technician', 'Admin'],
-  },
-  {
     label: 'PCB Flashing',
     path: '/inventory/pcb-flashing',
     icon: <FlashOnIcon />,
