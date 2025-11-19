@@ -142,8 +142,8 @@ export class WorkflowValidationService {
    * a validation_history table in the database.
    */
   async getValidationHistory(
-    workflowId: string,
-    filters?: {
+    _workflowId: string,
+    _filters?: {
       limit?: number;
       offset?: number;
       dateFrom?: string;

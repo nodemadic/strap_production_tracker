@@ -4,7 +4,6 @@
  */
 
 import { Strap, Workflow, StrapComponent, StrapPriority } from '@strap-tracker/shared/types';
-import { Strap as PrismaStrap } from '@prisma/client';
 
 /**
  * Format a Prisma strap object to the shared Strap type

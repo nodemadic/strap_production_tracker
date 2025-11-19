@@ -119,7 +119,7 @@ export async function validateResources(
 
     const validation = await validationService.validateResources(
       id,
-      validationResult.data.parameters
+      validationResult.data.batchSize
     );
 
     res.status(200).json(validation);

@@ -4,7 +4,7 @@
  */
 
 import type { Server as SocketIOServer } from 'socket.io';
-import { StrapMovedEvent, Workflow, Strap } from '@strap-tracker/shared/types';
+import { StrapMovedEvent, Workflow } from '@strap-tracker/shared/types';
 import { logger } from '../../utils/logger';
 
 /**

@@ -344,7 +344,7 @@ export async function unscrapStrap(
       const updatedStrap = await tx.strap.update({
         where: { uid },
         data: {
-          status: restoredStatus,
+          status: restoredStatus as any,
           scrapReason: null,
           scrappedAt: null,
           productionNotes: `${strap.productionNotes || ''}\n[UNSCRAP] ${reason}`.trim(),

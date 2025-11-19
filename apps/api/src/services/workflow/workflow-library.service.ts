@@ -6,7 +6,6 @@
 
 import { Workflow } from '@prisma/client';
 import { WorkflowRepository } from '../../repositories/workflow.repository';
-import { NotFoundError } from '../../utils/errors';
 import { prisma } from '../../utils/prisma';
 import type { WorkflowLibraryFilters, WorkflowStatus } from '@strap-tracker/shared/types/workflow';
 

@@ -31,7 +31,7 @@ export async function getWorkflowLibrary(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const workflows = await workflowService.getWorkflowLibrary(validationResult.data);
+    const workflows = await workflowService.getWorkflowLibrary(validationResult.data as any);
 
     res.status(200).json({
       data: workflows,

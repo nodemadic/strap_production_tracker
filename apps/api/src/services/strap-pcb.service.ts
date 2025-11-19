@@ -41,7 +41,7 @@ export async function assignPCB(
     if (pcb.currentStrapId && assignment.forceScrap) {
       // Import dynamically to avoid circular dependency
       const { scrapStrap } = await import('./strap-scrap.service');
-      await scrapStrap(pcb.currentStrapId, 'PCB reassigned', false, userId, undefined, undefined, tx);
+      await scrapStrap(pcb.currentStrapId, 'PCB reassigned', false, userId, null, undefined, tx);
     }
 
     // Get strap for compatibility check
