@@ -61,6 +61,10 @@ To maintain code modularity and prevent service files from exceeding 500 lines, 
 - **Team Collaboration**: Different developers can work on different modules
 
 ### Controller/Route Organization
+
+**Modular Controller Pattern:**
+Controllers follow the same modular organization as services to maintain <500 line files.
+
 ```text
 src/
 ├── controllers/
@@ -68,7 +72,13 @@ src/
 │   ├── component.controller.ts
 │   ├── pcb.controller.ts
 │   ├── workflow.controller.ts
-│   ├── strap.controller.ts
+│   ├── strap.controller.ts                 # Thin coordinator (53 lines)
+│   ├── strap-kanban.controller.ts          # Kanban operations (83 lines)
+│   ├── strap-creation.controller.ts        # Creation operations (95 lines)
+│   ├── strap-pcb.controller.ts             # PCB assignment (318 lines)
+│   ├── strap-step.controller.ts            # Step operations (318 lines)
+│   ├── strap-scrap.controller.ts           # Scrap operations (118 lines)
+│   ├── strap-completion.controller.ts      # Completion operations (115 lines)
 │   └── order.controller.ts
 ├── services/
 │   ├── auth.service.ts
