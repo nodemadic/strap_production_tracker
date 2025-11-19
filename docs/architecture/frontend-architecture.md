@@ -10,7 +10,8 @@ src/
 │   │   ├── DataGrid/
 │   │   ├── DragDropWrapper/
 │   │   ├── StatusIndicator/
-│   │   └── QuickActionPanel/
+│   │   ├── QuickActionPanel/
+│   │   └── DevBadge.tsx          # Development mode indicator
 │   ├── kanban/
 │   │   ├── KanbanBoard/
 │   │   ├── KanbanCard/
