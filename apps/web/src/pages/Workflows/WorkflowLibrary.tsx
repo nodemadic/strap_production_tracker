@@ -44,7 +44,7 @@ import type { Workflow, WorkflowLibraryFilters } from '@shared/types/workflow';
 export const WorkflowLibrary: React.FC = () => {
   const navigate = useNavigate();
   const {
-    workflowLibrary,
+    workflowLibrary = [],
     libraryTotal,
     libraryFilters,
     isLoadingLibrary,

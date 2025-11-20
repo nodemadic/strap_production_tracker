@@ -34,8 +34,8 @@ export async function getWorkflowLibrary(
     const workflows = await workflowService.getWorkflowLibrary(validationResult.data as any);
 
     res.status(200).json({
-      data: workflows,
-      count: workflows.length,
+      workflows: workflows,
+      total: workflows.length,
     });
   } catch (error) {
     next(error);
