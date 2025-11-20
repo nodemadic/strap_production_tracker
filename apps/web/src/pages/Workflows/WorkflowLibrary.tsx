@@ -256,7 +256,10 @@ export const WorkflowLibrary: React.FC = () => {
       field: 'createdAt',
       headerName: 'Created',
       width: 150,
-      valueGetter: (params) => new Date(params).toLocaleDateString(),
+      valueGetter: (params) => {
+        const workflow = params.row;
+        return workflow.createdAt ? new Date(workflow.createdAt).toLocaleDateString() : 'Unknown';
+      },
     },
     {
       field: 'actions',
