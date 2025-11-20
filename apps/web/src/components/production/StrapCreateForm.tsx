@@ -18,8 +18,8 @@ import {
 } from '@mui/material';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { StrapCreateSchema } from '@strap-tracker/shared/schemas/strap.schema';
-import { StrapCreate, StrapPriority, StrapSize, Workflow } from '@strap-tracker/shared/types';
+import { StrapCreateSchema } from '@shared/schemas/strap.schema';
+import { StrapCreate, StrapPriority, StrapSize, Workflow } from '@shared/types';
 import { useKanbanStore } from '../../stores/kanbanStore';
 
 interface StrapCreateFormProps {

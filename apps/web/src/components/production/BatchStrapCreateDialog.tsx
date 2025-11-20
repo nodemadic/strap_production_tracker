@@ -23,22 +23,20 @@ import {
 } from '@mui/material';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { StrapCreateBatchSchema } from '@strap-tracker/shared/schemas/strap.schema';
-import { StrapCreateBatch, StrapPriority } from '@strap-tracker/shared/types';
+import { StrapCreateBatchSchema } from '@shared/schemas/strap.schema';
+import { StrapCreateBatch, StrapPriority, StrapSize, Workflow } from '@shared/types';
 import * as strapService from '../../services/api/strapService';
 
 interface BatchStrapCreateDialogProps {
   open: boolean;
-  workflowId: string;
-  workflowName: string;
+  workflow: Workflow | null;
   onClose: () => void;
   onSuccess?: (result: { successful: string[]; totalCreated: number }) => void;
 }
 
 export const BatchStrapCreateDialog: React.FC<BatchStrapCreateDialogProps> = ({
   open,
-  workflowId,
-  workflowName,
+  workflow,
   onClose,
   onSuccess,
 }) => {
@@ -55,14 +53,19 @@ export const BatchStrapCreateDialog: React.FC<BatchStrapCreateDialogProps> = ({
   } = useForm<StrapCreateBatch>({
     resolver: zodResolver(StrapCreateBatchSchema),
     defaultValues: {
-      workflowId,
+      workflowId: workflow?.id || '',
       quantity: 1,
       priority: StrapPriority.Normal,
       notes: undefined,
+      size: '', // Story 4.5.3: Optional size field (empty string for controlled component)
     },
   });
 
   const quantity = watch('quantity');
+
+  if (!workflow) {
+    return null;
+  }
 
   const onSubmit = async (data: StrapCreateBatch) => {
     setIsCreating(true);
@@ -77,6 +80,7 @@ export const BatchStrapCreateDialog: React.FC<BatchStrapCreateDialogProps> = ({
           priority: data.priority,
           orderId: data.orderId,
           notes: data.notes,
+          size: data.size,
         }
       );
 
@@ -129,9 +133,18 @@ export const BatchStrapCreateDialog: React.FC<BatchStrapCreateDialogProps> = ({
             </Alert>
           )}
 
-          <Typography variant="body2" gutterBottom>
-            Workflow: <strong>{workflowName}</strong>
-          </Typography>
+          {/* Workflow Info Display */}
+          <Box sx={{ mb: 3, p: 2, bgcolor: 'background.default', borderRadius: 1 }}>
+            <Typography variant="subtitle2" gutterBottom>
+              Workflow
+            </Typography>
+            <Typography variant="body1" fontWeight="medium">
+              {workflow.name} (v{workflow.version})
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Product Line: <strong>{workflow.productLine}</strong>
+            </Typography>
+          </Box>
 
           <Controller
             name="quantity"
@@ -142,7 +155,7 @@ export const BatchStrapCreateDialog: React.FC<BatchStrapCreateDialogProps> = ({
                 label="Quantity *"
                 type="number"
                 fullWidth
-                sx={{ mt: 2, mb: 2 }}
+                sx={{ mb: 2 }}
                 disabled={isCreating}
                 error={!!errors.quantity}
                 helperText={errors.quantity?.message || 'Enter number of straps (1-100)'}
@@ -150,6 +163,34 @@ export const BatchStrapCreateDialog: React.FC<BatchStrapCreateDialogProps> = ({
               />
             )}
           />
+
+          <FormControl fullWidth sx={{ mb: 2 }}>
+            <InputLabel id="batch-size-label">Size</InputLabel>
+            <Controller
+              name="size"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  {...field}
+                  value={field.value || ''}
+                  labelId="batch-size-label"
+                  id="batch-size-select"
+                  label="Size"
+                  disabled={isCreating}
+                  inputProps={{
+                    'aria-label': 'Size',
+                    name: 'size'
+                  }}
+                >
+                  <MenuItem value="">None</MenuItem>
+                  <MenuItem value={StrapSize.S}>Small (S)</MenuItem>
+                  <MenuItem value={StrapSize.M}>Medium (M)</MenuItem>
+                  <MenuItem value={StrapSize.L}>Large (L)</MenuItem>
+                  <MenuItem value={StrapSize.NA}>N/A</MenuItem>
+                </Select>
+              )}
+            />
+          </FormControl>
 
           <FormControl fullWidth sx={{ mb: 2 }}>
             <InputLabel id="batch-priority-label">Priority</InputLabel>
@@ -173,12 +214,28 @@ export const BatchStrapCreateDialog: React.FC<BatchStrapCreateDialogProps> = ({
           </FormControl>
 
           <Controller
+            name="orderId"
+            control={control}
+            render={({ field }) => (
+              <TextField
+                {...field}
+                label="Order ID (Optional)"
+                fullWidth
+                sx={{ mb: 2 }}
+                disabled={isCreating}
+                error={!!errors.orderId}
+                helperText={errors.orderId?.message}
+              />
+            )}
+          />
+
+          <Controller
             name="notes"
             control={control}
             render={({ field }) => (
               <TextField
                 {...field}
-                label="Production Notes"
+                label="Production Notes (Optional)"
                 multiline
                 rows={3}
                 fullWidth
