@@ -172,6 +172,41 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
       );
     });
 
+    // Story 4.5.3 Dev Note ISSUE 1: Status Change Event Listener
+    socket.on('strap.status.changed', (event: any) => {
+      console.log('Received strap.status.changed event:', event);
+
+      // Get the current filters to check if strap should be removed
+      const { straps, columns, filters } = useKanbanStore.getState();
+      const strap = straps.get(event.strapUid);
+
+      if (strap) {
+        // Update the strap status
+        strap.status = event.newStatus;
+        straps.set(event.strapUid, strap);
+
+        // Check if strap should be removed from view based on filters
+        if (filters?.status && filters.status.length > 0) {
+          if (!filters.status.includes(event.newStatus)) {
+            // Remove from column if it doesn't match filter
+            const currentStepIndex = strap.currentStepIndex;
+            const column = columns.get(currentStepIndex) || [];
+            const updatedColumn = column.filter(id => id !== event.strapUid);
+            columns.set(currentStepIndex, updatedColumn);
+            console.log(`Removed strap ${event.strapUid} from view - status ${event.newStatus} doesn't match filter`);
+          }
+        }
+
+        // Force a re-render by updating the store
+        useKanbanStore.setState({ straps, columns });
+      }
+
+      showNotification(
+        `Strap ${event.strapUid} status changed from ${event.previousStatus} to ${event.newStatus}`,
+        'info'
+      );
+    });
+
     // Cleanup on unmount or when dependencies change
     return () => {
       if (socket) {

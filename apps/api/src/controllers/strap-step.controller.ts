@@ -316,3 +316,98 @@ export async function undoStepHandler(
     next(error);
   }
 }
+
+/**
+ * POST /straps/:uid/change-status
+ * Story 4.5.3 Dev Note ISSUE 1: Direct Status Change
+ * Allows direct modification of strap status with audit logging
+ */
+export async function changeStatusHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { uid } = req.params;
+    const { newStatus, reason } = req.body;
+    const userId = (req as any).user?.id;
+
+    if (!userId) {
+      throw new AppError('User not authenticated', 401);
+    }
+
+    // Validate status value
+    const validStatuses = ['Queued', 'InProgress', 'Blocked', 'Testing', 'Complete', 'Scrapped'];
+    if (!validStatuses.includes(newStatus)) {
+      throw new AppError(`Invalid status: ${newStatus}. Must be one of: ${validStatuses.join(', ')}`, 400);
+    }
+
+    // Reason is optional, provide default if not given
+    const changeReason = reason && typeof reason === 'string' && reason.trim().length > 0
+      ? reason.trim()
+      : 'Status manually changed';
+
+    // Get current strap state
+    const strapBefore = await prisma.strap.findUnique({
+      where: { uid },
+      select: { status: true, workflowId: true, workflowSnapshot: true }
+    });
+
+    if (!strapBefore) {
+      throw new AppError(`Strap ${uid} not found`, 404);
+    }
+
+    const previousStatus = strapBefore.status;
+
+    // Build the audit log entry
+    const auditEntry = `[Status Change] ${changeReason} (Changed from ${previousStatus} to ${newStatus} by user ${userId} at ${new Date().toISOString()})`;
+
+    // Get current notes
+    const currentStrap = await prisma.strap.findUnique({
+      where: { uid },
+      select: { productionNotes: true }
+    });
+
+    // Append to existing notes or create new
+    const updatedNotes = currentStrap?.productionNotes
+      ? `${currentStrap.productionNotes}\n${auditEntry}`
+      : auditEntry;
+
+    // Update strap status
+    const updatedStrap = await prisma.strap.update({
+      where: { uid },
+      data: {
+        status: newStatus,
+        productionNotes: updatedNotes,
+        updatedAt: new Date()
+      }
+    });
+
+    // Format response with workflow snapshot
+    const formattedStrap = {
+      ...updatedStrap,
+      workflowSnapshot: strapBefore.workflowSnapshot
+    };
+
+    // Broadcast WebSocket event
+    const io = getWebSocketServer();
+    if (io) {
+      io.to(`workflow:${strapBefore.workflowId}`).emit('strap.status.changed', {
+        type: 'strap.status.changed',
+        strapUid: uid,
+        previousStatus,
+        newStatus,
+        reason: changeReason,
+        changedBy: userId,
+        timestamp: new Date()
+      });
+    }
+
+    // Audit log
+    logger.info(`Status changed for strap ${uid} from ${previousStatus} to ${newStatus} by user ${userId}. Reason: ${changeReason}`);
+
+    res.status(200).json(formattedStrap);
+  } catch (error) {
+    next(error);
+  }
+}

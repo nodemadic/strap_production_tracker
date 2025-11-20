@@ -36,6 +36,7 @@ export {
   unblockStrapHandler,
   skipStepHandler,
   undoStepHandler,
+  changeStatusHandler,
 } from './strap-step.controller';
 
 // Completion Operations
