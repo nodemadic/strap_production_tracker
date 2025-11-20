@@ -12,6 +12,7 @@ import {
   broadcastStrapCompleted,
   broadcastStrapQuarantined,
 } from './helpers/strap-websocket.helper';
+import { deallocateComponents } from './helpers/strap-inventory.helper';
 import {
   validateStrapNotCompleted,
   validateOnFinalStep,
@@ -111,6 +112,50 @@ export async function completeStrap(
             notes: `${updatedStrap.pcb?.notes || ''}\nCompleted in strap ${uid} at ${now.toISOString()}`.trim(),
           },
         });
+      }
+
+      // Story 4.5.3 ISSUE 3: Deallocate remaining unconsumed components
+      // Get workflow and calculate unconsumed components
+      const workflowSnapshot = strap.workflowSnapshot as any;
+      if (workflowSnapshot && workflowSnapshot.steps) {
+        const unconsumedComponents: { componentId: string; quantity: number }[] = [];
+
+        // Check each step to find unconsumed components
+        for (const step of workflowSnapshot.steps) {
+          const stepIndex = workflowSnapshot.steps.indexOf(step);
+          // Only deallocate components from steps not yet executed or not consumed
+          if (stepIndex > strap.currentStepIndex) {
+            // This step was never reached, deallocate all its components
+            for (const req of step.requiredComponents || []) {
+              if (req.componentId) {
+                unconsumedComponents.push({
+                  componentId: req.componentId,
+                  quantity: req.quantity || 0,
+                });
+              }
+            }
+          } else {
+            // Step was executed, but check for non-consumed components
+            for (const req of step.requiredComponents || []) {
+              if (req.componentId && !req.consumeOnComplete) {
+                // Component was allocated but not consumed
+                unconsumedComponents.push({
+                  componentId: req.componentId,
+                  quantity: req.quantity || 0,
+                });
+              }
+            }
+          }
+        }
+
+        // Deallocate unconsumed components
+        if (unconsumedComponents.length > 0) {
+          await deallocateComponents(unconsumedComponents, tx);
+          logger.info('Deallocated unconsumed components on strap completion', {
+            strapUid: uid,
+            componentsCount: unconsumedComponents.length,
+          });
+        }
       }
 
       logger.info('Strap completed successfully', {

@@ -85,6 +85,11 @@ enum AdjustmentType {
   Consumption
 }
 
+enum TrackingMode {
+  TOTAL
+  PER_SIZE
+}
+
 // ============================================================================
 // MODELS
 // ============================================================================
@@ -138,6 +143,7 @@ model Component {
   description        String?
   unitOfMeasure      String            @default("ea") @map("unit_of_measure")
   currentStock       Decimal           @default(0) @db.Decimal(10, 2) @map("current_stock")
+  allocatedQuantity  Decimal           @default(0) @db.Decimal(10, 2) @map("allocated_quantity") // Story 4.5.3 ISSUE 3: Track pre-allocated inventory
   reorderThreshold   Decimal           @default(10) @db.Decimal(10, 2) @map("reorder_threshold")
   unitCost           Decimal?          @db.Decimal(10, 2) @map("unit_cost")
   compatibilityRules Json?             @map("compatibility_rules")

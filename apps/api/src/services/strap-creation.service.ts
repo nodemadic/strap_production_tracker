@@ -20,7 +20,7 @@ import { Prisma } from '@prisma/client';
 import { StrapRepository } from '../repositories/strap.repository';
 import { formatStrapResponse } from './helpers/strap-formatting.helper';
 import { broadcastStrapCreated, broadcastStrapBatchCreated } from './helpers/strap-websocket.helper';
-import { checkInventoryAvailabilityWithTx, formatMissingComponents } from './helpers/strap-inventory.helper';
+import { checkInventoryAvailabilityWithTx, formatMissingComponents, allocateComponents } from './helpers/strap-inventory.helper';
 import { getWebSocketServer } from './strap.service';
 
 /**
@@ -156,6 +156,12 @@ export async function createStrap(
         throw new AppError(`Insufficient inventory: ${componentNames}`, 400);
       }
 
+      // Allocate components (Story 4.5.3 ISSUE 3: increment allocatedQuantity)
+      await allocateComponents(
+        components.map((c) => ({ componentId: c.componentId, quantity: c.quantity })),
+        tx
+      );
+
       // Generate unique UID (AC #2)
       const uid = await generateStrapUID(tx);
 
@@ -255,6 +261,10 @@ export async function createStrapBatch(
         const componentNames = await formatMissingComponents(inventoryCheck.missing || [], tx);
         throw new AppError(`Insufficient inventory for batch: ${componentNames}`, 400);
       }
+
+      // Allocate all components for batch (Story 4.5.3 ISSUE 3)
+      await allocateComponents(totalComponents, tx);
+
       const successful: string[] = [];
       const failed: { uid?: string; reason: string }[] = [];
 

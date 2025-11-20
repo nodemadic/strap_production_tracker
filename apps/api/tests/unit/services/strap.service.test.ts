@@ -9,7 +9,6 @@ import {
   getKanbanData,
   moveStrapToStep,
   generateStrapUID,
-  checkInventoryAvailability,
   preAllocateComponents,
   completeStep,
   blockStrap,
@@ -20,6 +19,8 @@ import {
   bulkScrapStraps,
   unscrapStrap,
 } from '../../../src/services/strap.service';
+// Import checkInventoryAvailability directly from helper for proper testing
+import { checkInventoryAvailability } from '../../../src/services/helpers/strap-inventory.helper';
 import { prisma } from '../../../src/utils/prisma';
 import { AppError } from '../../../src/utils/errors';
 import { StrapStatus, Workflow, ProductLine, StepType } from '@strap-tracker/shared/src/types';
@@ -47,6 +48,8 @@ jest.mock('../../../src/utils/prisma', () => ({
 }));
 jest.mock('../../../src/utils/logger');
 jest.mock('../../../src/repositories/strap.repository');
+
+// Don't mock the helper - let it use the real implementation with mocked prisma
 
 // Mock PCBService
 jest.mock('../../../src/services/pcb.service', () => ({
@@ -377,10 +380,16 @@ describe('Strap Service', () => {
   });
 
   describe('checkInventoryAvailability - Story 4.2', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      // Reset the mock implementation completely
+      (prisma.component.findUnique as jest.Mock).mockReset();
+    });
+
     it('should return available=true when stock sufficient', async () => {
       (prisma.component.findUnique as jest.Mock)
-        .mockResolvedValueOnce({ currentStock: 100 })
-        .mockResolvedValueOnce({ currentStock: 50 });
+        .mockResolvedValueOnce({ currentStock: 100, allocatedQuantity: 0 })
+        .mockResolvedValueOnce({ currentStock: 50, allocatedQuantity: 0 });
 
       const result = await checkInventoryAvailability([
         { componentId: 'comp-1', quantity: 10 },
@@ -392,8 +401,12 @@ describe('Strap Service', () => {
     });
 
     it('should return missing components when stock insufficient', async () => {
-      (prisma.component.findUnique as jest.Mock)
-        .mockResolvedValueOnce({ currentStock: 5 });
+      // Reset and setup mock
+      jest.clearAllMocks();
+      (prisma.component.findUnique as jest.Mock).mockResolvedValue({
+        currentStock: 5,
+        allocatedQuantity: 0
+      });
 
       const result = await checkInventoryAvailability([
         { componentId: 'comp-1', quantity: 10 },
@@ -402,6 +415,24 @@ describe('Strap Service', () => {
       expect(result.available).toBe(false);
       expect(result.missing).toHaveLength(1);
       expect(result.missing![0]).toEqual({ componentId: 'comp-1', shortfall: 5 });
+    });
+
+    it('should account for allocated quantity when checking availability', async () => {
+      // Reset and setup mock
+      jest.clearAllMocks();
+      // 100 in stock but 80 allocated = only 20 available
+      (prisma.component.findUnique as jest.Mock).mockResolvedValue({
+        currentStock: 100,
+        allocatedQuantity: 80
+      });
+
+      const result = await checkInventoryAvailability([
+        { componentId: 'comp-1', quantity: 30 }, // Requesting 30 but only 20 available
+      ]);
+
+      expect(result.available).toBe(false);
+      expect(result.missing).toHaveLength(1);
+      expect(result.missing![0]).toEqual({ componentId: 'comp-1', shortfall: 10 });
     });
   });
 
