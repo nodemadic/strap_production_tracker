@@ -6,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import { StrapPriority } from '../types/strap';
+import { StrapPriority, StrapSize } from '../types/strap';
 
 // Strap Creation Schema (AC: 1, 2, 3, 5, 6, 7)
 export const StrapCreateSchema = z.object({
@@ -14,6 +14,7 @@ export const StrapCreateSchema = z.object({
   priority: z.nativeEnum(StrapPriority).optional().default(StrapPriority.Normal),
   orderId: z.string().uuid({ message: 'Valid order ID is required' }).optional(),
   notes: z.string().max(1000, { message: 'Notes must not exceed 1000 characters' }).optional(),
+  size: z.nativeEnum(StrapSize).optional(), // Story 4.5.3: Optional size field
 });
 
 // Batch Strap Creation Schema (AC: 4, 5)
@@ -26,6 +27,7 @@ export const StrapCreateBatchSchema = z.object({
   priority: z.nativeEnum(StrapPriority).optional().default(StrapPriority.Normal),
   orderId: z.string().uuid({ message: 'Valid order ID is required' }).optional(),
   notes: z.string().max(1000, { message: 'Notes must not exceed 1000 characters' }).optional(),
+  size: z.nativeEnum(StrapSize).optional(), // Story 4.5.3: Optional size field
 });
 
 // Export type inference for TypeScript

@@ -25,6 +25,7 @@ export function formatStrapResponse(strap: any): Strap {
     assignedTo: strap.assignedTo,
     stepHistory: strap.stepHistory as any,
     scrapReason: strap.scrapReason,
+    size: strap.size as any, // Story 4.5.3: Prototype size
     startedAt: strap.startedAt!,
     completedAt: strap.completedAt,
     scrappedAt: strap.scrappedAt,

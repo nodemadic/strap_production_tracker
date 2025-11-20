@@ -247,7 +247,10 @@ export const WorkflowLibrary: React.FC = () => {
       field: 'createdBy',
       headerName: 'Created By',
       width: 150,
-      valueGetter: (params) => params || 'Unknown',
+      valueGetter: (params) => {
+        const workflow = params.row;
+        return workflow.creator?.name || workflow.createdBy || 'Unknown';
+      },
     },
     {
       field: 'createdAt',

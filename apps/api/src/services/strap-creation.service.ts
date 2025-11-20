@@ -161,6 +161,7 @@ export async function createStrap(
           components: components as any,
           ...(data.orderId ? { order: { connect: { id: data.orderId } } } : {}),
           productionNotes: data.notes || null,
+          size: data.size || null, // Story 4.5.3: Optional size field
           stepHistory: [
             {
               stepIndex: 0,
@@ -262,6 +263,7 @@ export async function createStrapBatch(
               components: components as any,
               ...(data.orderId ? { order: { connect: { id: data.orderId } } } : {}),
               productionNotes: data.notes || null,
+              size: data.size || null, // Story 4.5.3: Optional size field
               stepHistory: [
                 {
                   stepIndex: 0,

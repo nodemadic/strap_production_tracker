@@ -19,7 +19,7 @@ import {
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { StrapCreateSchema } from '@strap-tracker/shared/schemas/strap.schema';
-import { StrapCreate, StrapPriority, Workflow } from '@strap-tracker/shared/types';
+import { StrapCreate, StrapPriority, StrapSize, Workflow } from '@strap-tracker/shared/types';
 import { useKanbanStore } from '../../stores/kanbanStore';
 
 interface StrapCreateFormProps {
@@ -51,6 +51,7 @@ export const StrapCreateForm: React.FC<StrapCreateFormProps> = ({
       priority: StrapPriority.Normal,
       orderId: undefined,
       notes: undefined,
+      size: undefined, // Story 4.5.3: Optional size field
     },
   });
 
@@ -142,6 +143,32 @@ export const StrapCreateForm: React.FC<StrapCreateFormProps> = ({
               <MenuItem value={StrapPriority.Normal}>Normal</MenuItem>
               <MenuItem value={StrapPriority.High}>High</MenuItem>
               <MenuItem value={StrapPriority.Urgent}>Urgent</MenuItem>
+            </Select>
+          )}
+        />
+      </FormControl>
+
+      <FormControl fullWidth sx={{ mb: 2 }}>
+        <InputLabel id="size-label">Size</InputLabel>
+        <Controller
+          name="size"
+          control={control}
+          render={({ field }) => (
+            <Select
+              {...field}
+              labelId="size-label"
+              id="size-select"
+              label="Size"
+              disabled={isCreating}
+              inputProps={{
+                'aria-label': 'Size',
+                name: 'size'
+              }}
+            >
+              <MenuItem value={StrapSize.S}>Small (S)</MenuItem>
+              <MenuItem value={StrapSize.M}>Medium (M)</MenuItem>
+              <MenuItem value={StrapSize.L}>Large (L)</MenuItem>
+              <MenuItem value={StrapSize.NA}>N/A</MenuItem>
             </Select>
           )}
         />

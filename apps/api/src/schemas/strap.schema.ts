@@ -36,6 +36,7 @@ export const createStrapSchema = z.object({
   orderId: z.string().uuid().optional(),
   priority: z.enum(['Low', 'Normal', 'High', 'Urgent']).optional(),
   productionNotes: z.string().max(1000).optional(),
+  size: z.enum(['S', 'M', 'L', 'N/A']).optional(), // Story 4.5.3: Optional size field
 });
 
 // Update Strap Schema

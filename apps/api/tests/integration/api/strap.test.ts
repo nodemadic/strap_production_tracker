@@ -526,6 +526,77 @@ describe('Strap/Kanban API', () => {
         .send({ workflowId: testWorkflow.id })
         .expect(403);
     });
+
+    // Story 4.5.3: Prototype Size System Tests
+    it('should create strap with size field (Story 4.5.3 - AC #1,#2)', async () => {
+      const response = await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          workflowId: testWorkflow.id,
+          priority: 'Normal',
+          size: 'M',
+        })
+        .expect(201);
+
+      expect(response.body).toMatchObject({
+        workflowId: testWorkflow.id,
+        size: 'M',
+        status: 'Queued',
+      });
+
+      // Verify in database
+      const strap = await prisma.strap.findUnique({
+        where: { uid: response.body.uid },
+      });
+      expect(strap?.size).toBe('M');
+    });
+
+    it('should accept all valid size values (Story 4.5.3 - AC #1)', async () => {
+      const sizes = ['S', 'M', 'L', 'N/A'];
+
+      for (const size of sizes) {
+        const response = await request(app)
+          .post('/api/v1/straps')
+          .set('Authorization', `Bearer ${engineerToken}`)
+          .send({
+            workflowId: testWorkflow.id,
+            size,
+          })
+          .expect(201);
+
+        expect(response.body.size).toBe(size);
+      }
+    });
+
+    it('should create strap without size field for backward compatibility (Story 4.5.3 - AC #3)', async () => {
+      const response = await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          workflowId: testWorkflow.id,
+        })
+        .expect(201);
+
+      expect(response.body.size).toBeNull();
+
+      // Verify in database
+      const strap = await prisma.strap.findUnique({
+        where: { uid: response.body.uid },
+      });
+      expect(strap?.size).toBeNull();
+    });
+
+    it('should reject invalid size values (Story 4.5.3 - Validation)', async () => {
+      await request(app)
+        .post('/api/v1/straps')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          workflowId: testWorkflow.id,
+          size: 'XL', // Invalid size
+        })
+        .expect(400);
+    });
   });
 
   describe('POST /api/v1/straps/batch - Story 4.2', () => {
@@ -592,6 +663,30 @@ describe('Strap/Kanban API', () => {
         .set('Authorization', `Bearer ${engineerToken}`)
         .send({ workflowId: testWorkflow.id, quantity: 101 })
         .expect(400);
+    });
+
+    // Story 4.5.3: Batch creation with size
+    it('should create batch straps with size field (Story 4.5.3 - AC #2)', async () => {
+      const response = await request(app)
+        .post('/api/v1/straps/batch')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({
+          workflowId: testWorkflow.id,
+          quantity: 3,
+          size: 'L',
+        })
+        .expect(201);
+
+      expect(response.body.totalCreated).toBe(3);
+      expect(response.body.successful).toHaveLength(3);
+
+      // Verify all straps have the size field
+      for (const uid of response.body.successful) {
+        const strap = await prisma.strap.findUnique({
+          where: { uid },
+        });
+        expect(strap?.size).toBe('L');
+      }
     });
   });
 
@@ -1071,7 +1166,7 @@ describe('Strap/Kanban API', () => {
           adjustmentType: 'Consumption',
           previousQuantity: 50,
           newQuantity: 47,
-          quantity: -3,
+          quantityChange: -3,
           reason: 'Step 0 completion',
           relatedStrapId: testStrap.uid,
           performedBy: technicianUser.id,

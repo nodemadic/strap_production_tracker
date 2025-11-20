@@ -286,6 +286,9 @@ model Strap {
   productionNotes  String?       @map("production_notes")
   assignedTo       String?       @map("assigned_to")
 
+  // Story 4.5.3: Prototype Size System
+  size             String?       @db.VarChar(10) // "S", "M", "L", "N/A" - nullable for backward compatibility
+
   // Timestamps
   startedAt        DateTime?     @map("started_at")
   completedAt      DateTime?     @map("completed_at")
