@@ -371,7 +371,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
             sx={{
               display: 'flex',
               gap: 2,
-              minHeight: '100%',
+              height: '100%',  // Changed from minHeight to height for proper column height constraint
               minWidth: 'fit-content',
             }}
           >
