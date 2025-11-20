@@ -200,11 +200,12 @@ export async function undoStep(
  */
 export async function completeStrap(
   uid: string,
-  qualityCheckConfirmed: boolean
+  qualityCheckConfirmed: boolean,
+  verifiedBy: string
 ): Promise<Strap> {
   const payload: CompleteStrapRequest = {
     qualityCheckConfirmed,
-    verifiedBy: 'current-user', // TODO: Get from auth context
+    verifiedBy,
   };
   const response = await apiClient.post<Strap>(
     `/straps/${uid}/complete`,

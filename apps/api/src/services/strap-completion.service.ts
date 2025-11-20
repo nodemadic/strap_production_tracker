@@ -70,8 +70,25 @@ export async function completeStrap(
       });
 
       // Calculate completion metrics (AC #6)
-      const { metricsService } = await import('./metrics.service');
-      const completionMetrics = await metricsService.calculateCompletionMetrics(updatedStrap);
+      let completionMetrics;
+      try {
+        const { metricsService } = await import('./metrics.service');
+        completionMetrics = await metricsService.calculateCompletionMetrics(updatedStrap);
+      } catch (metricsError) {
+        logger.warn('Failed to calculate completion metrics, using fallback', {
+          strapUid: uid,
+          error: metricsError instanceof Error ? metricsError.message : 'Unknown error',
+        });
+        // Fallback metrics if calculation fails
+        completionMetrics = {
+          totalDurationMs: updatedStrap.completedAt && updatedStrap.startedAt
+            ? new Date(updatedStrap.completedAt).getTime() - new Date(updatedStrap.startedAt).getTime()
+            : 0,
+          stepDurations: [],
+          resourcesConsumed: [],
+          bottleneckSteps: [],
+        };
+      }
 
       // Create FinishedStrap record (AC #3, #4)
       await tx.finishedStrap.create({

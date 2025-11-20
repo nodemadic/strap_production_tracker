@@ -1,0 +1,64 @@
+/**
+ * Production Metrics Type Definitions
+ * Story 4.5.2: Dashboard & Production Page Enhancements
+ */
+
+/**
+ * Production metrics for a single workflow
+ * AC #4, #5, #7, #8
+ */
+export interface WorkflowProductionMetrics {
+  workflowId: string;
+  workflowName: string;
+  productLine: string;
+  planningBucketCount: number; // Count of straps in planning status
+  inProductionCount: number; // Count of straps currently in production columns
+  completedCount?: number; // Optional: total completed for this workflow
+}
+
+/**
+ * Response type for production metrics endpoint
+ * AC #4, #5, #6
+ */
+export interface ProductionMetricsResponse {
+  metrics: WorkflowProductionMetrics[];
+  timestamp: Date;
+}
+
+/**
+ * Completed inventory item
+ * AC #1, #2
+ */
+export interface CompletedInventoryItem {
+  uid: string;
+  productType: string; // workflow/product line name
+  completedAt: Date;
+  components: any; // Component snapshot
+  size?: string; // If size information is available
+  workflowId: string;
+  workflowName: string;
+}
+
+/**
+ * Completed inventory query filters
+ * AC #3
+ */
+export interface CompletedInventoryFilters {
+  productType?: string; // Filter by product line
+  startDate?: Date; // Date range start
+  endDate?: Date; // Date range end
+  searchQuery?: string; // Search by UID or other fields
+  page?: number;
+  limit?: number;
+}
+
+/**
+ * Completed inventory response with pagination
+ * AC #3, #9
+ */
+export interface CompletedInventoryResponse {
+  items: CompletedInventoryItem[];
+  total: number;
+  page: number;
+  limit: number;
+}

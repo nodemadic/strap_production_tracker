@@ -8,6 +8,7 @@ import compatibilityRoutes from './compatibility.routes';
 import workflowRoutes from './workflow.routes';
 import strapRoutes from './strap.routes';
 import userRoutes from './user.routes';
+import productionRoutes from './production.routes';
 
 const router = Router();
 
@@ -21,6 +22,7 @@ router.use('/compatibility', compatibilityRoutes);
 router.use('/workflows', workflowRoutes);
 router.use('/straps', strapRoutes);
 router.use('/users', userRoutes);
+router.use('/production', productionRoutes);
 
 // Root v1 endpoint
 router.get('/', (_req, res) => {

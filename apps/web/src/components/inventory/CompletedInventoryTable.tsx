@@ -1,0 +1,250 @@
+/**
+ * Completed Inventory Table Component
+ * Story 4.5.2: Dashboard & Production Page Enhancements
+ * Displays completed straps with sorting, filtering, and search
+ */
+
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Box,
+  TextField,
+  MenuItem,
+  Select,
+  FormControl,
+  InputLabel,
+  Button,
+  CircularProgress,
+  Alert,
+  Stack,
+} from '@mui/material';
+import { DataGrid, GridColDef, GridPaginationModel } from '@mui/x-data-grid';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { productionService } from '@/services/api/productionService';
+import { useProductionUpdates } from '@/hooks/useProductionUpdates';
+import type { CompletedInventoryItem } from '@strap-tracker/shared/types';
+
+/**
+ * Story 4.5.2 - Phase 2: AC #1, #2, #3, #9
+ */
+export const CompletedInventoryTable = () => {
+  // State
+  const [items, setItems] = useState<CompletedInventoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [paginationModel, setPaginationModel] = useState<GridPaginationModel>({
+    page: 0,
+    pageSize: 25,
+  });
+
+  // Filters
+  const [productType, setProductType] = useState<string>('');
+  const [startDate, setStartDate] = useState<Date | null>(null);
+  const [endDate, setEndDate] = useState<Date | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Fetch completed inventory
+  const fetchInventory = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const response = await productionService.getCompletedInventory({
+        productType: productType || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        searchQuery: searchQuery || undefined,
+        page: paginationModel.page + 1, // API uses 1-based indexing
+        limit: paginationModel.pageSize,
+      });
+
+      setItems(response.items);
+      setTotal(response.total);
+    } catch (err: any) {
+      console.error('Error fetching completed inventory:', err);
+      setError(
+        err.response?.data?.error?.message ||
+        'Failed to fetch completed inventory'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [productType, startDate, endDate, searchQuery, paginationModel]);
+
+  // Fetch on mount and when filters/pagination change
+  useEffect(() => {
+    fetchInventory();
+  }, [fetchInventory]);
+
+  // Real-time updates (AC #6) - Story 4.5.2 Phase 4
+  useProductionUpdates({
+    enabled: true,
+    onStrapCompleted: fetchInventory, // Refresh when a strap is completed
+  });
+
+  // Column definitions (AC #2)
+  const columns: GridColDef<CompletedInventoryItem>[] = [
+    {
+      field: 'uid',
+      headerName: 'UID',
+      width: 180,
+      sortable: true,
+    },
+    {
+      field: 'productType',
+      headerName: 'Product Type',
+      width: 150,
+      sortable: true,
+    },
+    {
+      field: 'workflowName',
+      headerName: 'Workflow',
+      width: 200,
+      sortable: true,
+    },
+    {
+      field: 'completedAt',
+      headerName: 'Completion Date',
+      width: 180,
+      sortable: true,
+      valueFormatter: (params) => {
+        return new Date(params).toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      },
+    },
+    {
+      field: 'components',
+      headerName: 'Components',
+      width: 120,
+      sortable: false,
+      valueFormatter: (params) => {
+        if (Array.isArray(params)) {
+          return `${params.length} items`;
+        }
+        return '0 items';
+      },
+    },
+    {
+      field: 'size',
+      headerName: 'Size',
+      width: 100,
+      sortable: true,
+      valueFormatter: (params) => params || 'N/A',
+    },
+  ];
+
+  // Clear filters
+  const handleClearFilters = () => {
+    setProductType('');
+    setStartDate(null);
+    setEndDate(null);
+    setSearchQuery('');
+  };
+
+  return (
+    <Box sx={{ width: '100%', height: '100%' }}>
+      {/* Filters (AC #3) */}
+      <Stack spacing={2} sx={{ mb: 3 }}>
+        <Stack direction="row" spacing={2} flexWrap="wrap">
+          {/* Search */}
+          <TextField
+            label="Search UID"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Enter strap UID..."
+            sx={{ minWidth: 250 }}
+            size="small"
+          />
+
+          {/* Product Type Filter */}
+          <FormControl sx={{ minWidth: 200 }} size="small">
+            <InputLabel>Product Type</InputLabel>
+            <Select
+              value={productType}
+              label="Product Type"
+              onChange={(e) => setProductType(e.target.value)}
+            >
+              <MenuItem value="">All</MenuItem>
+              <MenuItem value="Respiration">Respiration</MenuItem>
+              <MenuItem value="Blast">Blast</MenuItem>
+              <MenuItem value="Internal">Internal</MenuItem>
+            </Select>
+          </FormControl>
+
+          {/* Date Range Filters */}
+          <LocalizationProvider dateAdapter={AdapterDateFns}>
+            <DatePicker
+              label="Start Date"
+              value={startDate}
+              onChange={(newValue) => setStartDate(newValue)}
+              slotProps={{ textField: { size: 'small', sx: { minWidth: 180 } } }}
+            />
+            <DatePicker
+              label="End Date"
+              value={endDate}
+              onChange={(newValue) => setEndDate(newValue)}
+              slotProps={{ textField: { size: 'small', sx: { minWidth: 180 } } }}
+            />
+          </LocalizationProvider>
+
+          {/* Action Buttons */}
+          <Button
+            variant="outlined"
+            onClick={handleClearFilters}
+            size="small"
+          >
+            Clear Filters
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<RefreshIcon />}
+            onClick={fetchInventory}
+            size="small"
+          >
+            Refresh
+          </Button>
+        </Stack>
+      </Stack>
+
+      {/* Error Display */}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      {/* Data Grid (AC #1, #2, #3, #9) */}
+      <Box sx={{ height: 600, width: '100%' }}>
+        <DataGrid
+          rows={items}
+          columns={columns}
+          getRowId={(row) => row.uid}
+          loading={loading}
+          paginationModel={paginationModel}
+          onPaginationModelChange={setPaginationModel}
+          pageSizeOptions={[10, 25, 50, 100]}
+          paginationMode="server"
+          rowCount={total}
+          disableRowSelectionOnClick
+          sx={{
+            '& .MuiDataGrid-cell': {
+              borderBottom: '1px solid rgba(224, 224, 224, 1)',
+            },
+            '& .MuiDataGrid-columnHeaders': {
+              backgroundColor: 'rgba(0, 0, 0, 0.04)',
+              borderBottom: '2px solid rgba(224, 224, 224, 1)',
+            },
+          }}
+        />
+      </Box>
+    </Box>
+  );
+};

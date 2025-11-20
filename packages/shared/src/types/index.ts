@@ -11,3 +11,4 @@ export * from './compatibility';
 export * from './workflow';
 export * from './strap';
 export * from './kanban';
+export * from './production';

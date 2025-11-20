@@ -5,6 +5,7 @@ import { enableMapSet } from 'immer';
 import * as kanbanService from '../services/api/kanbanService';
 import * as userService from '../services/api/userService';
 import * as strapService from '../services/api/strapService';
+import { useAuthStore } from './authStore';
 import type {
   Strap,
   KanbanFilters,
@@ -872,8 +873,14 @@ export const useKanbanStore = create<KanbanState>()(
         });
 
         try {
+          // Get current user ID for verification
+          const userId = useAuthStore.getState().user?.id;
+          if (!userId) {
+            throw new Error('User not authenticated');
+          }
+
           // Call API to complete strap
-          await strapService.completeStrap(uid, qualityCheckConfirmed);
+          await strapService.completeStrap(uid, qualityCheckConfirmed, userId);
         } catch (error: any) {
           // Rollback optimistic update on error
           set(state => {
