@@ -380,6 +380,16 @@ async function seedComponents() {
 async function seedWorkflows() {
   console.log('Seeding workflows...');
 
+  // Get the engineer user to set as creator
+  const engineer = await prisma.user.findUnique({
+    where: { email: 'engineer@straptracker.local' },
+  });
+
+  if (!engineer) {
+    console.log('⚠ Engineer user not found, skipping workflow seeding');
+    return;
+  }
+
   // Get all components for ID lookup
   const componentMap = new Map();
   const allComponents = await prisma.component.findMany();
@@ -398,7 +408,11 @@ async function seedWorkflows() {
         }
       },
       update: {},
-      create: workflow,
+      create: {
+        ...workflow,
+        createdBy: engineer.id,
+        updatedBy: engineer.id,
+      },
     });
   }
 
