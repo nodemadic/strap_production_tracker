@@ -216,7 +216,8 @@ export async function consumeStepResources(
   step: any,
   strapUid: string,
   consumptionOverrides: Record<string, number> | undefined,
-  tx: any
+  tx: any,
+  userId?: string
 ): Promise<void> {
   const requiredComponents = step.requiredComponents || [];
 
@@ -276,11 +277,11 @@ export async function consumeStepResources(
         adjustmentType: 'Consumption',
         previousQuantity: currentStock,
         newQuantity: currentStock - quantity,
-        quantity,
+        quantityChange: -quantity, // Negative for consumption
         reason: `Step completion for strap ${strapUid}`,
         relatedStrapId: strapUid,
         performedAt: new Date(),
-        performedBy: 'system', // Will be updated by controller to actual user
+        performedBy: userId || 'system', // Use provided userId or 'system'
       },
     });
   }

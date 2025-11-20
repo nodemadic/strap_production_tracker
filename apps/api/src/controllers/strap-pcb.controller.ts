@@ -58,7 +58,7 @@ export async function assignPCBHandler(
 
       // Validate strap is at PCBAssignment step
       const currentStep = strap.workflowSnapshot.steps[strap.currentStepIndex];
-      if (currentStep.stepType !== 'PCBAssignment') {
+      if (currentStep.type !== 'PCBAssignment') {
         throw new AppError('Current step does not require PCB assignment', 400);
       }
 

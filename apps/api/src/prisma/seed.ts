@@ -466,6 +466,43 @@ async function seedPCBs() {
 }
 
 /**
+ * Helper function to pre-allocate components for a workflow
+ * Matches the logic in strap-creation.service.ts
+ */
+function preAllocateComponents(workflow: any): any[] {
+  const steps = workflow.steps || [];
+  if (steps.length === 0) {
+    return [];
+  }
+
+  const componentMap = new Map<string, any>();
+
+  // Aggregate components from all steps
+  for (const step of steps) {
+    for (const req of step.requiredComponents || []) {
+      // Skip PCB components (they are assigned later)
+      if (req.componentId && !req.componentId.toLowerCase().includes('pcb')) {
+        if (componentMap.has(req.componentId)) {
+          // If component already exists, sum the quantities
+          const existing = componentMap.get(req.componentId)!;
+          existing.quantity = (typeof existing.quantity === 'number' ? existing.quantity : 0) +
+                              (typeof req.quantity === 'number' ? req.quantity : 0);
+        } else {
+          // Add new component
+          componentMap.set(req.componentId, {
+            componentId: req.componentId,
+            quantity: req.quantity,
+            consumedAt: null,
+          });
+        }
+      }
+    }
+  }
+
+  return Array.from(componentMap.values());
+}
+
+/**
  * Seed Straps
  */
 async function seedStraps() {
@@ -489,6 +526,15 @@ async function seedStraps() {
     return;
   }
 
+  // Pre-allocate components for each workflow
+  const respirationComponents = preAllocateComponents(respirationWorkflow);
+  const blastComponents = preAllocateComponents(blastWorkflow);
+  const internalComponents = preAllocateComponents(internalWorkflow);
+
+  console.log(`  - Respiration workflow: ${respirationComponents.length} components pre-allocated`);
+  console.log(`  - Blast workflow: ${blastComponents.length} components pre-allocated`);
+  console.log(`  - Internal workflow: ${internalComponents.length} components pre-allocated`);
+
   // Get some PCBs for assignment
   const availablePCBs = await prisma.pCB.findMany({
     take: 8,
@@ -511,6 +557,7 @@ async function seedStraps() {
       priority: StrapPriority.Normal,
       currentStepIndex: 8,
       pcbId: availablePCBs[0]?.id,
+      components: respirationComponents,
       startedAt: new Date('2024-01-15T08:00:00Z'),
       completedAt: new Date('2024-01-15T14:30:00Z'),
     },
@@ -523,6 +570,7 @@ async function seedStraps() {
       priority: StrapPriority.Normal,
       currentStepIndex: 8,
       pcbId: availablePCBs[1]?.id,
+      components: respirationComponents,
       startedAt: new Date('2024-01-15T09:00:00Z'),
       completedAt: new Date('2024-01-15T15:45:00Z'),
     },
@@ -535,6 +583,7 @@ async function seedStraps() {
       priority: StrapPriority.Normal,
       currentStepIndex: 5,
       pcbId: availablePCBs[2]?.id,
+      components: respirationComponents,
       startedAt: new Date('2024-01-16T08:00:00Z'),
     },
     {
@@ -546,6 +595,7 @@ async function seedStraps() {
       priority: StrapPriority.High,
       currentStepIndex: 7,
       pcbId: availablePCBs[3]?.id,
+      components: respirationComponents,
       startedAt: new Date('2024-01-16T09:30:00Z'),
     },
     {
@@ -556,6 +606,7 @@ async function seedStraps() {
       status: StrapStatus.InProgress,
       priority: StrapPriority.Normal,
       currentStepIndex: 3,
+      components: respirationComponents,
       startedAt: new Date('2024-01-16T10:00:00Z'),
     },
     {
@@ -566,6 +617,7 @@ async function seedStraps() {
       status: StrapStatus.Queued,
       priority: StrapPriority.Normal,
       currentStepIndex: 0,
+      components: respirationComponents,
     },
     {
       uid: 'RESP-2024-007',
@@ -575,6 +627,7 @@ async function seedStraps() {
       status: StrapStatus.Queued,
       priority: StrapPriority.Normal,
       currentStepIndex: 0,
+      components: respirationComponents,
     },
     {
       uid: 'RESP-2024-008',
@@ -585,6 +638,7 @@ async function seedStraps() {
       priority: StrapPriority.Normal,
       currentStepIndex: 7,
       pcbId: availablePCBs[4]?.id,
+      components: respirationComponents,
       startedAt: new Date('2024-01-15T13:00:00Z'),
     },
     {
@@ -595,6 +649,7 @@ async function seedStraps() {
       status: StrapStatus.Blocked,
       priority: StrapPriority.High,
       currentStepIndex: 4,
+      components: respirationComponents,
       startedAt: new Date('2024-01-16T07:00:00Z'),
       productionNotes: 'Waiting for Elastosil FX10 restock',
     },
@@ -606,6 +661,7 @@ async function seedStraps() {
       status: StrapStatus.InProgress,
       priority: StrapPriority.Normal,
       currentStepIndex: 1,
+      components: respirationComponents,
       startedAt: new Date('2024-01-16T11:00:00Z'),
     },
 
@@ -619,6 +675,7 @@ async function seedStraps() {
       priority: StrapPriority.Normal,
       currentStepIndex: 6,
       pcbId: availablePCBs[5]?.id,
+      components: blastComponents,
       startedAt: new Date('2024-01-15T08:00:00Z'),
       productionNotes: 'UV cure in progress - estimated completion 14:00',
     },
@@ -633,6 +690,7 @@ async function seedStraps() {
       priority: StrapPriority.High,
       currentStepIndex: 3,
       pcbId: availablePCBs[6]?.id,
+      components: internalComponents,
       startedAt: new Date('2024-01-16T09:00:00Z'),
     },
   ];

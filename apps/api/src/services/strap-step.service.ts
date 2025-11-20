@@ -78,7 +78,8 @@ export async function completeStep(
           currentStep,
           strap.uid,
           consumptionOverrides,
-          tx
+          tx,
+          userId
         );
       }
 

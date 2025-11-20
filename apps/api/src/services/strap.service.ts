@@ -226,6 +226,32 @@ export async function moveStrapToStep(
         }
       }
 
+      // Consume components from the step we're leaving (if moving forward)
+      if (toStep > fromStep) {
+        const currentStep = steps[fromStep];
+        if (currentStep.requiredComponents && currentStep.requiredComponents.length > 0) {
+          const inventoryService = await import('./inventory.service');
+          await inventoryService.consumeStepResources(
+            currentStep,
+            strap.uid,
+            undefined, // no consumption overrides during drag
+            tx,
+            userId // pass userId for inventory adjustment record
+          );
+
+          // Update strap's components array to mark as consumed
+          const strapComponents = (strap.components as any[]) || [];
+          for (const req of currentStep.requiredComponents) {
+            if (req.consumeOnComplete) {
+              const component = strapComponents.find(c => c.componentId === req.componentId);
+              if (component) {
+                component.consumedAt = new Date();
+              }
+            }
+          }
+        }
+      }
+
       // Add new step to history
       stepHistory.push({
         stepIndex: toStep,
@@ -235,12 +261,14 @@ export async function moveStrapToStep(
         notes: null,
       });
 
-      // Update strap
+      // Update strap (include updated components if consumed)
+      const strapComponents = (strap.components as any[]) || [];
       const updated = await tx.strap.update({
         where: { uid },
         data: {
           currentStepIndex: toStep,
           stepHistory: stepHistory as any,
+          components: strapComponents as any,
           updatedAt: new Date(),
         },
       });

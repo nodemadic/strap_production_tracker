@@ -77,8 +77,9 @@ export async function generateStrapUID(
 }
 
 /**
- * Pre-allocate components from workflow step 0
+ * Pre-allocate components from all workflow steps
  * Story 4.2 - AC #3
+ * Aggregates unique components across all steps for tracking
  */
 export function preAllocateComponents(workflow: Workflow): StrapComponent[] {
   const steps = workflow.steps || [];
@@ -86,22 +87,32 @@ export function preAllocateComponents(workflow: Workflow): StrapComponent[] {
     return [];
   }
 
-  const step0 = steps[0];
-  const components: StrapComponent[] = [];
+  const componentMap = new Map<string, StrapComponent>();
 
-  for (const req of step0.requiredComponents || []) {
-    // Skip PCB components (they are assigned later)
-    const component = req as any;
-    if (component.componentId && !component.componentId.toLowerCase().includes('pcb')) {
-      components.push({
-        componentId: component.componentId,
-        quantity: component.quantity,
-        consumedAt: null,
-      });
+  // Aggregate components from all steps
+  for (const step of steps) {
+    for (const req of step.requiredComponents || []) {
+      const component = req as any;
+      // Skip PCB components (they are assigned later)
+      if (component.componentId && !component.componentId.toLowerCase().includes('pcb')) {
+        if (componentMap.has(component.componentId)) {
+          // If component already exists, sum the quantities
+          const existing = componentMap.get(component.componentId)!;
+          existing.quantity = (typeof existing.quantity === 'number' ? existing.quantity : 0) +
+                              (typeof component.quantity === 'number' ? component.quantity : 0);
+        } else {
+          // Add new component
+          componentMap.set(component.componentId, {
+            componentId: component.componentId,
+            quantity: component.quantity,
+            consumedAt: null,
+          });
+        }
+      }
     }
   }
 
-  return components;
+  return Array.from(componentMap.values());
 }
 
 /**
