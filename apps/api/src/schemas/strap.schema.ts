@@ -22,6 +22,7 @@ export const kanbanFiltersSchema = z.object({
     ])
     .optional(),
   priority: z.array(z.enum(['Low', 'Normal', 'High', 'Urgent'])).optional(),
+  size: z.enum(['S', 'M', 'L']).optional(), // Size filter for straps
 });
 
 // Move Strap Request Schema (AC #3) - Task 3

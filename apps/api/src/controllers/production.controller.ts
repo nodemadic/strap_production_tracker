@@ -52,6 +52,7 @@ export async function getCompletedInventory(
         ? new Date(req.query.endDate as string)
         : undefined,
       searchQuery: req.query.searchQuery as string | undefined,
+      size: req.query.size as string | undefined,
       page: req.query.page ? parseInt(req.query.page as string) : undefined,
       limit: req.query.limit ? parseInt(req.query.limit as string) : undefined,
     };

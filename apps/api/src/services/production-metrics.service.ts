@@ -27,15 +27,17 @@ export async function getProductionMetrics(): Promise<ProductionMetricsResponse>
   try {
     logger.info('Fetching production metrics for all workflows');
 
-    // Get all active workflows
+    // Story 4.5.4 AC #2: Get only Published workflows for production
     const workflows = await prisma.workflow.findMany({
       where: {
         isActive: true,
+        status: 'Published', // Only show Published workflows on Production page
       },
       select: {
         id: true,
         name: true,
         productLine: true,
+        status: true,
       },
     });
 
@@ -116,71 +118,87 @@ export async function getCompletedInventory(
     const limit = filters?.limit || 50;
     const skip = (page - 1) * limit;
 
-    logger.info('Fetching completed inventory', { filters, page, limit });
+    logger.info('Fetching completed inventory', {
+      filters: {
+        productType: filters?.productType,
+        size: filters?.size,
+        searchQuery: filters?.searchQuery,
+        startDate: filters?.startDate,
+        endDate: filters?.endDate
+      },
+      page,
+      limit
+    });
 
-    // Build where clause
-    const whereClause: any = {};
+    // Build where clause - query straps directly with status = Complete
+    const whereClause: any = {
+      status: 'Complete', // Always filter for completed straps
+    };
 
     // Filter by product type (workflow product line)
     if (filters?.productType) {
-      whereClause.strap = {
-        workflow: {
-          productLine: filters.productType,
-        },
+      whereClause.workflow = {
+        productLine: filters.productType,
       };
     }
 
-    // Filter by date range
+    // Filter by date range (using updatedAt for completion date)
     if (filters?.startDate || filters?.endDate) {
-      whereClause.completedAt = {};
+      whereClause.updatedAt = {};
       if (filters.startDate) {
-        whereClause.completedAt.gte = filters.startDate;
+        whereClause.updatedAt.gte = filters.startDate;
       }
       if (filters.endDate) {
-        whereClause.completedAt.lte = filters.endDate;
+        whereClause.updatedAt.lte = filters.endDate;
       }
     }
 
     // Search by UID
     if (filters?.searchQuery) {
-      whereClause.strap = {
-        ...(whereClause.strap || {}),
-        uid: {
-          contains: filters.searchQuery,
-          mode: 'insensitive',
-        },
+      whereClause.uid = {
+        contains: filters.searchQuery,
+        mode: 'insensitive',
       };
     }
 
-    // Fetch completed straps from FinishedStrap table with pagination
-    const [finishedStraps, total] = await Promise.all([
-      prisma.finishedStrap.findMany({
+    // Filter by size
+    if (filters?.size) {
+      // Handle "N/A" as null size
+      if (filters.size === 'N/A') {
+        whereClause.size = null;
+      } else {
+        whereClause.size = filters.size;
+      }
+    }
+
+    logger.info('Completed inventory whereClause:', JSON.stringify(whereClause));
+
+    // Fetch completed straps directly from Strap table
+    const [straps, total] = await Promise.all([
+      prisma.strap.findMany({
         where: whereClause,
         include: {
-          strap: {
-            include: {
-              workflow: true,
-            },
-          },
+          workflow: true,
+          finishedStrap: true, // Include finished strap data if available
         },
         orderBy: {
-          completedAt: 'desc',
+          updatedAt: 'desc',
         },
         skip,
         take: limit,
       }),
-      prisma.finishedStrap.count({ where: whereClause }),
+      prisma.strap.count({ where: whereClause }),
     ]);
 
     // Format response (AC #2)
-    const items: CompletedInventoryItem[] = finishedStraps.map((fs) => ({
-      uid: fs.strap.uid,
-      productType: fs.strap.workflow.productLine,
-      completedAt: fs.completedAt,
-      components: fs.componentSnapshot, // Component snapshot at completion
-      size: extractSize(fs.componentSnapshot), // Extract size if available
-      workflowId: fs.strap.workflowId,
-      workflowName: fs.strap.workflow.name,
+    const items: CompletedInventoryItem[] = straps.map((strap) => ({
+      uid: strap.uid,
+      productType: strap.workflow.productLine,
+      completedAt: strap.finishedStrap?.completedAt || strap.updatedAt, // Use finishedStrap date if available
+      components: strap.finishedStrap?.componentSnapshot || [], // Component snapshot from finishedStrap if available
+      size: strap.size || extractSize(strap.finishedStrap?.componentSnapshot), // Use strap size or extract from components
+      workflowId: strap.workflowId,
+      workflowName: strap.workflow.name,
     }));
 
     logger.info('Completed inventory retrieved successfully', {
@@ -213,7 +231,23 @@ function extractSize(componentSnapshot: any): string | undefined {
     const sizeComponent = componentSnapshot.find(
       (c: any) => c.componentId?.includes('size') || c.name?.includes('size')
     );
-    return sizeComponent?.value || sizeComponent?.name;
+
+    // Ensure we return a string, not an object
+    if (sizeComponent) {
+      // If value is a string, return it
+      if (typeof sizeComponent.value === 'string') {
+        return sizeComponent.value;
+      }
+      // If name is a string, return it
+      if (typeof sizeComponent.name === 'string') {
+        return sizeComponent.name;
+      }
+      // If it's an object, try to extract a meaningful value
+      if (typeof sizeComponent.value === 'object' && sizeComponent.value !== null) {
+        // Try common properties that might contain the size
+        return sizeComponent.value.size || sizeComponent.value.value || undefined;
+      }
+    }
   }
   return undefined;
 }

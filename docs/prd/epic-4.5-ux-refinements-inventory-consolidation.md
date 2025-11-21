@@ -63,6 +63,32 @@ Add size attribute to prototypes for conditional component consumption and enabl
 - Size field available for future conditional component consumption rules
 - Maintain existing kanban drag-and-drop functionality
 
+### Story 4.5.4: Production Page Consolidation & Standing Inventory
+
+Consolidate workflow management by removing the Workflows page (duplicate of Production), filter Production page to show only "Published" status workflows, and add a Standing Inventory section with visual status indicators for finished strap inventory management.
+
+**Key Work:**
+- Remove Workflows page entirely (navigation, routes, components)
+- Filter Production page to display only workflows with "Published" status
+- Add Standing Inventory section at top of Production page
+- Display current/target counts with 10-color gradient progress bar (dark red → bold green)
+- Support configurable tracking (per size or total)
+- Auto-increment standing inventory when Published workflow straps are completed
+- Engineer role can modify standing inventory via modal dialog
+- All roles can view standing inventory status
+
+**Acceptance Criteria:**
+1. Workflows page is completely removed (no navigation link, route returns 404)
+2. Production page displays only workflows with status="Published"
+3. Standing Inventory section appears at top of Production page above workflow cards
+4. Each inventory item displays: current count / target count (e.g., "8/12")
+5. Progress bar uses 10-color gradient from dark red (0%) to bold green (100%)
+6. System supports configurable tracking: per size (S/M/L/XL) OR total across all sizes
+7. When a strap with Published workflow is marked complete, standing inventory auto-increments
+8. Engineers see "Edit" button on inventory items; clicking opens modal dialog for count adjustment
+9. Non-engineer roles can view but not modify standing inventory
+10. Modal dialog allows setting current count and target count with save/cancel actions
+
 ## Compatibility Requirements
 
 - [x] Existing APIs remain unchanged (only extensions/additions)

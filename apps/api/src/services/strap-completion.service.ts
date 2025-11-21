@@ -18,6 +18,7 @@ import {
   validateOnFinalStep,
   validateQualityCheck,
 } from './helpers/strap-validation.helper';
+import standingInventoryService from './standing-inventory.service';
 import type { Server as SocketIOServer } from 'socket.io';
 
 /**
@@ -164,6 +165,24 @@ export async function completeStrap(
         completedAt: now,
         totalDuration: completionMetrics.totalDurationMs,
       });
+
+      // Story 4.5.4: Auto-increment standing inventory for Published workflows (AC #7)
+      // This happens after transaction commit to avoid blocking completion
+      if (updatedStrap.workflow?.status === 'Published') {
+        // Run async without awaiting to avoid blocking the completion response
+        standingInventoryService.autoIncrementOnCompletion(
+          updatedStrap.workflowId,
+          updatedStrap.size,
+          verifiedBy
+        ).catch(error => {
+          // Error is logged in the service, just log warning here
+          logger.warn('Failed to auto-increment standing inventory after strap completion', {
+            strapUid: uid,
+            workflowId: updatedStrap.workflowId,
+            error: error instanceof Error ? error.message : 'Unknown error'
+          });
+        });
+      }
 
       return { updatedStrap, completionMetrics };
     });

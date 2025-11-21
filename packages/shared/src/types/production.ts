@@ -48,6 +48,7 @@ export interface CompletedInventoryFilters {
   startDate?: Date; // Date range start
   endDate?: Date; // Date range end
   searchQuery?: string; // Search by UID or other fields
+  size?: string; // Filter by size (S, M, L, XL, etc.)
   page?: number;
   limit?: number;
 }

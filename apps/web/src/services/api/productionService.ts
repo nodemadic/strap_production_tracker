@@ -33,6 +33,7 @@ export const getCompletedInventory = async (
   if (filters?.startDate) params.startDate = filters.startDate.toISOString();
   if (filters?.endDate) params.endDate = filters.endDate.toISOString();
   if (filters?.searchQuery) params.searchQuery = filters.searchQuery;
+  if (filters?.size) params.size = filters.size;
   if (filters?.page) params.page = filters.page;
   if (filters?.limit) params.limit = filters.limit;
 

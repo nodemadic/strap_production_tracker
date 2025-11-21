@@ -128,6 +128,7 @@ model User {
   compatibilityRules     ComponentCompatibility[]
   workflowValidations    WorkflowValidation[]       @relation("ValidationPerformer")
   verifiedFinishedStraps FinishedStrap[]            @relation("QualityVerifier")
+  standingInventoryAdjustments StandingInventoryAdjustment[]
 
   @@index([email])
   @@index([role, isActive])
@@ -229,6 +230,9 @@ model Workflow {
   status         WorkflowStatus @default(Draft)
   documentation  String?        @db.Text
   tags           Json           @default("[]") // Array of strings
+
+  // Size configuration for straps created with this workflow
+  sizeConfiguration Json?       @map("size_configuration") @default("{\"option\":\"STANDARD\"}")
 
   // Audit fields
   createdAt      DateTime       @default(now()) @map("created_at")
@@ -454,4 +458,45 @@ model FinishedStrap {
   @@index([isAvailableForOrders])
   @@index([qualityVerifiedBy])
   @@map("finished_straps")
+}
+
+// Story 4.5.4: Standing Inventory Management
+model StandingInventory {
+  id              String         @id @default(uuid())
+  productLine     String         @map("product_line")
+  targetCount     Int            @map("target_count")
+  currentCount    Int            @default(0) @map("current_count")
+  trackingMode    TrackingMode   @map("tracking_mode") // TOTAL or PER_SIZE
+  size            String?        @db.VarChar(10) // S, M, L, XL - nullable, required if trackingMode=PER_SIZE
+  isActive        Boolean        @default(true) @map("is_active")
+
+  // Audit fields
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  // Relations
+  adjustments     StandingInventoryAdjustment[]
+
+  @@unique([productLine, size]) // Unique combination of product line and size
+  @@index([productLine, isActive])
+  @@map("standing_inventory")
+}
+
+// Story 4.5.4: Standing Inventory Audit Trail
+model StandingInventoryAdjustment {
+  id              String            @id @default(uuid())
+  inventoryId     String            @map("inventory_id")
+  previousCount   Int               @map("previous_count")
+  newCount        Int               @map("new_count")
+  adjustedBy      String            @map("adjusted_by")
+  adjustedAt      DateTime          @default(now()) @map("adjusted_at")
+  reason          String?
+
+  // Relations
+  inventory       StandingInventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  adjuster        User              @relation(fields: [adjustedBy], references: [id])
+
+  @@index([inventoryId])
+  @@index([adjustedAt])
+  @@map("standing_inventory_adjustments")
 }

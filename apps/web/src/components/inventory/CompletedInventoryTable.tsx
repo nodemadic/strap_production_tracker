@@ -45,6 +45,7 @@ export const CompletedInventoryTable = () => {
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [sizeFilter, setSizeFilter] = useState<string>('');
 
   // Fetch completed inventory
   const fetchInventory = useCallback(async () => {
@@ -57,6 +58,7 @@ export const CompletedInventoryTable = () => {
         startDate: startDate || undefined,
         endDate: endDate || undefined,
         searchQuery: searchQuery || undefined,
+        size: sizeFilter || undefined,
         page: paginationModel.page + 1, // API uses 1-based indexing
         limit: paginationModel.pageSize,
       });
@@ -72,7 +74,7 @@ export const CompletedInventoryTable = () => {
     } finally {
       setLoading(false);
     }
-  }, [productType, startDate, endDate, searchQuery, paginationModel]);
+  }, [productType, startDate, endDate, searchQuery, sizeFilter, paginationModel]);
 
   // Fetch on mount and when filters/pagination change
   useEffect(() => {
@@ -111,7 +113,9 @@ export const CompletedInventoryTable = () => {
       width: 180,
       sortable: true,
       valueFormatter: (params) => {
-        return new Date(params).toLocaleDateString('en-US', {
+        const value = params.value;
+        if (!value) return 'N/A';
+        return new Date(value).toLocaleDateString('en-US', {
           year: 'numeric',
           month: 'short',
           day: 'numeric',
@@ -121,23 +125,36 @@ export const CompletedInventoryTable = () => {
       },
     },
     {
-      field: 'components',
-      headerName: 'Components',
-      width: 120,
-      sortable: false,
-      valueFormatter: (params) => {
-        if (Array.isArray(params)) {
-          return `${params.length} items`;
-        }
-        return '0 items';
-      },
-    },
-    {
       field: 'size',
       headerName: 'Size',
       width: 100,
       sortable: true,
-      valueFormatter: (params) => params || 'N/A',
+      valueGetter: (params) => {
+        // Access the value directly from the row
+        const size = params.row.size;
+
+        // If size is a string, return it
+        if (typeof size === 'string') {
+          return size;
+        }
+
+        // If size is an object, try to extract a meaningful value
+        if (typeof size === 'object' && size !== null) {
+          // Try common properties
+          if ('value' in size) return size.value;
+          if ('size' in size) return size.size;
+          if ('name' in size) return size.name;
+          // Return N/A for unexpected objects
+          return 'N/A';
+        }
+
+        // Return empty string for null/undefined
+        return size || '';
+      },
+      valueFormatter: (params) => {
+        // Now params.value will be the string from valueGetter
+        return params.value || 'N/A';
+      },
     },
   ];
 
@@ -147,6 +164,7 @@ export const CompletedInventoryTable = () => {
     setStartDate(null);
     setEndDate(null);
     setSearchQuery('');
+    setSizeFilter('');
   };
 
   return (
@@ -176,6 +194,23 @@ export const CompletedInventoryTable = () => {
               <MenuItem value="Respiration">Respiration</MenuItem>
               <MenuItem value="Blast">Blast</MenuItem>
               <MenuItem value="Internal">Internal</MenuItem>
+            </Select>
+          </FormControl>
+
+          {/* Size Filter */}
+          <FormControl sx={{ minWidth: 120 }} size="small">
+            <InputLabel>Size</InputLabel>
+            <Select
+              value={sizeFilter}
+              label="Size"
+              onChange={(e) => setSizeFilter(e.target.value)}
+            >
+              <MenuItem value="">All</MenuItem>
+              <MenuItem value="S">S</MenuItem>
+              <MenuItem value="M">M</MenuItem>
+              <MenuItem value="L">L</MenuItem>
+              <MenuItem value="XL">XL</MenuItem>
+              <MenuItem value="N/A">N/A</MenuItem>
             </Select>
           </FormControl>
 

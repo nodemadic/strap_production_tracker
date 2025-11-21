@@ -43,9 +43,10 @@ import { DryRunDebugger } from '@/components/workflow/DryRunDebugger';
 import { TestDataGenerator } from '@/components/workflow/TestDataGenerator';
 import { PerformanceAnalysis } from '@/components/workflow/PerformanceAnalysis';
 import { ValidationHistory } from '@/components/workflow/ValidationHistory';
+import { SizeConfigurationField } from '@/components/workflow/SizeConfigurationField';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useWorkflowValidation } from '@/hooks/useWorkflowValidation';
-import type { WorkflowStep, TestDataRequest, DryRunRequest } from '@shared/types/workflow';
+import type { WorkflowStep, TestDataRequest, DryRunRequest, SizeConfiguration } from '@shared/types/workflow';
 
 /**
  * WorkflowBuilder - Main page for creating/editing workflows
@@ -87,6 +88,9 @@ export const WorkflowBuilder: React.FC = () => {
   const [testDataResult, setTestDataResult] = useState<any>(null);
   const [isGeneratingTestData, setIsGeneratingTestData] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [sizeConfiguration, setSizeConfiguration] = useState<SizeConfiguration | undefined>(
+    currentWorkflow?.sizeConfiguration
+  );
 
   // Story 3.4: Tab state for validation/testing section
   const [validationTab, setValidationTab] = useState(0);
@@ -137,6 +141,9 @@ export const WorkflowBuilder: React.FC = () => {
         }));
       }
 
+      // Set size configuration from loaded workflow
+      setSizeConfiguration(workflow.sizeConfiguration);
+
       loadWorkflow(workflow);
     } catch (err: any) {
       setError(err.response?.data?.error?.message || err.message || 'Failed to load workflow');
@@ -167,6 +174,7 @@ export const WorkflowBuilder: React.FC = () => {
         name: currentWorkflow.name,
         description: currentWorkflow.description,
         steps: stepsForSave,
+        sizeConfiguration,
       });
       useWorkflowStore.getState().markSaved();
       alert('Workflow saved successfully');
@@ -552,6 +560,26 @@ export const WorkflowBuilder: React.FC = () => {
             {validationWarnings.length} warning(s)
           </Alert>
         )}
+
+        {/* Workflow Configuration Section */}
+        <Paper elevation={1} sx={{ p: 2, mb: 3 }}>
+          <Grid container spacing={3}>
+            <Grid item xs={12} md={6}>
+              <Typography variant="h6" gutterBottom>
+                Workflow Configuration
+              </Typography>
+              <SizeConfigurationField
+                value={sizeConfiguration}
+                onChange={(config) => {
+                  setSizeConfiguration(config);
+                  useWorkflowStore.getState().markDirty();
+                }}
+                label="Size Options"
+                helperText="Configure how sizes are tracked for straps in this workflow"
+              />
+            </Grid>
+          </Grid>
+        </Paper>
 
         {/* Main Content - Wrapped in DndContext for drag and drop */}
         <DndContext

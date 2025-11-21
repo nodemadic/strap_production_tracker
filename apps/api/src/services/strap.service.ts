@@ -105,6 +105,11 @@ export async function getKanbanData(
       };
     }
 
+    // Size filter
+    if (filters?.size) {
+      whereClause.size = filters.size;
+    }
+
     // Fetch straps with filtering, including PCB relation for display
     const straps = await prisma.strap.findMany({
       where: whereClause,
