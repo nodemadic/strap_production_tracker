@@ -9,7 +9,12 @@ import { CompletedInventoryTable } from '@/components/inventory/CompletedInvento
 
 export const DashboardPage = () => {
   return (
-    <Box sx={{ p: 3 }}>
+    <Box sx={{
+      display: 'flex',
+      flexDirection: 'column',
+      height: 'calc(100vh - 64px)', // Full height minus AppBar
+      p: 3
+    }}>
       <Typography variant="h4" gutterBottom>
         Dashboard - Completed Inventory
       </Typography>
@@ -17,7 +22,13 @@ export const DashboardPage = () => {
         View all completed end products (straps that finished workflows)
       </Typography>
 
-      <Paper elevation={2} sx={{ p: 3 }}>
+      <Paper elevation={2} sx={{
+        p: 3,
+        flex: 1,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden'
+      }}>
         <CompletedInventoryTable />
       </Paper>
     </Box>

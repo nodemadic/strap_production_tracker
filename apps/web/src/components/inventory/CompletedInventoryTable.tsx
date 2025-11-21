@@ -108,6 +108,15 @@ export const CompletedInventoryTable = () => {
       sortable: true,
     },
     {
+      field: 'workflowVersion',
+      headerName: 'Version',
+      width: 80,
+      sortable: true,
+      valueFormatter: (params) => {
+        return params.value ? `v${params.value}` : 'N/A';
+      },
+    },
+    {
       field: 'completedAt',
       headerName: 'Completion Date',
       width: 180,
@@ -156,6 +165,20 @@ export const CompletedInventoryTable = () => {
         return params.value || 'N/A';
       },
     },
+    {
+      field: 'pcbSerialNumbers',
+      headerName: 'PCB(s)',
+      width: 150,
+      sortable: false,
+      valueGetter: (params) => {
+        const pcbs = params.row.pcbSerialNumbers;
+        if (!pcbs || pcbs.length === 0) return '';
+        return pcbs.join(', ');
+      },
+      valueFormatter: (params) => {
+        return params.value || 'None';
+      },
+    },
   ];
 
   // Clear filters
@@ -168,9 +191,14 @@ export const CompletedInventoryTable = () => {
   };
 
   return (
-    <Box sx={{ width: '100%', height: '100%' }}>
+    <Box sx={{
+      width: '100%',
+      height: '100%',
+      display: 'flex',
+      flexDirection: 'column'
+    }}>
       {/* Filters (AC #3) */}
-      <Stack spacing={2} sx={{ mb: 3 }}>
+      <Stack spacing={2} sx={{ mb: 3, flexShrink: 0 }}>
         <Stack direction="row" spacing={2} flexWrap="wrap">
           {/* Search */}
           <TextField
@@ -257,7 +285,7 @@ export const CompletedInventoryTable = () => {
       )}
 
       {/* Data Grid (AC #1, #2, #3, #9) */}
-      <Box sx={{ height: 600, width: '100%' }}>
+      <Box sx={{ flex: 1, width: '100%', minHeight: 0 }}>
         <DataGrid
           rows={items}
           columns={columns}
@@ -270,6 +298,7 @@ export const CompletedInventoryTable = () => {
           rowCount={total}
           disableRowSelectionOnClick
           sx={{
+            height: '100%',
             '& .MuiDataGrid-cell': {
               borderBottom: '1px solid rgba(224, 224, 224, 1)',
             },

@@ -270,7 +270,12 @@ export const ComponentListPage = () => {
   }
 
   return (
-    <Box p={3}>
+    <Box sx={{
+      display: 'flex',
+      flexDirection: 'column',
+      height: 'calc(100vh - 64px)', // Full height minus AppBar
+      p: 3
+    }}>
       {/* Header */}
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
         <Typography variant="h4">Component Management</Typography>
@@ -348,7 +353,7 @@ export const ComponentListPage = () => {
       </Stack>
 
       {/* Data Grid */}
-      <Box sx={{ height: 600, width: '100%' }}>
+      <Box sx={{ flex: 1, width: '100%', minHeight: 0 }}>
         <DataGrid
           rows={data?.components || []}
           columns={columns}
@@ -362,6 +367,7 @@ export const ComponentListPage = () => {
           loading={isLoading}
           disableSelectionOnClick
           sx={{
+            height: '100%',
             '& .MuiDataGrid-row:hover': {
               cursor: 'pointer',
             },

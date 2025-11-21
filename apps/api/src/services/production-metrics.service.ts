@@ -180,6 +180,8 @@ export async function getCompletedInventory(
         include: {
           workflow: true,
           finishedStrap: true, // Include finished strap data if available
+          pcb: true, // Include primary PCB data
+          currentPCB: true, // Include currently assigned PCB
         },
         orderBy: {
           updatedAt: 'desc',
@@ -191,15 +193,36 @@ export async function getCompletedInventory(
     ]);
 
     // Format response (AC #2)
-    const items: CompletedInventoryItem[] = straps.map((strap) => ({
-      uid: strap.uid,
-      productType: strap.workflow.productLine,
-      completedAt: strap.finishedStrap?.completedAt || strap.updatedAt, // Use finishedStrap date if available
-      components: strap.finishedStrap?.componentSnapshot || [], // Component snapshot from finishedStrap if available
-      size: strap.size || extractSize(strap.finishedStrap?.componentSnapshot), // Use strap size or extract from components
-      workflowId: strap.workflowId,
-      workflowName: strap.workflow.name,
-    }));
+    const items: CompletedInventoryItem[] = straps.map((strap) => {
+      // Collect PCB serial numbers - both from historical pcb and current PCB
+      const pcbSerialNumbers: string[] = [];
+      if (strap.currentPCB?.serialNumber) {
+        pcbSerialNumbers.push(strap.currentPCB.serialNumber);
+      } else if (strap.pcb?.serialNumber) {
+        // Fallback to historical PCB if no current PCB
+        pcbSerialNumbers.push(strap.pcb.serialNumber);
+      }
+
+      // Debug log to check what data we have
+      logger.debug('Strap data for completed inventory', {
+        uid: strap.uid,
+        workflowVersion: strap.workflowVersion,
+        workflowVersionFromWorkflow: strap.workflow?.version,
+        hasWorkflowVersion: 'workflowVersion' in strap,
+      });
+
+      return {
+        uid: strap.uid,
+        productType: strap.workflow.productLine,
+        completedAt: strap.finishedStrap?.completedAt || strap.updatedAt, // Use finishedStrap date if available
+        components: strap.finishedStrap?.componentSnapshot || [], // Component snapshot from finishedStrap if available
+        size: strap.size || extractSize(strap.finishedStrap?.componentSnapshot), // Use strap size or extract from components
+        workflowId: strap.workflowId,
+        workflowName: strap.workflow.name,
+        workflowVersion: strap.workflowVersion || strap.workflow?.version || 1, // Use strap's workflowVersion, fallback to workflow version or default to 1
+        pcbSerialNumbers: pcbSerialNumbers.length > 0 ? pcbSerialNumbers : undefined,
+      };
+    });
 
     logger.info('Completed inventory retrieved successfully', {
       total,

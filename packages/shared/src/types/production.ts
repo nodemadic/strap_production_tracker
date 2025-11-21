@@ -37,6 +37,8 @@ export interface CompletedInventoryItem {
   size?: string; // If size information is available
   workflowId: string;
   workflowName: string;
+  workflowVersion: number; // Version of the workflow used
+  pcbSerialNumbers?: string[]; // PCB serial numbers assigned to the strap
 }
 
 /**
