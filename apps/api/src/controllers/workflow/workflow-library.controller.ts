@@ -132,8 +132,8 @@ export async function searchWorkflowsByComponent(
   next: NextFunction
 ): Promise<void> {
   try {
-    // Validate query parameters
-    const validationResult = ComponentSearchSchema.safeParse(req.query);
+    // Validate request body
+    const validationResult = ComponentSearchSchema.safeParse(req.body);
     if (!validationResult.success) {
       throw new ValidationError(validationResult.error.errors[0].message);
     }
@@ -143,8 +143,7 @@ export async function searchWorkflowsByComponent(
     );
 
     res.status(200).json({
-      data: workflows,
-      count: workflows.length,
+      workflows: workflows,
     });
   } catch (error) {
     next(error);

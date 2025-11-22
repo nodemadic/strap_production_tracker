@@ -5,6 +5,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { WorkflowService } from '../../services/workflow.service';
+import { WorkflowIdParamSchema } from '../../schemas/workflow.schema';
 import { ValidationError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
 
@@ -33,7 +34,7 @@ export async function getWorkflowVersionHistory(
 }
 
 /**
- * POST /api/v1/workflows/:id/rollback
+ * POST /api/v1/workflows/:id/rollback/:version
  * Rollback workflow to previous version (Story 3.5 - Task 2.5)
  */
 export async function rollbackWorkflow(
@@ -42,16 +43,24 @@ export async function rollbackWorkflow(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { id } = req.params;
-    const { targetVersion } = req.body;
+    // Validate workflow ID parameter
+    const paramValidation = WorkflowIdParamSchema.safeParse({ id: req.params.id });
+    if (!paramValidation.success) {
+      throw new ValidationError(paramValidation.error.errors[0].message);
+    }
+
+    const { id } = paramValidation.data;
+    const { version } = req.params;
     const userId = req.user?.id;
 
     if (!userId) {
       throw new ValidationError('User ID is required');
     }
 
-    if (typeof targetVersion !== 'number' || targetVersion < 1) {
-      throw new ValidationError('targetVersion must be a positive integer');
+    // Parse and validate version from route parameter
+    const targetVersion = parseInt(version, 10);
+    if (isNaN(targetVersion) || targetVersion < 1) {
+      throw new ValidationError('Version must be a positive integer');
     }
 
     const rolledBackWorkflow = await workflowService.rollbackWorkflow(

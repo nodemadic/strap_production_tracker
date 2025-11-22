@@ -9,6 +9,7 @@ import {
   CreateWorkflowSchema,
   UpdateWorkflowSchema,
   WorkflowQuerySchema,
+  WorkflowIdParamSchema,
 } from '../../schemas/workflow.schema';
 import { ValidationError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
@@ -156,7 +157,13 @@ export async function duplicateWorkflow(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { id } = req.params;
+    // Validate workflow ID parameter
+    const paramValidation = WorkflowIdParamSchema.safeParse(req.params);
+    if (!paramValidation.success) {
+      throw new ValidationError(paramValidation.error.errors[0].message);
+    }
+
+    const { id } = paramValidation.data;
     const userId = req.user?.id;
 
     if (!userId) {
