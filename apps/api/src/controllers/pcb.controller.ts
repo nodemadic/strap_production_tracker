@@ -119,7 +119,13 @@ export async function getAvailablePCBs(
       componentIds,
     });
 
-    res.status(200).json(result);
+    res.status(200).json({
+      success: true,
+      data: result.data,
+      total: result.total,
+      hasMore: result.hasMore,
+      error: null,
+    });
   } catch (error) {
     next(error);
   }

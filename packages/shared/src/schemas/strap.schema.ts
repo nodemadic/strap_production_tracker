@@ -50,7 +50,30 @@ export const BulkPCBAssignmentSchema = z.object({
     strapUid: z.string(),
     pcbSerialNumber: z.string().regex(/^[0-9]{6}$/)
   })).min(1).max(100)
-});
+}).refine(
+  (data) => {
+    const serials = data.assignments.map(a => a.pcbSerialNumber);
+    const uniqueSerials = new Set(serials);
+    return uniqueSerials.size === serials.length;
+  },
+  (data) => {
+    // Build detailed error message listing all duplicates
+    const serialCounts = new Map<string, number>();
+    data.assignments.forEach(a => {
+      serialCounts.set(a.pcbSerialNumber, (serialCounts.get(a.pcbSerialNumber) || 0) + 1);
+    });
+
+    const duplicates = Array.from(serialCounts.entries())
+      .filter(([_, count]) => count > 1)
+      .map(([serial, count]) => `${serial} (${count} times)`)
+      .join(', ');
+
+    return {
+      message: `Duplicate PCB serial numbers detected: ${duplicates}`,
+      path: ['assignments']
+    };
+  }
+);
 
 export type PCBAssignmentInput = z.infer<typeof PCBAssignmentSchema>;
 export type BulkPCBAssignmentInput = z.infer<typeof BulkPCBAssignmentSchema>;
