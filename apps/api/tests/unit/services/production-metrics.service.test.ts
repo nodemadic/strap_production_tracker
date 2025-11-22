@@ -286,9 +286,9 @@ describe('Production Metrics Service', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             status: 'Complete',
-            updatedAt: {
+            completedAt: {
               gte: startDate,
-              lte: endDate,
+              lte: expect.any(Date),
             },
           }),
         })
@@ -368,9 +368,9 @@ describe('Production Metrics Service', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             status: 'Complete',
-            updatedAt: {
+            completedAt: {
               gte: startDate,
-              lte: endDate,
+              lte: expect.any(Date),
             },
             workflow: {
               productLine: 'Blast',

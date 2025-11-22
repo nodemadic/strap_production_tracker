@@ -7,21 +7,14 @@
 
 import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import { cleanupDatabase } from '../../integration/helpers';
 
 const prisma = new PrismaClient();
 
 describe('Database Models', () => {
   beforeAll(async () => {
-    // Clean up test data before running tests
-    await prisma.inventoryAdjustment.deleteMany();
-    await prisma.strap.deleteMany();
-    await prisma.pCB.deleteMany();
-    await prisma.order.deleteMany();
-    await prisma.workflow.deleteMany();
-    await prisma.componentCompatibility.deleteMany();
-    await prisma.component.deleteMany();
-    await prisma.auditLog.deleteMany();
-    await prisma.user.deleteMany();
+    // Use the centralized cleanup function with correct deletion order
+    await cleanupDatabase();
   });
 
   afterAll(async () => {

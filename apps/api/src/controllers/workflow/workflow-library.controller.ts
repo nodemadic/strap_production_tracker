@@ -9,7 +9,7 @@ import {
   WorkflowLibraryFiltersSchema,
   ComponentSearchSchema,
 } from '../../schemas/workflow.schema';
-import { ValidationError, ForbiddenError } from '../../utils/errors';
+import { ValidationError, ForbiddenError, NotFoundError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
 import { prisma } from '../../utils/prisma';
 
@@ -65,7 +65,7 @@ export async function archiveWorkflow(
     });
 
     if (!workflow) {
-      throw new ValidationError('Workflow not found');
+      throw new NotFoundError('Workflow not found');
     }
 
     if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
@@ -105,7 +105,7 @@ export async function publishWorkflow(
     });
 
     if (!workflow) {
-      throw new ValidationError('Workflow not found');
+      throw new NotFoundError('Workflow not found');
     }
 
     if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {

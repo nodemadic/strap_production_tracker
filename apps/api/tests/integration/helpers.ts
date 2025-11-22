@@ -12,9 +12,18 @@ import bcrypt from 'bcrypt';
  */
 export async function cleanupDatabase() {
   // Delete in reverse order of dependencies
+  // CRITICAL: Delete child tables before parent tables to avoid foreign key violations
   await prisma.$transaction([
-    prisma.pCB.deleteMany(),
-    prisma.strap.deleteMany(),
+    // Delete tables that reference other tables first
+    prisma.auditLog.deleteMany(),
+    prisma.inventorySnapshot.deleteMany(),
+    prisma.standingInventoryAdjustment.deleteMany(),
+    prisma.standingInventory.deleteMany(),
+    prisma.inventoryAdjustment.deleteMany(),
+    prisma.finishedStrap.deleteMany(), // Must delete before straps (has FK to straps.uid)
+    prisma.pCB.deleteMany(), // Must delete before straps (has FK current_strap_id)
+    prisma.strap.deleteMany(), // Can delete after finishedStrap and PCB
+    prisma.workflowValidation.deleteMany(),
     prisma.workflow.deleteMany(),
     prisma.componentCompatibility.deleteMany(),
     prisma.component.deleteMany(),
