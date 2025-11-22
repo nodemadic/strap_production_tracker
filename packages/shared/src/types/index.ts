@@ -13,3 +13,4 @@ export * from './strap';
 export * from './kanban';
 export * from './production';
 export * from './standing-inventory';
+export * from './order';
