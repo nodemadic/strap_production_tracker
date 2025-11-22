@@ -142,14 +142,17 @@ export async function getCompletedInventory(
       };
     }
 
-    // Filter by date range (using updatedAt for completion date)
+    // Filter by date range (using completedAt for completion date)
     if (filters?.startDate || filters?.endDate) {
-      whereClause.updatedAt = {};
+      whereClause.completedAt = {};
       if (filters.startDate) {
-        whereClause.updatedAt.gte = filters.startDate;
+        whereClause.completedAt.gte = filters.startDate;
       }
       if (filters.endDate) {
-        whereClause.updatedAt.lte = filters.endDate;
+        // Set endDate to end of day (23:59:59.999) to include full day
+        const endOfDay = new Date(filters.endDate);
+        endOfDay.setHours(23, 59, 59, 999);
+        whereClause.completedAt.lte = endOfDay;
       }
     }
 
@@ -171,7 +174,6 @@ export async function getCompletedInventory(
       }
     }
 
-    logger.info('Completed inventory whereClause:', JSON.stringify(whereClause));
 
     // Fetch completed straps directly from Strap table
     const [straps, total] = await Promise.all([

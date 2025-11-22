@@ -118,12 +118,16 @@ export async function completeStrap(
       // Story 4.5.3 ISSUE 3: Deallocate remaining unconsumed components
       // Get workflow and calculate unconsumed components
       const workflowSnapshot = strap.workflowSnapshot as any;
-      if (workflowSnapshot && workflowSnapshot.steps) {
+      // Handle both direct steps array and nested {steps: [...]} structure
+      const stepsData = workflowSnapshot?.steps;
+      const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
+
+      if (steps.length > 0) {
         const unconsumedComponents: { componentId: string; quantity: number }[] = [];
 
         // Check each step to find unconsumed components
-        for (const step of workflowSnapshot.steps) {
-          const stepIndex = workflowSnapshot.steps.indexOf(step);
+        for (const step of steps) {
+          const stepIndex = steps.indexOf(step);
           // Only deallocate components from steps not yet executed or not consumed
           if (stepIndex > strap.currentStepIndex) {
             // This step was never reached, deallocate all its components

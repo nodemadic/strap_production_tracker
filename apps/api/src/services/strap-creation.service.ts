@@ -82,7 +82,10 @@ export async function generateStrapUID(
  * Aggregates unique components across all steps for tracking
  */
 export function preAllocateComponents(workflow: Workflow): StrapComponent[] {
-  const steps = workflow.steps || [];
+  // Handle steps being stored as JSON with nested steps array
+  const stepsData = workflow.steps as any;
+  const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
+
   if (steps.length === 0) {
     return [];
   }

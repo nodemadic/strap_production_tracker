@@ -53,7 +53,9 @@ export async function completeStep(
 
       // Parse workflow to get current step info
       const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
-      const steps = workflowSnapshot.steps || [];
+      // Handle both direct steps array and nested {steps: [...]} structure
+      const stepsData = workflowSnapshot.steps as any;
+      const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
       const currentStep = steps[strap.currentStepIndex];
 
       if (!currentStep) {
@@ -81,6 +83,17 @@ export async function completeStep(
           tx,
           userId
         );
+      }
+
+      // Deallocate consumed components (Story 4.5.3 ISSUE 3)
+      // Get components that should be consumed at this step
+      const componentsToConsume = currentStep.requiredComponents
+        ?.filter((c: any) => c.consumeOnComplete)
+        .map((c: any) => ({ componentId: c.componentId, quantity: c.quantity || 1 })) || [];
+
+      if (componentsToConsume.length > 0) {
+        const { deallocateComponents } = await import('./helpers/strap-inventory.helper');
+        await deallocateComponents(componentsToConsume, tx);
       }
 
       // Determine next state
@@ -320,7 +333,9 @@ export async function undoStep(
 
       // Parse workflow to get step info
       const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
-      const steps = workflowSnapshot.steps || [];
+      // Handle both direct steps array and nested {steps: [...]} structure
+      const stepsData = workflowSnapshot.steps as any;
+      const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
       const previousStep = steps[strap.currentStepIndex - 1];
 
       // Revert inventory consumption if previous step consumed resources
@@ -331,6 +346,19 @@ export async function undoStep(
           strap.uid,
           tx
         );
+      }
+
+      // Re-allocate components that were deallocated (Story 4.5.3 ISSUE 3)
+      // When we undo a step, components that were consumed need to be re-allocated
+      if (previousStep) {
+        const componentsToReallocate = previousStep.requiredComponents
+          ?.filter((c: any) => c.consumeOnComplete)
+          .map((c: any) => ({ componentId: c.componentId, quantity: c.quantity || 1 })) || [];
+
+        if (componentsToReallocate.length > 0) {
+          const { allocateComponents } = await import('./helpers/strap-inventory.helper');
+          await allocateComponents(componentsToReallocate, tx);
+        }
       }
 
       // Remove current step from history and reopen previous step
