@@ -20,7 +20,8 @@ import {
   BulkScrapRequest,
   BulkScrapResult,
   UnscrapStrapRequest,
-} from '@strap-tracker/shared/types';
+  StrapStatus,
+} from '@shared/types';
 
 /**
  * Create a new strap
@@ -42,6 +43,7 @@ export async function createBatch(
     priority?: StrapCreate['priority'];
     orderId?: string;
     notes?: string;
+    size?: StrapCreate['size']; // Story 4.5.3: Size field
   }
 ): Promise<BatchResult> {
   const payload: StrapCreateBatch = {
@@ -50,6 +52,7 @@ export async function createBatch(
     priority: params?.priority,
     orderId: params?.orderId,
     notes: params?.notes,
+    size: params?.size, // Story 4.5.3: Size field
   };
 
   const response = await apiClient.post<BatchResult>('/straps/batch', payload);
@@ -200,11 +203,12 @@ export async function undoStep(
  */
 export async function completeStrap(
   uid: string,
-  qualityCheckConfirmed: boolean
+  qualityCheckConfirmed: boolean,
+  verifiedBy: string
 ): Promise<Strap> {
   const payload: CompleteStrapRequest = {
     qualityCheckConfirmed,
-    verifiedBy: 'current-user', // TODO: Get from auth context
+    verifiedBy,
   };
   const response = await apiClient.post<Strap>(
     `/straps/${uid}/complete`,
@@ -253,6 +257,22 @@ export async function getFinishedInventory(filters?: {
   return response.data;
 }
 
+/**
+ * Story 4.5.3 Dev Note ISSUE 1: Change strap status directly
+ * Allows direct modification of strap status with audit logging
+ */
+export async function changeStatus(
+  uid: string,
+  newStatus: StrapStatus,
+  reason: string
+): Promise<Strap> {
+  const response = await apiClient.post<Strap>(
+    `/straps/${uid}/change-status`,
+    { newStatus, reason }
+  );
+  return response.data;
+}
+
 const strapService = {
   create,
   createBatch,
@@ -269,6 +289,7 @@ const strapService = {
   completeStrap,
   quarantineStrap,
   getFinishedInventory,
+  changeStatus,
 };
 
 export default strapService;

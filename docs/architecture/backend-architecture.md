@@ -2,22 +2,186 @@
 
 ## Service Architecture
 
+### Modular Service Pattern
+
+To maintain code modularity and prevent service files from exceeding 500 lines, complex services are organized using a two-tier pattern of **specialized services** and **helper modules**. This pattern is currently implemented for strap and workflow operations:
+
+**Service Module Organization (strap.service.ts ecosystem):**
+
+**Main Coordinator (398 lines):**
+- **strap.service.ts**: Thin coordinator that delegates to specialized services
+  - WebSocket server management (`setWebSocketServer`, `getWebSocketServer`)
+  - Core Kanban operations (`getKanbanData`, `moveStrapToStep`)
+  - Re-exports all specialized service functions for backwards compatibility
+
+**Specialized Service Modules (1,563 lines total):**
+- **strap-creation.service.ts** (313 lines): Strap creation and initialization
+  - `generateStrapUID()`: Unique UID generation with retry logic
+  - `preAllocateComponents()`: Component pre-allocation from workflow
+  - `createStrap()`: Single strap creation with inventory validation
+  - `createStrapBatch()`: Batch creation with transactional safety
+- **strap-pcb.service.ts** (181 lines): PCB assignment operations
+  - `assignPCB()`: Assign PCB to strap with compatibility checks
+  - `bulkAssignPCBs()`: Bulk PCB assignment with conflict handling
+  - `getAvailablePCBs()`: Fetch available PCBs for assignment
+- **strap-scrap.service.ts** (384 lines): Scrap and salvage operations
+  - `scrapStrap()`: Scrap strap with PCB/component salvage
+  - `bulkScrapStraps()`: Bulk scrap with transactional rollback
+  - `unscrapStrap()`: Scrap reversal within time window
+- **strap-step.service.ts** (367 lines): Production step operations
+  - `completeStep()`: Complete current step with resource consumption
+  - `blockStrap()` / `unblockStrap()`: Block/unblock straps
+  - `skipStep()`: Skip step with authorization
+  - `undoStep()`: Undo recently completed step
+- **strap-completion.service.ts** (318 lines): Completion and finished inventory
+  - `completeStrap()`: Complete production with quality check
+  - `quarantineStrap()`: Quarantine failed straps
+  - `getFinishedInventory()`: Query finished inventory with filters
+
+**Helper Modules (783 lines total):**
+- **strap-formatting.helper.ts** (54 lines): Data transformation
+  - `formatStrapResponse()`: Converts Prisma models to shared types
+  - `formatStrapForKanban()`: Kanban-specific formatting
+- **strap-websocket.helper.ts** (236 lines): WebSocket broadcasting
+  - Event broadcasting for all strap operations
+- **strap-inventory.helper.ts** (98 lines): Inventory checks
+  - `checkInventoryAvailability()`: Non-transactional checks
+  - `checkInventoryAvailabilityWithTx()`: Transactional with locking
+- **strap-validation.helper.ts** (210 lines): Business logic validation
+  - Status validations, role checks, time window validations
+- **strap-history.helper.ts** (185 lines): Step history manipulation
+  - History updates, step transitions, status determination
+
+**Architecture Benefits:**
+- **Maintainability**: All files remain under 500 lines (main coordinator: 398 lines)
+- **Separation of Concerns**: Each service module handles a distinct domain
+- **Testability**: Focused modules are easier to unit test
+- **Backwards Compatibility**: Main service re-exports maintain existing imports
+- **Scalability**: New functionality can be added as new service modules
+- **Team Collaboration**: Different developers can work on different modules
+
+**Service Module Organization (workflow.service.ts ecosystem):**
+
+**Main Coordinator (224 lines):**
+- **workflow.service.ts**: Thin coordinator that delegates to specialized workflow services
+  - Core workflow operations orchestration
+  - Re-exports all specialized service functions for backwards compatibility
+
+**Specialized Service Modules (in workflow/ subdirectory):**
+- **workflow-crud.service.ts** (189 lines): Create, Read, Update, Delete operations
+  - Workflow CRUD operations with validation
+  - Active/inactive workflow management
+- **workflow-library.service.ts** (124 lines): Workflow library and template management
+  - Save/load workflows to/from library
+  - Template cloning and versioning
+- **workflow-version.service.ts** (118 lines): Version control
+  - Workflow versioning and history
+  - Version comparison and rollback
+- **workflow-consumption.service.ts** (151 lines): Resource consumption calculation
+  - Calculate total component consumption
+  - Resource allocation and tracking
+- **workflow-import-export.service.ts** (91 lines): Import/export functionality
+  - Export workflows to JSON/CSV
+  - Import workflows with validation
+- **workflow-testing.service.ts** (103 lines): Test data generation
+  - Generate test data for workflow validation
+  - Dry-run simulations
+- **workflow-analytics.service.ts** (78 lines): Analytics and reporting
+  - Workflow performance metrics
+  - Usage analytics
+
+**Helper Modules:**
+- **workflow-validation.helper.ts** (114 lines): Business logic validation
+  - Workflow structure validation
+  - Step configuration validation
+  - Dependency and cycle detection
+
+**Supporting Services (top-level):**
+- **workflow-validation.service.ts** (160 lines): Comprehensive validation service coordinator
+  - Orchestrates validation across workflow structure, inventory, and configuration
+- **workflow-test-data.service.ts** (193 lines): Test data generation service
+  - Creates realistic test data for workflow testing and validation
+
+**Workflow Validation Service Modules (in workflow-validation/ subdirectory):**
+- **validation-rules.service.ts** (297 lines): Validation rule engine
+  - Step configuration validation
+  - Component availability checks
+  - Workflow structure validation
+- **dry-run-execution.service.ts** (235 lines): Dry-run simulation
+  - Simulate workflow execution without actual inventory changes
+  - Test workflow logic and resource consumption
+- **consumption-preview.service.ts** (196 lines): Resource consumption preview
+  - Calculate and preview component consumption
+  - Inventory impact analysis
+- **performance-analysis.service.ts** (118 lines): Performance metrics
+  - Analyze workflow performance characteristics
+  - Identify bottlenecks and optimization opportunities
+- **formula-evaluation.service.ts** (73 lines): Formula calculation
+  - Evaluate dynamic consumption formulas
+  - Validate formula syntax and logic
+
 ### Controller/Route Organization
+
+**Modular Controller Pattern:**
+Controllers follow the same modular organization as services to maintain <500 line files.
+
 ```text
 src/
 ├── controllers/
 │   ├── auth.controller.ts
 │   ├── component.controller.ts
 │   ├── pcb.controller.ts
-│   ├── workflow.controller.ts
-│   ├── strap.controller.ts
-│   └── order.controller.ts
+│   ├── order.controller.ts
+│   ├── workflow.controller.ts              # Thin coordinator (60 lines)
+│   ├── workflow/                           # Workflow specialized controllers
+│   │   ├── workflow-crud.controller.ts     # CRUD operations (204 lines)
+│   │   ├── workflow-library.controller.ts  # Library management (152 lines)
+│   │   ├── workflow-validation.controller.ts # Validation (209 lines)
+│   │   ├── workflow-version.controller.ts  # Version control (71 lines)
+│   │   ├── workflow-import-export.controller.ts # Import/export (83 lines)
+│   │   └── workflow-analytics.controller.ts # Analytics (82 lines)
+│   ├── strap.controller.ts                 # Thin coordinator (53 lines)
+│   ├── strap-kanban.controller.ts          # Kanban operations (83 lines)
+│   ├── strap-creation.controller.ts        # Creation operations (95 lines)
+│   ├── strap-pcb.controller.ts             # PCB assignment (318 lines)
+│   ├── strap-step.controller.ts            # Step operations (318 lines)
+│   ├── strap-scrap.controller.ts           # Scrap operations (118 lines)
+│   └── strap-completion.controller.ts      # Completion operations (115 lines)
 ├── services/
 │   ├── auth.service.ts
 │   ├── inventory.service.ts
-│   ├── workflow.service.ts
 │   ├── pcb.service.ts
-│   └── order.service.ts
+│   ├── order.service.ts
+│   ├── workflow.service.ts                 # Main coordinator (224 lines)
+│   ├── workflow-validation.service.ts      # Validation orchestration (160 lines)
+│   ├── workflow-test-data.service.ts       # Test data generation (193 lines)
+│   ├── strap.service.ts                    # Main coordinator (398 lines)
+│   ├── strap-creation.service.ts           # Strap creation (313 lines)
+│   ├── strap-pcb.service.ts                # PCB assignment (181 lines)
+│   ├── strap-scrap.service.ts              # Scrap operations (384 lines)
+│   ├── strap-step.service.ts               # Step operations (367 lines)
+│   ├── strap-completion.service.ts         # Completion & inventory (318 lines)
+│   ├── workflow/                           # Workflow specialized services
+│   │   ├── workflow-crud.service.ts        # CRUD operations (189 lines)
+│   │   ├── workflow-library.service.ts     # Library management (124 lines)
+│   │   ├── workflow-version.service.ts     # Version control (118 lines)
+│   │   ├── workflow-consumption.service.ts # Resource calculation (151 lines)
+│   │   ├── workflow-import-export.service.ts # Import/export (91 lines)
+│   │   ├── workflow-testing.service.ts     # Testing utilities (103 lines)
+│   │   ├── workflow-analytics.service.ts   # Analytics (78 lines)
+│   │   └── workflow-validation.helper.ts   # Validation helpers (114 lines)
+│   ├── workflow-validation/                # Workflow validation specialized services
+│   │   ├── validation-rules.service.ts     # Validation rules (297 lines)
+│   │   ├── dry-run-execution.service.ts    # Dry-run simulation (235 lines)
+│   │   ├── consumption-preview.service.ts  # Consumption preview (196 lines)
+│   │   ├── performance-analysis.service.ts # Performance metrics (118 lines)
+│   │   └── formula-evaluation.service.ts   # Formula evaluation (73 lines)
+│   └── helpers/
+│       ├── strap-formatting.helper.ts      # Formatting (54 lines)
+│       ├── strap-websocket.helper.ts       # WebSocket events (236 lines)
+│       ├── strap-inventory.helper.ts       # Inventory checks (98 lines)
+│       ├── strap-validation.helper.ts      # Validations (210 lines)
+│       └── strap-history.helper.ts         # History management (185 lines)
 ├── repositories/
 │   ├── base.repository.ts
 │   ├── component.repository.ts

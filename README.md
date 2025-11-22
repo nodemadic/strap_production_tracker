@@ -84,6 +84,40 @@ Both frontend and backend support hot-reload:
 
 No container restart needed!
 
+### Authentication State Persistence (Development Only)
+
+In development mode, the application automatically persists your authentication state through hot refreshes:
+
+- **Behavior:** Once logged in, you stay logged in across code changes and hot refreshes
+- **Storage:** Uses `sessionStorage` (cleared when you close the browser tab)
+- **Visual Indicator:** A "DEV MODE" badge appears in the top-right header
+- **Production:** This feature is **completely disabled** in production builds for security
+
+**Common Scenarios:**
+
+```bash
+# Scenario 1: Normal development workflow
+1. Start dev environment: npm run dev
+2. Login at http://localhost:5173
+3. Make code changes in apps/web/src/
+4. Hot refresh happens automatically
+5. You remain logged in! ✅
+
+# Scenario 2: Want to test login flow
+1. Logout via UI, OR
+2. Close browser tab (clears sessionStorage), OR
+3. Clear sessionStorage manually: sessionStorage.clear()
+
+# Scenario 3: Verify production behavior
+npm run build              # Auth state is NOT persisted
+```
+
+**Security Notes:**
+- Production builds exclude all persistence code (tree-shaken out)
+- sessionStorage is scoped to the tab (more secure than localStorage)
+- Tokens are still never stored in production
+- This feature ONLY improves development experience
+
 ### Database Management
 
 ```bash

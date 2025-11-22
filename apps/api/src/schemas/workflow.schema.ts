@@ -21,6 +21,35 @@ export const ProductLineSchema = z.enum([
   'Internal',
 ]);
 
+// Size Option Enum
+export const SizeOptionSchema = z.enum([
+  'NO_SIZES',
+  'STANDARD',
+  'EXTENDED',
+  'CUSTOM',
+]);
+
+// Size Configuration Schema
+export const SizeConfigurationSchema = z.object({
+  option: SizeOptionSchema,
+  customSizes: z.array(z.string()).optional(),
+}).refine(
+  (data) => {
+    // If custom option is selected, customSizes must have at least one item
+    if (data.option === 'CUSTOM' && (!data.customSizes || data.customSizes.length === 0)) {
+      return false;
+    }
+    // If not custom, customSizes should be empty or undefined
+    if (data.option !== 'CUSTOM' && data.customSizes && data.customSizes.length > 0) {
+      return false;
+    }
+    return true;
+  },
+  {
+    message: 'Custom sizes are required when using CUSTOM option and should be empty for other options',
+  }
+);
+
 // Required Component Schema (AC #5)
 // Story 3.3: Enhanced to support formulas
 export const RequiredComponentSchema = z.object({
@@ -67,6 +96,7 @@ export const CreateWorkflowSchema = z
     tags: z.array(z.string()).optional(),
     steps: z.array(WorkflowStepSchema).min(1, 'At least one step is required'),
     isDefault: z.boolean().optional().default(false),
+    sizeConfiguration: SizeConfigurationSchema.optional(),
   })
   .refine(
     (data) => {
@@ -92,6 +122,7 @@ export const UpdateWorkflowSchema = z.object({
   steps: z.array(WorkflowStepSchema).min(1).optional(),
   isActive: z.boolean().optional(),
   isDefault: z.boolean().optional(),
+  sizeConfiguration: SizeConfigurationSchema.optional(),
 });
 
 // Workflow Query Schema

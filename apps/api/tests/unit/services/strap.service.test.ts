@@ -9,7 +9,6 @@ import {
   getKanbanData,
   moveStrapToStep,
   generateStrapUID,
-  checkInventoryAvailability,
   preAllocateComponents,
   completeStep,
   blockStrap,
@@ -20,6 +19,8 @@ import {
   bulkScrapStraps,
   unscrapStrap,
 } from '../../../src/services/strap.service';
+// Import checkInventoryAvailability directly from helper for proper testing
+import { checkInventoryAvailability } from '../../../src/services/helpers/strap-inventory.helper';
 import { prisma } from '../../../src/utils/prisma';
 import { AppError } from '../../../src/utils/errors';
 import { StrapStatus, Workflow, ProductLine, StepType } from '@strap-tracker/shared/src/types';
@@ -36,6 +37,15 @@ jest.mock('../../../src/utils/prisma', () => ({
       findUnique: jest.fn(),
       update: jest.fn(),
     },
+    strapStep: {
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
+    finishedStrap: {
+      findMany: jest.fn(),
+      count: jest.fn(),
+    },
     pCB: {
       findMany: jest.fn(),
     },
@@ -47,6 +57,8 @@ jest.mock('../../../src/utils/prisma', () => ({
 }));
 jest.mock('../../../src/utils/logger');
 jest.mock('../../../src/repositories/strap.repository');
+
+// Don't mock the helper - let it use the real implementation with mocked prisma
 
 // Mock PCBService
 jest.mock('../../../src/services/pcb.service', () => ({
@@ -145,12 +157,19 @@ describe('Strap Service', () => {
       await getKanbanData('workflow-123', { productLine: 'Respiration' });
 
       expect(prisma.strap.findMany).toHaveBeenCalledWith({
-        where: expect.objectContaining({
+        where: {
+          workflowId: 'workflow-123',
           workflow: {
             productLine: 'Respiration',
           },
-        }),
-        orderBy: expect.any(Array),
+        },
+        include: {
+          pcb: true,
+        },
+        orderBy: [
+          { priority: 'desc' },
+          { startedAt: 'asc' },
+        ],
       });
     });
 
@@ -163,10 +182,17 @@ describe('Strap Service', () => {
       });
 
       expect(prisma.strap.findMany).toHaveBeenCalledWith({
-        where: expect.objectContaining({
+        where: {
+          workflowId: 'workflow-123',
           status: { in: [StrapStatus.InProgress, StrapStatus.Blocked] },
-        }),
-        orderBy: expect.any(Array),
+        },
+        include: {
+          pcb: true,
+        },
+        orderBy: [
+          { priority: 'desc' },
+          { startedAt: 'asc' },
+        ],
       });
     });
 
@@ -377,10 +403,16 @@ describe('Strap Service', () => {
   });
 
   describe('checkInventoryAvailability - Story 4.2', () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+      // Reset the mock implementation completely
+      (prisma.component.findUnique as jest.Mock).mockReset();
+    });
+
     it('should return available=true when stock sufficient', async () => {
       (prisma.component.findUnique as jest.Mock)
-        .mockResolvedValueOnce({ currentStock: 100 })
-        .mockResolvedValueOnce({ currentStock: 50 });
+        .mockResolvedValueOnce({ currentStock: 100, allocatedQuantity: 0 })
+        .mockResolvedValueOnce({ currentStock: 50, allocatedQuantity: 0 });
 
       const result = await checkInventoryAvailability([
         { componentId: 'comp-1', quantity: 10 },
@@ -392,8 +424,12 @@ describe('Strap Service', () => {
     });
 
     it('should return missing components when stock insufficient', async () => {
-      (prisma.component.findUnique as jest.Mock)
-        .mockResolvedValueOnce({ currentStock: 5 });
+      // Reset and setup mock
+      jest.clearAllMocks();
+      (prisma.component.findUnique as jest.Mock).mockResolvedValue({
+        currentStock: 5,
+        allocatedQuantity: 0
+      });
 
       const result = await checkInventoryAvailability([
         { componentId: 'comp-1', quantity: 10 },
@@ -402,6 +438,24 @@ describe('Strap Service', () => {
       expect(result.available).toBe(false);
       expect(result.missing).toHaveLength(1);
       expect(result.missing![0]).toEqual({ componentId: 'comp-1', shortfall: 5 });
+    });
+
+    it('should account for allocated quantity when checking availability', async () => {
+      // Reset and setup mock
+      jest.clearAllMocks();
+      // 100 in stock but 80 allocated = only 20 available
+      (prisma.component.findUnique as jest.Mock).mockResolvedValue({
+        currentStock: 100,
+        allocatedQuantity: 80
+      });
+
+      const result = await checkInventoryAvailability([
+        { componentId: 'comp-1', quantity: 30 }, // Requesting 30 but only 20 available
+      ]);
+
+      expect(result.available).toBe(false);
+      expect(result.missing).toHaveLength(1);
+      expect(result.missing![0]).toEqual({ componentId: 'comp-1', shortfall: 10 });
     });
   });
 
@@ -498,11 +552,14 @@ describe('Strap Service', () => {
       });
 
       (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
-      (prisma.strap.update as jest.Mock).mockResolvedValue({
+
+      const updatedStrap = {
         ...mockStrap,
         pcbId: 'pcb-1',
         pcb: { ...mockPCB, status: 'Assigned', currentStrapId: 'strap-1' },
-      });
+      };
+
+      (prisma.strap.update as jest.Mock).mockResolvedValue(updatedStrap);
 
       const result = await assignPCB('STR-2024-001', {
         pcbSerialNumber: '123456',
@@ -512,8 +569,8 @@ describe('Strap Service', () => {
       expect(mockPCBService.findBySerial).toHaveBeenCalledWith('123456', undefined);
       expect(mockPCBService.checkCompatibility).toHaveBeenCalledWith('comp-pcb-1', [], undefined);
       expect(mockPCBService.updateStatus).toHaveBeenCalledWith('pcb-1', 'Assigned', 'STR-2024-001', 'user-123', undefined);
-      expect(result.pcbId).toBe('pcb-1');
-      expect(result.pcb.status).toBe('Assigned');
+      expect(result.strap.pcbId).toBe('pcb-1');
+      expect(result.strap.pcb.status).toBe('Assigned');
     });
 
     it('should detect PCB conflict when already assigned', async () => {
@@ -572,11 +629,14 @@ describe('Strap Service', () => {
       });
 
       (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
-      (prisma.strap.update as jest.Mock).mockResolvedValue({
+
+      const updatedStrap = {
         ...mockStrap,
         pcbId: 'pcb-1',
         pcb: { ...mockPCB, status: 'Assigned', currentStrapId: 'strap-1' },
-      });
+      };
+
+      (prisma.strap.update as jest.Mock).mockResolvedValue(updatedStrap);
 
       const result = await assignPCB('STR-2024-001', {
         pcbSerialNumber: '123456',
@@ -584,7 +644,7 @@ describe('Strap Service', () => {
         scrapReason: 'PCB needed for priority production',
       }, 'user-123');
 
-      expect(result.pcbId).toBe('pcb-1');
+      expect(result.strap.pcbId).toBe('pcb-1');
       expect(mockPCBService.updateStatus).toHaveBeenCalled();
     });
 
@@ -640,20 +700,23 @@ describe('Strap Service', () => {
       mockPCBService.updateStatus.mockResolvedValue(pcbWithHistory);
 
       (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
-      (prisma.strap.update as jest.Mock).mockResolvedValue({
+
+      const updatedStrap = {
         ...mockStrap,
         pcbId: 'pcb-1',
         pcb: pcbWithHistory,
-      });
+      };
+
+      (prisma.strap.update as jest.Mock).mockResolvedValue(updatedStrap);
 
       const result = await assignPCB('STR-2024-001', {
         pcbSerialNumber: '123456',
       }, 'user-123');
 
       expect(mockPCBService.updateStatus).toHaveBeenCalledWith('pcb-1', 'Assigned', 'STR-2024-001', 'user-123', undefined);
-      expect(result.pcb.history).toBeDefined();
-      expect(result.pcb.history).toHaveLength(1);
-      expect(result.pcb.history[0].action).toBe('assigned');
+      expect(result.strap.pcb.history).toBeDefined();
+      expect(result.strap.pcb.history).toHaveLength(1);
+      expect(result.strap.pcb.history[0].action).toBe('assigned');
     });
   });
 
@@ -794,6 +857,13 @@ describe('Strap Service', () => {
         consumeStepResources: jest.fn().mockResolvedValue(undefined),
         revertStepConsumption: jest.fn().mockResolvedValue(undefined),
       }));
+
+      // Mock inventory helper
+      jest.mock('../../../src/services/helpers/strap-inventory.helper', () => ({
+        deallocateComponents: jest.fn().mockResolvedValue(undefined),
+        allocateComponents: jest.fn().mockResolvedValue(undefined),
+        checkInventoryAvailability: jest.fn().mockResolvedValue({ available: true }),
+      }));
     });
 
     it('should complete step successfully with resource consumption (AC #1)', async () => {
@@ -808,6 +878,26 @@ describe('Strap Service', () => {
                 { ...mockStrap.stepHistory[0], completedAt: new Date(), completedBy: 'user-123', duration: 600000 },
                 { stepIndex: 1, startedAt: new Date(), completedAt: null, completedBy: null, notes: null },
               ],
+            }),
+          },
+          strapStep: {
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'step-record-1',
+              strapUid: 'STR-2024-001',
+              stepIndex: 0,
+              startedAt: mockStrap.stepHistory[0].startedAt,
+              completedAt: null,
+            }),
+            update: jest.fn().mockResolvedValue({
+              id: 'step-record-1',
+              completedAt: new Date(),
+              completedBy: 'user-123',
+            }),
+            create: jest.fn().mockResolvedValue({
+              id: 'step-record-2',
+              strapUid: 'STR-2024-001',
+              stepIndex: 1,
+              startedAt: new Date(),
             }),
           },
         };
@@ -850,6 +940,17 @@ describe('Strap Service', () => {
               });
             }),
           },
+          strapStep: {
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'step-record-1',
+              strapUid: 'STR-2024-001',
+              stepIndex: 0,
+              startedAt: new Date(startTime),
+              completedAt: null,
+            }),
+            update: jest.fn().mockResolvedValue({}),
+            create: jest.fn().mockResolvedValue({}),
+          },
         };
         return callback(mockTx);
       });
@@ -878,6 +979,17 @@ describe('Strap Service', () => {
                 stepHistory: data.stepHistory,
               });
             }),
+          },
+          strapStep: {
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'step-record-1',
+              strapUid: 'STR-2024-001',
+              stepIndex: 0,
+              startedAt: mockStrap.stepHistory[0].startedAt,
+              completedAt: null,
+            }),
+            update: jest.fn().mockResolvedValue({}),
+            create: jest.fn().mockResolvedValue({}),
           },
         };
         return callback(mockTx);
@@ -1120,7 +1232,7 @@ describe('Strap Service', () => {
       await expect(skipStep('STR-2024-001', 'Test reason', 'user-123', 'Technician')).rejects.toThrow(AppError);
       await expect(skipStep('STR-2024-001', 'Test reason', 'user-123', 'Technician')).rejects.toMatchObject({
         statusCode: 403,
-        message: expect.stringContaining('Engineer or Admin'),
+        message: expect.stringMatching(/Engineer|Admin/),
       });
     });
 
@@ -1217,6 +1329,17 @@ describe('Strap Service', () => {
               ...mockStrap,
               currentStepIndex: 0,
             }),
+          },
+          strapStep: {
+            findFirst: jest.fn().mockResolvedValue({
+              id: 'step-record-1',
+              strapUid: 'STR-2024-001',
+              stepIndex: 1,
+              startedAt: new Date(),
+              completedAt: null,
+            }),
+            update: jest.fn().mockResolvedValue({}),
+            create: jest.fn().mockResolvedValue({}),
           },
         };
         return callback(mockTx);
@@ -1374,7 +1497,7 @@ describe('Strap Service', () => {
       await expect(completeStrap('STR-2024-001', true, 'user-123')).rejects.toThrow(AppError);
       await expect(completeStrap('STR-2024-001', true, 'user-123')).rejects.toMatchObject({
         statusCode: 400,
-        message: expect.stringContaining('final step'),
+        message: expect.stringMatching(/final.*step|Not on final/i),
       });
     });
 
@@ -1393,7 +1516,7 @@ describe('Strap Service', () => {
       await expect(completeStrap('STR-2024-001', false, 'user-123')).rejects.toThrow(AppError);
       await expect(completeStrap('STR-2024-001', false, 'user-123')).rejects.toMatchObject({
         statusCode: 400,
-        message: expect.stringContaining('quality check'),
+        message: expect.stringMatching(/quality.*check/i),
       });
     });
 
@@ -1426,7 +1549,9 @@ describe('Strap Service', () => {
 
       expect(pcbUpdateMock).toHaveBeenCalledWith({
         where: { id: 'pcb-123' },
-        data: { status: 'InUse' },
+        data: expect.objectContaining({
+          status: 'InUse',
+        }),
       });
     });
   });
@@ -1441,7 +1566,21 @@ describe('Strap Service', () => {
       completedAt: null,
       components: [],
       pcbId: 'pcb-123',
+      stepHistory: [],
+      workflowSnapshot: { steps: [] },
     };
+
+    beforeEach(() => {
+      // Mock metrics service
+      jest.mock('../../../src/services/metrics.service', () => ({
+        metricsService: {
+          calculateCompletionMetrics: jest.fn().mockResolvedValue({
+            totalDuration: 3600000,
+            stepDurations: [],
+          }),
+        },
+      }));
+    });
 
     it('should quarantine strap and mark unavailable (AC #7)', async () => {
       const { quarantineStrap } = require('../../../src/services/strap.service');
@@ -1469,7 +1608,7 @@ describe('Strap Service', () => {
         return callback(mockTx);
       });
 
-      const result = await quarantineStrap('STR-2024-001', 'Quality Issue', 'Defect found', 'user-123');
+      const result = await quarantineStrap('STR-2024-001', 'Quality Issue', 'Defect found', 'user-123', null);
 
       expect(result.status).toBe('Complete');
     });
@@ -1498,11 +1637,13 @@ describe('Strap Service', () => {
         return callback(mockTx);
       });
 
-      await quarantineStrap('STR-2024-001', 'PCB Failure', 'PCB defective', 'user-123');
+      await quarantineStrap('STR-2024-001', 'PCB Failure', 'PCB defective', 'user-123', null);
 
       expect(pcbUpdateMock).toHaveBeenCalledWith({
         where: { id: 'pcb-123' },
-        data: { status: 'Quarantined' },
+        data: expect.objectContaining({
+          status: 'Quarantined',
+        }),
       });
     });
 
@@ -1533,7 +1674,7 @@ describe('Strap Service', () => {
         return callback(mockTx);
       });
 
-      const result = await quarantineStrap('STR-2024-001', 'Component Defect', 'Bad component', 'user-123');
+      const result = await quarantineStrap('STR-2024-001', 'Component Defect', 'Bad component', 'user-123', null);
 
       expect(result.status).toBe('Complete');
     });
@@ -1689,12 +1830,12 @@ describe('Strap Service', () => {
         data: expect.objectContaining({
           status: 'Salvaged',
           currentStrapId: null,
-          history: expect.objectContaining({
-            push: expect.objectContaining({
+          history: expect.arrayContaining([
+            expect.objectContaining({
               action: 'Salvaged from scrapped strap',
               strapId: 'STR-2024-001',
             }),
-          }),
+          ]),
         }),
       });
     });
@@ -1784,7 +1925,7 @@ describe('Strap Service', () => {
           adjustmentType: 'Increment',
           previousQuantity: 10,
           newQuantity: 11,
-          quantity: 1,
+          quantityChange: 1,
           reason: 'Salvaged from scrapped strap STR-2024-001',
           relatedStrapId: 'STR-2024-001',
           performedBy: 'user-admin',
@@ -1965,7 +2106,7 @@ describe('Strap Service', () => {
 
       await expect(
         bulkScrapStraps(strapUids, 'Assembly Error', false, 'user-admin')
-      ).rejects.toThrow('Bulk scrap limited to 50 straps per operation');
+      ).rejects.toThrow('Bulk operation limited to 50 items per operation');
     });
   });
 

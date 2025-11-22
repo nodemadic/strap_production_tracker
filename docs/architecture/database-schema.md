@@ -20,13 +20,19 @@ CREATE TYPE test_status AS ENUM ('Pending', 'Pass', 'Fail');
 CREATE TYPE strap_status AS ENUM ('Queued', 'InProgress', 'Blocked', 'Testing', 'Complete', 'Scrapped');
 
 -- Strap priority
-CREATE TYPE strap_priority AS ENUM ('Normal', 'High', 'Urgent');
+CREATE TYPE strap_priority AS ENUM ('Low', 'Normal', 'High', 'Urgent');
 
 -- Order status
-CREATE TYPE order_status AS ENUM ('Draft', 'Confirmed', 'Allocated', 'InProduction', 'Fulfilled', 'Shipped', 'Cancelled');
+CREATE TYPE order_status AS ENUM ('Draft', 'Confirmed', 'InProduction', 'ReadyToShip', 'Shipped', 'Delivered', 'Cancelled');
+
+-- Workflow status
+CREATE TYPE workflow_status AS ENUM ('Draft', 'Published', 'Archived');
 
 -- Adjustment types
 CREATE TYPE adjustment_type AS ENUM ('Increment', 'Decrement', 'Recount', 'Consumption');
+
+-- Tracking mode for standing inventory
+CREATE TYPE tracking_mode AS ENUM ('TOTAL', 'PER_SIZE');
 
 -- Users table
 CREATE TABLE users (
@@ -102,6 +108,8 @@ CREATE TABLE workflows (
     product_line VARCHAR(100) NOT NULL,
     description TEXT,
     steps JSONB NOT NULL,
+    status workflow_status NOT NULL DEFAULT 'Draft',
+    size_configuration JSONB, -- Configuration for size options
     is_active BOOLEAN DEFAULT true,
     is_default BOOLEAN DEFAULT false,
     created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
@@ -122,6 +130,7 @@ CREATE TABLE straps (
     current_step_index INTEGER NOT NULL DEFAULT 0,
     status strap_status NOT NULL DEFAULT 'Queued',
     priority strap_priority NOT NULL DEFAULT 'Normal',
+    size VARCHAR(10), -- Size field for S, M, L, XL, etc.
     components JSONB NOT NULL DEFAULT '[]',
     pcb_id UUID REFERENCES pcbs(id),
     order_id UUID,
@@ -297,4 +306,40 @@ LEFT JOIN users u ON s.assigned_to = u.id
 LEFT JOIN orders o ON s.order_id = o.id
 WHERE s.status IN ('Queued', 'InProgress', 'Blocked', 'Testing')
 ORDER BY s.priority DESC, s.started_at ASC;
+
+-- Standing Inventory table for tracking target vs actual inventory levels
+CREATE TABLE standing_inventory (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    product_line VARCHAR(255) NOT NULL,
+    target_count INTEGER NOT NULL,
+    current_count INTEGER DEFAULT 0,
+    tracking_mode tracking_mode NOT NULL, -- TOTAL or PER_SIZE
+    size VARCHAR(10), -- S, M, L, XL - required if tracking_mode=PER_SIZE
+    is_active BOOLEAN DEFAULT true,
+    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+    UNIQUE(product_line, size),
+    CHECK ((tracking_mode = 'PER_SIZE' AND size IS NOT NULL) OR
+           (tracking_mode = 'TOTAL' AND size IS NULL))
+);
+
+CREATE INDEX idx_standing_inventory_product ON standing_inventory(product_line, is_active);
+
+-- Standing Inventory Adjustments for audit trail
+CREATE TABLE standing_inventory_adjustments (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    inventory_id UUID NOT NULL REFERENCES standing_inventory(id) ON DELETE CASCADE,
+    previous_count INTEGER NOT NULL,
+    new_count INTEGER NOT NULL,
+    adjusted_by UUID NOT NULL REFERENCES users(id),
+    adjusted_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+    reason TEXT,
+
+    FOREIGN KEY (inventory_id) REFERENCES standing_inventory(id) ON DELETE CASCADE,
+    FOREIGN KEY (adjusted_by) REFERENCES users(id)
+);
+
+CREATE INDEX idx_standing_inventory_adjustments_inventory ON standing_inventory_adjustments(inventory_id);
+CREATE INDEX idx_standing_inventory_adjustments_date ON standing_inventory_adjustments(adjusted_at);
 ```

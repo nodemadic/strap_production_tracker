@@ -6,6 +6,10 @@
 
 import React from 'react';
 import { useDroppable } from '@dnd-kit/core';
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { Box, Paper } from '@mui/material';
 import type { WorkflowStep, ValidationError } from '@shared/types/workflow';
 import { StepBlock } from './StepBlock';
@@ -15,6 +19,7 @@ interface WorkflowCanvasProps {
   workflowId?: string;
   steps: WorkflowStep[];
   onStepClick: (stepId: string) => void;
+  onStepDelete?: (stepId: string) => void;
   validationErrors?: ValidationError[];
 }
 
@@ -25,6 +30,7 @@ interface WorkflowCanvasProps {
 export const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({
   steps,
   onStepClick,
+  onStepDelete,
   validationErrors = [],
 }) => {
   const { setNodeRef } = useDroppable({
@@ -34,6 +40,9 @@ export const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({
 
   // Sort steps by order
   const sortedSteps = [...steps].sort((a, b) => a.order - b.order);
+
+  // Extract step IDs for sortable context
+  const stepIds = sortedSteps.map(step => step.id);
 
   return (
     <Paper
@@ -45,26 +54,30 @@ export const WorkflowCanvas: React.FC<WorkflowCanvasProps> = ({
         position: 'relative',
       }}
     >
-      {/* Render steps */}
-      <Box display="flex" flexDirection="column" gap={2}>
-        {sortedSteps.map((step, index) => (
-          <React.Fragment key={step.id}>
-            <StepBlock
-              step={step}
-              onClick={() => onStepClick(step.id)}
-              hasError={validationErrors.some(e => e.stepId === step.id)}
-            />
-
-            {/* Connection line between steps */}
-            {index < sortedSteps.length - 1 && (
-              <ConnectionLine
-                fromStepId={step.id}
-                toStepId={sortedSteps[index + 1].id}
+      {/* Render steps with sortable context */}
+      <SortableContext items={stepIds} strategy={verticalListSortingStrategy}>
+        <Box display="flex" flexDirection="column" gap={2}>
+          {sortedSteps.map((step, index) => (
+            <React.Fragment key={step.id}>
+              <StepBlock
+                step={step}
+                onClick={() => onStepClick(step.id)}
+                onDelete={() => onStepDelete?.(step.id)}
+                hasError={validationErrors.some(e => e.stepId === step.id)}
+                isSortable={true}
               />
-            )}
-          </React.Fragment>
-        ))}
-      </Box>
+
+              {/* Connection line between steps */}
+              {index < sortedSteps.length - 1 && (
+                <ConnectionLine
+                  fromStepId={step.id}
+                  toStepId={sortedSteps[index + 1].id}
+                />
+              )}
+            </React.Fragment>
+          ))}
+        </Box>
+      </SortableContext>
 
       {/* Empty state */}
       {steps.length === 0 && (

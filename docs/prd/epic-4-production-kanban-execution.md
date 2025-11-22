@@ -91,3 +91,18 @@ so that PCBs can be reused and inventory stays accurate.
 5. Scrap metrics tracked for quality analysis
 6. Bulk scrap operation for multiple units
 7. Scrap reversal within time window for errors
+
+## Story 4.9: Development Environment UX Improvements
+
+As a developer,
+I want persistent auth state during hot refresh and improved development workflow,
+so that I can rapidly iterate on frontend changes without constant re-authentication.
+
+**Acceptance Criteria:**
+1. Auth state persists through hot refresh in development mode only
+2. Production security model remains unchanged (no localStorage tokens in prod)
+3. Development environment clearly indicated with visual badge/indicator
+4. Hot refresh preserves Zustand store state for auth during development
+5. sessionStorage used for dev persistence (cleared on browser close)
+6. Environment detection works correctly across Docker and local environments
+7. Documentation updated with development workflow best practices

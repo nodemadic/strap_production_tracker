@@ -21,12 +21,12 @@ import ViewKanbanIcon from '@mui/icons-material/ViewKanban';
 import CategoryIcon from '@mui/icons-material/Category';
 import InventoryIcon from '@mui/icons-material/Inventory';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
-import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuthStore } from '@/stores/authStore';
 import { authService } from '@/services/api/authService';
+import { DevBadge } from '@/components/common/DevBadge';
 import type { UserRole } from '@shared/types';
 
 const DRAWER_WIDTH = 240;
@@ -58,23 +58,13 @@ const menuItems: MenuItem[] = [
     allowedRoles: ['Engineer', 'Admin'],
   },
   {
-    label: 'Inventory',
-    path: '/inventory',
-    icon: <InventoryIcon />,
-    allowedRoles: ['Engineer', 'Technician', 'Admin'],
-  },
-  {
     label: 'PCB Flashing',
     path: '/inventory/pcb-flashing',
     icon: <FlashOnIcon />,
     allowedRoles: ['Engineer', 'Admin'],
   },
-  {
-    label: 'Workflows',
-    path: '/workflows',
-    icon: <AccountTreeIcon />,
-    allowedRoles: ['Engineer', 'Admin'],
-  },
+  // Story 4.5.4: Removed "Workflows" menu item (AC #1)
+  // Users should access workflows through Production page or Workflow Library
   {
     label: 'Workflow Library',
     path: '/workflows/library',
@@ -155,9 +145,12 @@ export const MainLayout = () => {
           <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
             {user?.name || 'User'} ({user?.role})
           </Typography>
-          <Button color="inherit" startIcon={<LogoutIcon />} onClick={handleLogout}>
-            Logout
-          </Button>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <DevBadge />
+            <Button color="inherit" startIcon={<LogoutIcon />} onClick={handleLogout}>
+              Logout
+            </Button>
+          </Box>
         </Toolbar>
       </AppBar>
       <Box

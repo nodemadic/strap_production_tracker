@@ -1,0 +1,414 @@
+/**
+ * Completed Inventory Table Component
+ * Story 4.5.2: Dashboard & Production Page Enhancements
+ * Displays completed straps with sorting, filtering, and search
+ */
+
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Box,
+  TextField,
+  MenuItem,
+  Select,
+  FormControl,
+  InputLabel,
+  Button,
+  CircularProgress,
+  Alert,
+  Stack,
+  IconButton,
+  Tooltip,
+} from '@mui/material';
+import { DataGrid, GridColDef, GridPaginationModel, GridRenderCellParams } from '@mui/x-data-grid';
+import RefreshIcon from '@mui/icons-material/Refresh';
+import DeleteIcon from '@mui/icons-material/Delete';
+import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { productionService } from '@/services/api/productionService';
+import { useProductionUpdates } from '@/hooks/useProductionUpdates';
+import { useAuthStore } from '@/stores/authStore';
+import strapService from '@/services/api/strapService';
+import ScrapStrapDialog, { ScrapFormData } from '@/components/strap/ScrapStrapDialog';
+import type { CompletedInventoryItem, ScrapReason } from '@strap-tracker/shared/types';
+
+/**
+ * Story 4.5.2 - Phase 2: AC #1, #2, #3, #9
+ */
+export const CompletedInventoryTable = () => {
+  // State
+  const [items, setItems] = useState<CompletedInventoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [paginationModel, setPaginationModel] = useState<GridPaginationModel>({
+    page: 0,
+    pageSize: 25,
+  });
+
+  // Filters
+  const [productType, setProductType] = useState<string>('');
+  const [startDate, setStartDate] = useState<Date | null>(null);
+  const [endDate, setEndDate] = useState<Date | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sizeFilter, setSizeFilter] = useState<string>('');
+
+  // Scrap dialog state
+  const [scrapDialogOpen, setScrapDialogOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<CompletedInventoryItem | null>(null);
+
+  // Get user for permission check
+  const user = useAuthStore((state) => state.user);
+  const canScrap = user?.role === 'Engineer' || user?.role === 'Admin';
+
+  // Fetch completed inventory
+  const fetchInventory = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const response = await productionService.getCompletedInventory({
+        productType: productType || undefined,
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        searchQuery: searchQuery || undefined,
+        size: sizeFilter || undefined,
+        page: paginationModel.page + 1, // API uses 1-based indexing
+        limit: paginationModel.pageSize,
+      });
+
+      setItems(response.items);
+      setTotal(response.total);
+    } catch (err: any) {
+      console.error('Error fetching completed inventory:', err);
+      setError(
+        err.response?.data?.error?.message ||
+        'Failed to fetch completed inventory'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [productType, startDate, endDate, searchQuery, sizeFilter, paginationModel]);
+
+  // Fetch on mount and when filters/pagination change
+  useEffect(() => {
+    fetchInventory();
+  }, [fetchInventory]);
+
+  // Real-time updates (AC #6) - Story 4.5.2 Phase 4
+  useProductionUpdates({
+    enabled: true,
+    onStrapCompleted: fetchInventory, // Refresh when a strap is completed
+  });
+
+  // Column definitions (AC #2)
+  const columns: GridColDef<CompletedInventoryItem>[] = [
+    {
+      field: 'uid',
+      headerName: 'UID',
+      width: 180,
+      sortable: true,
+    },
+    {
+      field: 'productType',
+      headerName: 'Product Type',
+      width: 150,
+      sortable: true,
+    },
+    {
+      field: 'workflowName',
+      headerName: 'Workflow',
+      width: 200,
+      sortable: true,
+    },
+    {
+      field: 'workflowVersion',
+      headerName: 'Version',
+      width: 80,
+      sortable: true,
+      valueFormatter: (params) => {
+        return params.value ? `v${params.value}` : 'N/A';
+      },
+    },
+    {
+      field: 'completedAt',
+      headerName: 'Completion Date',
+      width: 180,
+      sortable: true,
+      valueFormatter: (params) => {
+        const value = params.value;
+        if (!value) return 'N/A';
+        return new Date(value).toLocaleDateString('en-US', {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+      },
+    },
+    {
+      field: 'size',
+      headerName: 'Size',
+      width: 100,
+      sortable: true,
+      valueGetter: (params) => {
+        // Access the value directly from the row
+        const size = params.row.size;
+
+        // If size is a string, return it
+        if (typeof size === 'string') {
+          return size;
+        }
+
+        // If size is an object, try to extract a meaningful value
+        if (typeof size === 'object' && size !== null) {
+          // Try common properties
+          if ('value' in size) return size.value;
+          if ('size' in size) return size.size;
+          if ('name' in size) return size.name;
+          // Return N/A for unexpected objects
+          return 'N/A';
+        }
+
+        // Return empty string for null/undefined
+        return size || '';
+      },
+      valueFormatter: (params) => {
+        // Now params.value will be the string from valueGetter
+        return params.value || 'N/A';
+      },
+    },
+    {
+      field: 'pcbSerialNumbers',
+      headerName: 'PCB(s)',
+      width: 150,
+      sortable: false,
+      valueGetter: (params) => {
+        const pcbs = params.row.pcbSerialNumbers;
+        if (!pcbs || pcbs.length === 0) return '';
+        return pcbs.join(', ');
+      },
+      valueFormatter: (params) => {
+        return params.value || 'None';
+      },
+    },
+    {
+      field: 'actions',
+      headerName: 'Actions',
+      width: 100,
+      sortable: false,
+      renderCell: (params: GridRenderCellParams<CompletedInventoryItem>) => {
+        if (!canScrap) return null;
+
+        return (
+          <Tooltip title="Mark as scrapped">
+            <IconButton
+              size="small"
+              onClick={() => handleScrapClick(params.row)}
+              color="error"
+            >
+              <DeleteIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        );
+      },
+    },
+  ];
+
+  // Clear filters
+  const handleClearFilters = () => {
+    setProductType('');
+    setStartDate(null);
+    setEndDate(null);
+    setSearchQuery('');
+    setSizeFilter('');
+  };
+
+  // Handle scrap action
+  const handleScrapClick = (item: CompletedInventoryItem) => {
+    setSelectedItem(item);
+    setScrapDialogOpen(true);
+  };
+
+  const handleScrapSubmit = async (data: ScrapFormData) => {
+    if (!selectedItem) return;
+
+    try {
+      await strapService.scrap(selectedItem.uid, {
+        reason: data.reason,
+        salvagePCB: data.salvagePCB,
+        salvageComponents: data.salvageComponents,
+        notes: data.notes,
+      });
+
+      // Refresh inventory after successful scrap
+      await fetchInventory();
+
+      // Close dialog
+      setScrapDialogOpen(false);
+      setSelectedItem(null);
+    } catch (err: any) {
+      console.error('Failed to scrap item:', err);
+      setError(
+        err.response?.data?.error?.message ||
+        'Failed to scrap item'
+      );
+    }
+  };
+
+  return (
+    <Box sx={{
+      width: '100%',
+      height: '100%',
+      display: 'flex',
+      flexDirection: 'column'
+    }}>
+      {/* Filters (AC #3) */}
+      <Stack spacing={2} sx={{ mb: 3, flexShrink: 0 }}>
+        <Stack direction="row" spacing={2} flexWrap="wrap">
+          {/* Search */}
+          <TextField
+            label="Search UID"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Enter strap UID..."
+            sx={{ minWidth: 250 }}
+            size="small"
+          />
+
+          {/* Product Type Filter */}
+          <FormControl sx={{ minWidth: 200 }} size="small">
+            <InputLabel>Product Type</InputLabel>
+            <Select
+              value={productType}
+              label="Product Type"
+              onChange={(e) => setProductType(e.target.value)}
+            >
+              <MenuItem value="">All</MenuItem>
+              <MenuItem value="Respiration">Respiration</MenuItem>
+              <MenuItem value="Blast">Blast</MenuItem>
+              <MenuItem value="Internal">Internal</MenuItem>
+            </Select>
+          </FormControl>
+
+          {/* Size Filter */}
+          <FormControl sx={{ minWidth: 120 }} size="small">
+            <InputLabel>Size</InputLabel>
+            <Select
+              value={sizeFilter}
+              label="Size"
+              onChange={(e) => setSizeFilter(e.target.value)}
+            >
+              <MenuItem value="">All</MenuItem>
+              <MenuItem value="S">S</MenuItem>
+              <MenuItem value="M">M</MenuItem>
+              <MenuItem value="L">L</MenuItem>
+              <MenuItem value="XL">XL</MenuItem>
+              <MenuItem value="N/A">N/A</MenuItem>
+            </Select>
+          </FormControl>
+
+          {/* Date Range Filters */}
+          <LocalizationProvider dateAdapter={AdapterDateFns}>
+            <DatePicker
+              label="Start Date"
+              value={startDate}
+              onChange={(newValue) => setStartDate(newValue)}
+              slotProps={{ textField: { size: 'small', sx: { minWidth: 180 } } }}
+            />
+            <DatePicker
+              label="End Date"
+              value={endDate}
+              onChange={(newValue) => setEndDate(newValue)}
+              slotProps={{ textField: { size: 'small', sx: { minWidth: 180 } } }}
+            />
+          </LocalizationProvider>
+
+          {/* Action Buttons */}
+          <Button
+            variant="outlined"
+            onClick={handleClearFilters}
+            size="small"
+          >
+            Clear Filters
+          </Button>
+          <Button
+            variant="contained"
+            startIcon={<RefreshIcon />}
+            onClick={fetchInventory}
+            size="small"
+          >
+            Refresh
+          </Button>
+        </Stack>
+      </Stack>
+
+      {/* Error Display */}
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      {/* Data Grid (AC #1, #2, #3, #9) */}
+      <Box sx={{ flex: 1, width: '100%', minHeight: 0 }}>
+        <DataGrid
+          rows={items}
+          columns={columns}
+          getRowId={(row) => row.uid}
+          loading={loading}
+          paginationModel={paginationModel}
+          onPaginationModelChange={setPaginationModel}
+          pageSizeOptions={[10, 25, 50, 100]}
+          paginationMode="server"
+          rowCount={total}
+          disableRowSelectionOnClick
+          sx={{
+            height: '100%',
+            '& .MuiDataGrid-cell': {
+              borderBottom: '1px solid rgba(224, 224, 224, 1)',
+            },
+            '& .MuiDataGrid-columnHeaders': {
+              backgroundColor: 'rgba(0, 0, 0, 0.04)',
+              borderBottom: '2px solid rgba(224, 224, 224, 1)',
+            },
+          }}
+        />
+      </Box>
+
+      {/* Scrap Dialog */}
+      {selectedItem && (
+        <ScrapStrapDialog
+          open={scrapDialogOpen}
+          onClose={() => {
+            setScrapDialogOpen(false);
+            setSelectedItem(null);
+          }}
+          onSubmit={handleScrapSubmit}
+          strapUid={selectedItem.uid}
+          pcbSerialNumber={selectedItem.pcbSerialNumbers?.[0]}
+          components={
+            selectedItem.components?.map((component: any) => ({
+              component: {
+                id: component.componentId || component.id,
+                name: component.name || `Component ${component.componentId || component.id}`,
+                category: component.category || 'Other',
+                sku: component.sku || component.componentId || component.id,
+                unitOfMeasure: component.unitOfMeasure || 'unit',
+                currentStock: component.currentStock || 0,
+                reorderThreshold: component.reorderThreshold || 0,
+                isActive: component.isActive !== undefined ? component.isActive : true,
+                createdAt: component.createdAt || new Date(),
+                updatedAt: component.updatedAt || new Date(),
+                description: component.description,
+                metadata: component.metadata,
+              },
+              quantity: component.quantity || 1,
+            })) || []
+          }
+        />
+      )}
+    </Box>
+  );
+};

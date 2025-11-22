@@ -26,7 +26,7 @@ module.exports = {
   ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
-    '^@shared/(.*)$': '<rootDir>/../../packages/shared/$1',
+    '^@shared/(.*)$': '<rootDir>/../../packages/shared/src/$1',
   },
   transform: {
     '^.+\\.ts$': ['ts-jest', {

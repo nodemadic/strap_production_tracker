@@ -5,6 +5,7 @@ import { enableMapSet } from 'immer';
 import * as kanbanService from '../services/api/kanbanService';
 import * as userService from '../services/api/userService';
 import * as strapService from '../services/api/strapService';
+import { useAuthStore } from './authStore';
 import type {
   Strap,
   KanbanFilters,
@@ -24,6 +25,7 @@ import type {
   QuarantineStrapRequest,
   ScrapReason,
   ScrapStrapRequest,
+  StrapStatus,
 } from '@strap-tracker/shared/types';
 import type { PCB } from '@strap-tracker/shared/types/pcb';
 
@@ -84,6 +86,9 @@ interface KanbanState {
   unscrapStrap: (uid: string, reason: string) => Promise<void>;
   handleScrapEvent: (event: any) => void;
   handleUnscrapEvent: (event: any) => void;
+
+  // Direct Status Change action (Story 4.5.3 Dev Note ISSUE 1)
+  changeStrapStatus: (uid: string, newStatus: StrapStatus, reason: string) => Promise<void>;
 
   // Preferences actions
   loadPreferences: (userId: string) => Promise<void>;
@@ -193,7 +198,12 @@ export const useKanbanStore = create<KanbanState>()(
 
         try {
           // Call API to move strap
-          await kanbanService.moveStrap(strapUid, { toStep, notes });
+          const response = await kanbanService.moveStrap(strapUid, { toStep, notes });
+
+          // Update strap with server response to ensure all fields are current
+          set(state => {
+            state.straps.set(strapUid, response.strap);
+          });
         } catch (error: any) {
           // Rollback optimistic update on error
           set(state => {
@@ -872,8 +882,14 @@ export const useKanbanStore = create<KanbanState>()(
         });
 
         try {
+          // Get current user ID for verification
+          const userId = useAuthStore.getState().user?.id;
+          if (!userId) {
+            throw new Error('User not authenticated');
+          }
+
           // Call API to complete strap
-          await strapService.completeStrap(uid, qualityCheckConfirmed);
+          await strapService.completeStrap(uid, qualityCheckConfirmed, userId);
         } catch (error: any) {
           // Rollback optimistic update on error
           set(state => {
@@ -1122,6 +1138,85 @@ export const useKanbanStore = create<KanbanState>()(
             state.columns.set(event.restoredStepIndex, column);
           }
         });
+      },
+
+      // Story 4.5.3 Dev Note ISSUE 1: Direct Status Change
+      changeStrapStatus: async (uid: string, newStatus: StrapStatus, reason: string) => {
+        const strap = get().straps.get(uid);
+        if (!strap) {
+          console.error(`Strap ${uid} not found in store`);
+          return;
+        }
+
+        // Store original status for rollback
+        const originalStatus = strap.status;
+        const currentStepIndex = strap.currentStepIndex;
+
+        // Optimistic update
+        set(state => {
+          const strapData = state.straps.get(uid);
+          if (!strapData) return;
+
+          strapData.status = newStatus;
+
+          // Check if strap should be removed from view based on filters
+          const activeFilters = state.filters;
+          if (activeFilters?.status && activeFilters.status.length > 0) {
+            // If there's a status filter and the new status doesn't match, remove from columns
+            if (!activeFilters.status.includes(newStatus)) {
+              const column = state.columns.get(currentStepIndex) || [];
+              const updatedColumn = column.filter(id => id !== uid);
+              state.columns.set(currentStepIndex, updatedColumn);
+            }
+          }
+        });
+
+        try {
+          // Call API to change status
+          const updatedStrap = await strapService.changeStatus(uid, newStatus, reason);
+
+          // Update store with server response
+          set(state => {
+            state.straps.set(uid, updatedStrap);
+
+            // Confirm removal from view if filters don't match
+            const activeFilters = state.filters;
+            if (activeFilters?.status && activeFilters.status.length > 0) {
+              if (!activeFilters.status.includes(newStatus)) {
+                // Ensure it's removed from the column
+                const column = state.columns.get(currentStepIndex) || [];
+                const updatedColumn = column.filter(id => id !== uid);
+                state.columns.set(currentStepIndex, updatedColumn);
+                console.log(`Removed strap ${uid} from view - status ${newStatus} doesn't match filter ${activeFilters.status.join(', ')}`);
+              }
+            }
+          });
+
+          console.log(`Successfully changed status of strap ${uid} from ${originalStatus} to ${newStatus}`);
+        } catch (error) {
+          // Rollback on error
+          set(state => {
+            const strapData = state.straps.get(uid);
+            if (!strapData) return;
+
+            strapData.status = originalStatus;
+
+            // Re-add to column if it was removed
+            const activeFilters = state.filters;
+            if (activeFilters?.status && activeFilters.status.length > 0) {
+              if (activeFilters.status.includes(originalStatus) && !activeFilters.status.includes(newStatus)) {
+                const column = state.columns.get(currentStepIndex) || [];
+                if (!column.includes(uid)) {
+                  column.push(uid);
+                  state.columns.set(currentStepIndex, column);
+                }
+              }
+            }
+          });
+
+          console.error(`Failed to change status for strap ${uid}:`, error);
+          throw error;
+        }
       },
 
       reset: () => {

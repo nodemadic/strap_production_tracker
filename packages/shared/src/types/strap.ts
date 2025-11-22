@@ -23,6 +23,14 @@ export enum StrapPriority {
   Urgent = 'Urgent',
 }
 
+// Story 4.5.3: Strap Size Enum
+export enum StrapSize {
+  S = 'S',
+  M = 'M',
+  L = 'L',
+  NA = 'N/A',
+}
+
 // Component consumption tracking (AC #5)
 export interface StrapComponent {
   componentId: string;
@@ -59,6 +67,7 @@ export interface Strap {
   assignedTo: string | null;
   stepHistory: StepHistoryEntry[]; // State machine history (AC #4)
   scrapReason: string | null;
+  size: StrapSize | null; // Story 4.5.3: Prototype size (S, M, L, N/A)
   startedAt: Date;
   completedAt: Date | null;
   scrappedAt: Date | null;
@@ -73,6 +82,7 @@ export interface CreateStrapDTO {
   orderId?: string;
   priority?: StrapPriority;
   productionNotes?: string;
+  size?: StrapSize; // Story 4.5.3: Optional size field
 }
 
 export interface UpdateStrapDTO {
@@ -93,6 +103,7 @@ export interface StrapCreate {
   priority?: StrapPriority;
   orderId?: string;
   notes?: string;
+  size?: StrapSize; // Story 4.5.3: Optional size field
 }
 
 export interface StrapCreateBatch {
@@ -101,6 +112,7 @@ export interface StrapCreateBatch {
   priority?: StrapPriority;
   orderId?: string;
   notes?: string;
+  size?: StrapSize; // Story 4.5.3: Optional size field
 }
 
 export interface BatchResult {

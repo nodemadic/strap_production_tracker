@@ -34,6 +34,9 @@ export async function cleanupDatabase(): Promise<void> {
     await safeDelete(() => prisma.componentCompatibility.deleteMany({}));
     await safeDelete(() => prisma.workflowValidation.deleteMany({}));
 
+    // FinishedStrap depends on Strap, delete first
+    await safeDelete(() => prisma.finishedStrap.deleteMany({}));
+
     // Strap must be deleted before PCB due to circular reference
     await safeDelete(() => prisma.strap.deleteMany({}));
     await safeDelete(() => prisma.pCB.deleteMany({}));

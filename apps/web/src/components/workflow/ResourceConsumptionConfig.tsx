@@ -199,24 +199,24 @@ export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps>
           {requiredComponents.map((component, index) => (
             <Paper key={index} variant="outlined" sx={{ p: 2 }}>
               <Stack spacing={2}>
-                <Box display="flex" gap={2} alignItems="flex-start">
-                  <TextField
-                    select
-                    label="Component"
-                    value={component.componentId}
-                    onChange={(e) =>
-                      handleUpdateRequiredComponent(index, 'componentId', e.target.value)
-                    }
-                    fullWidth
-                    size="small"
-                  >
-                    {availableComponents.map((comp) => (
-                      <MenuItem key={comp.id} value={comp.id}>
-                        {comp.name} ({comp.sku})
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                <TextField
+                  select
+                  label="Component"
+                  value={component.componentId}
+                  onChange={(e) =>
+                    handleUpdateRequiredComponent(index, 'componentId', e.target.value)
+                  }
+                  fullWidth
+                  size="small"
+                >
+                  {availableComponents.map((comp) => (
+                    <MenuItem key={comp.id} value={comp.id}>
+                      {comp.name} ({comp.sku})
+                    </MenuItem>
+                  ))}
+                </TextField>
 
+                <Box display="flex" gap={1} alignItems="center" flexWrap="wrap">
                   <TextField
                     label="Quantity"
                     value={component.quantity}
@@ -231,7 +231,7 @@ export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps>
                       );
                     }}
                     size="small"
-                    sx={{ minWidth: 150 }}
+                    sx={{ flexGrow: 1, minWidth: '120px' }}
                     error={formulaErrors.has(`required-${index}`)}
                     helperText={formulaErrors.get(`required-${index}`)}
                     InputProps={{
@@ -254,9 +254,11 @@ export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps>
                             e.target.checked
                           )
                         }
+                        size="small"
                       />
                     }
                     label="Consume"
+                    sx={{ mr: 0 }}
                   />
 
                   <IconButton

@@ -32,6 +32,9 @@ describe('PCBService', () => {
       component: {
         findUnique: jest.fn().mockResolvedValue(null),
       },
+      pCB: {
+        update: jest.fn().mockResolvedValue({}),
+      },
     } as any;
 
     // Create service instance
@@ -44,6 +47,7 @@ describe('PCBService', () => {
     // Add missing methods to mockPCBRepository
     mockPCBRepository.findAvailableWithCompatibility = jest.fn().mockResolvedValue([]);
     mockPCBRepository.countAvailable = jest.fn().mockResolvedValue(0);
+    mockPCBRepository.appendHistory = jest.fn().mockResolvedValue(undefined);
   });
 
   describe('getNextSerial', () => {
@@ -504,28 +508,43 @@ describe('PCBService', () => {
         serialNumber: '123456',
         status: 'Assigned',
         currentStrapId: 'strap-1',
-        history: [{
-          timestamp: new Date().toISOString(),
-          action: 'assigned',
-          strapId: 'strap-1',
-          userId: 'user-123',
-        }],
+        component: {
+          id: 'comp-1',
+          name: 'Test PCB Component',
+          category: ComponentCategory.PCB,
+        },
       };
 
-      // Mock the repository update method
-      mockPCBRepository.update = jest.fn().mockResolvedValue(mockUpdatedPCB);
+      // Override the Prisma pCB.update mock for this test
+      (mockPrisma.pCB.update as jest.Mock).mockResolvedValue(mockUpdatedPCB);
 
       const result = await pcbService.updateStatus('pcb-1', PCBStatus.Assigned, 'strap-1', 'user-123');
 
-      expect(mockPCBRepository.update).toHaveBeenCalledWith(
-        'pcb-1',
-        expect.objectContaining({
+      // Verify Prisma update was called correctly
+      expect(mockPrisma.pCB.update).toHaveBeenCalledWith({
+        where: { id: 'pcb-1' },
+        data: {
           status: PCBStatus.Assigned,
           currentStrapId: 'strap-1',
-          updatedBy: 'user-123',
+        },
+        include: {
+          component: true,
+        },
+      });
+
+      // Verify appendHistory was called correctly
+      expect(mockPCBRepository.appendHistory).toHaveBeenCalledWith(
+        'pcb-1',
+        expect.objectContaining({
+          action: 'assigned',
+          strapId: 'strap-1',
+          userId: 'user-123',
         }),
         undefined
       );
+
+      // Verify result
+      expect(result).toEqual(mockUpdatedPCB);
     });
   });
 });

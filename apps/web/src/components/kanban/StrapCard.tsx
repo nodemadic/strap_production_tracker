@@ -264,10 +264,31 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           </Stack>
         </Box>
 
-        {/* Product Line */}
-        <Typography variant="caption" color="text.secondary" display="block" mb={1}>
-          {productLine}
-        </Typography>
+        {/* Product Line and Size */}
+        <Stack direction="row" spacing={1} alignItems="center" mb={1}>
+          <Typography variant="caption" color="text.secondary">
+            {productLine}
+          </Typography>
+          {strap.size && (
+            <>
+              <Typography variant="caption" color="text.secondary">•</Typography>
+              <Chip
+                label={`Size: ${strap.size}`}
+                size="small"
+                variant="outlined"
+                sx={{ height: 18, fontSize: '0.65rem' }}
+              />
+            </>
+          )}
+          {!strap.size && (
+            <>
+              <Typography variant="caption" color="text.secondary">•</Typography>
+              <Typography variant="caption" color="text.disabled" sx={{ fontStyle: 'italic' }}>
+                Size: N/A
+              </Typography>
+            </>
+          )}
+        </Stack>
 
         {/* Status and Time - Story 4.4 AC #2: Step Duration Display */}
         <Stack direction="row" spacing={0.5} alignItems="center" mb={1}>

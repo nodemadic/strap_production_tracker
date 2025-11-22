@@ -7,7 +7,9 @@ import {
   Paper,
   Container,
   Snackbar,
+  Button,
 } from '@mui/material';
+import { Add as AddIcon } from '@mui/icons-material';
 import { useParams } from 'react-router-dom';
 import {
   DndContext,
@@ -24,11 +26,13 @@ import { BoardSettingsMenu } from '../../components/kanban/BoardSettingsMenu';
 import { KanbanFilters } from '../../components/kanban/KanbanFilters';
 import { PCBAssignmentDialog } from '../../components/production/PCBAssignmentDialog';
 import { PCBConflictDialog } from '../../components/production/PCBConflictDialog';
+import { ManualStrapEntryDialog } from '../../components/production/ManualStrapEntryDialog';
+import { BatchStrapCreateDialog } from '../../components/production/BatchStrapCreateDialog';
 import { useKanbanStore } from '../../stores/kanbanStore';
 import { useKanbanWebSocket } from '../../hooks/useKanbanWebSocket';
 import { useAuthStore } from '../../stores/authStore';
 import { workflowService } from '../../services/api/workflowService';
-import type { Workflow, Strap, PCBAssignmentResponse, PCBConflict } from '@shared/types';
+import type { Workflow, Strap, PCBConflict } from '@shared/types';
 
 interface KanbanBoardProps {
   workflowId?: string;
@@ -41,6 +45,12 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
   const [workflow, setWorkflow] = useState<Workflow | null>(null);
   const [activeStrap, setActiveStrap] = useState<Strap | null>(null);
   const [saveNotification, setSaveNotification] = useState(false);
+
+  // Manual entry state (Story 4.5.3)
+  const [manualEntryOpen, setManualEntryOpen] = useState(false);
+
+  // Batch creation state (Story 4.2)
+  const [batchDialogOpen, setBatchDialogOpen] = useState(false);
 
   // PCB Assignment state
   const [pcbAssignmentOpen, setPCBAssignmentOpen] = useState(false);
@@ -144,7 +154,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
 
     // Check if the target step is a PCBAssignment step
     const targetStep = workflow?.steps[toStepIndex];
-    if (targetStep?.stepType === 'PCBAssignment') {
+    if (targetStep?.type === 'PCBAssignment') {
       // Check if strap already has PCB assigned
       const strap = straps.get(strapUid);
       if (strap && !strap.pcbId) {
@@ -176,7 +186,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
   };
 
   // PCB Assignment handlers
-  const handlePCBAssigned = async (response: PCBAssignmentResponse) => {
+  const handlePCBAssigned = async () => {
     setPCBAssignmentOpen(false);
     setPendingStrapMove(null);
     // Strap is already moved to PCB Assignment step, no additional move needed
@@ -200,6 +210,24 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     setPCBConflictOpen(false);
     setPendingStrapMove(null);
     setPendingConflict(null);
+  };
+
+  // Manual entry handlers (Story 4.5.3)
+  const handleManualEntrySuccess = (strapUid: string) => {
+    console.log('Strap created successfully:', strapUid);
+    // Kanban store already handles adding the strap to the board
+    // Show success notification
+    setSaveNotification(true);
+  };
+
+  // Batch creation handlers (Story 4.2)
+  const handleBatchSuccess = (result: { successful: string[]; totalCreated: number }) => {
+    console.log(`Batch created ${result.totalCreated} straps successfully`);
+    // Reload kanban data to show new straps
+    if (workflowId) {
+      loadKanbanData(workflowId, filters);
+    }
+    setSaveNotification(true);
   };
 
   if (isLoading) {
@@ -242,8 +270,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     return columnStraps.sort((a, b) => {
       switch (preferences.sortOrder) {
         case 'priority': {
-          const priorityOrder = { Urgent: 0, High: 1, Normal: 2 };
-          return priorityOrder[a.priority] - priorityOrder[b.priority];
+          const priorityOrder: Record<string, number> = { Urgent: 0, High: 1, Normal: 2 };
+          return (priorityOrder[a.priority] || 2) - (priorityOrder[b.priority] || 2);
         }
         case 'duration': {
           const aDuration = Date.now() - new Date(a.startedAt).getTime();
@@ -294,6 +322,26 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
                 </Typography>
               </Box>
               <Box display="flex" gap={1} alignItems="center">
+                {/* Story 4.5.3: Manual Strap Entry Button */}
+                <Button
+                  variant="contained"
+                  color="primary"
+                  startIcon={<AddIcon />}
+                  onClick={() => setManualEntryOpen(true)}
+                >
+                  Create Strap
+                </Button>
+                {/* Story 4.2: Batch Strap Creation Button */}
+                {workflow && (
+                  <Button
+                    variant="outlined"
+                    color="primary"
+                    startIcon={<AddIcon />}
+                    onClick={() => setBatchDialogOpen(true)}
+                  >
+                    Create Batch
+                  </Button>
+                )}
                 {user?.id && <BoardSettingsMenu userId={user.id} />}
               </Box>
             </Box>
@@ -323,17 +371,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
             sx={{
               display: 'flex',
               gap: 2,
-              minHeight: '100%',
+              height: '100%',  // Changed from minHeight to height for proper column height constraint
               minWidth: 'fit-content',
             }}
           >
             {workflow.steps.map((step, index) => {
-              const isCollapsed = preferences.collapsedColumns.includes(index);
               const columnWidth = preferences.columnWidths[index] || 320;
 
               return (
                 <KanbanColumn
-                  key={step.id}
+                  key={`${step.id}-${index}`}
                   step={step}
                   stepIndex={index}
                   straps={getColumnStraps(index)}
@@ -394,6 +441,22 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
           onResolved={handleConflictResolved}
         />
       )}
+
+      {/* Manual Strap Entry Dialog - Story 4.5.3 */}
+      <ManualStrapEntryDialog
+        open={manualEntryOpen}
+        workflow={workflow}
+        onClose={() => setManualEntryOpen(false)}
+        onSuccess={handleManualEntrySuccess}
+      />
+
+      {/* Batch Strap Creation Dialog - Story 4.2 */}
+      <BatchStrapCreateDialog
+        open={batchDialogOpen}
+        workflow={workflow}
+        onClose={() => setBatchDialogOpen(false)}
+        onSuccess={handleBatchSuccess}
+      />
     </DndContext>
   );
 };

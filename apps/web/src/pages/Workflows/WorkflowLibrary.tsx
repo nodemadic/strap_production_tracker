@@ -44,7 +44,7 @@ import type { Workflow, WorkflowLibraryFilters } from '@shared/types/workflow';
 export const WorkflowLibrary: React.FC = () => {
   const navigate = useNavigate();
   const {
-    workflowLibrary,
+    workflowLibrary = [],
     libraryTotal,
     libraryFilters,
     isLoadingLibrary,
@@ -247,13 +247,19 @@ export const WorkflowLibrary: React.FC = () => {
       field: 'createdBy',
       headerName: 'Created By',
       width: 150,
-      valueGetter: (params) => params || 'Unknown',
+      valueGetter: (params) => {
+        const workflow = params.row;
+        return workflow.creator?.name || workflow.createdBy || 'Unknown';
+      },
     },
     {
       field: 'createdAt',
       headerName: 'Created',
       width: 150,
-      valueGetter: (params) => new Date(params).toLocaleDateString(),
+      valueGetter: (params) => {
+        const workflow = params.row;
+        return workflow.createdAt ? new Date(workflow.createdAt).toLocaleDateString() : 'Unknown';
+      },
     },
     {
       field: 'actions',

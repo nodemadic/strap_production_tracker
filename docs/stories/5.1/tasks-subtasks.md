@@ -1,0 +1,150 @@
+# Tasks / Subtasks
+
+- [ ] Update database schema for Order enhancements (AC: 1, 2, 5)
+  - [ ] Review existing Order model in Prisma schema (apps/api/src/prisma/schema.prisma:333-358)
+  - [ ] Add missing fields: estimatedDelivery, shippingInfo, change history
+  - [ ] Update OrderStatus enum if needed (currently: Draft, Confirmed, InProduction, ReadyToShip, Shipped, Delivered, Cancelled)
+  - [ ] Create migration for new fields
+  - [ ] Run migration in development environment
+- [ ] Update shared TypeScript types for Order (AC: 1, 2, 5)
+  - [ ] Update Order type in packages/shared/src/types/order.ts
+  - [ ] Define OrderItem interface with product specifications
+  - [ ] Define ShippingInfo interface
+  - [ ] Define ChangeHistoryEntry interface for audit trail
+  - [ ] Create new Zod schemas for validation in packages/shared/src/schemas/order.schema.ts
+- [ ] Implement inventory availability check during order entry (AC: 3)
+  - [ ] Create checkOrderInventoryAvailability function in apps/api/src/services/inventory.service.ts
+  - [ ] Function should check finished inventory (FinishedStrap table) for completed straps
+  - [ ] Function should calculate available vs allocated quantities
+  - [ ] Return availability status with missing items list
+- [ ] Implement lead time calculation service (AC: 4)
+  - [ ] Create calculateLeadTime function in apps/api/src/services/order.service.ts (new file)
+  - [ ] Calculate based on: (1) finished inventory count, (2) in-production count, (3) average production rate
+  - [ ] Return estimated delivery date and production timeline
+- [ ] Create backend API for order management (AC: 1, 2, 5, 6)
+  - [ ] Create apps/api/src/controllers/order.controller.ts
+  - [ ] Create apps/api/src/services/order.service.ts with functions:
+    - [ ] createOrder() - Create new order with inventory check
+    - [ ] updateOrder() - Update order with change history tracking
+    - [ ] cancelOrder() - Cancel order and release any allocated inventory
+    - [ ] getOrderById() - Fetch single order with full details
+    - [ ] getOrders() - List orders with filtering/pagination
+  - [ ] Create apps/api/src/routes/v1/order.routes.ts with endpoints:
+    - [ ] POST /api/v1/orders - Create order
+    - [ ] PUT /api/v1/orders/:id - Update order
+    - [ ] DELETE /api/v1/orders/:id - Cancel order
+    - [ ] GET /api/v1/orders/:id - Get order details
+    - [ ] GET /api/v1/orders - List orders with filters
+  - [ ] Add Zod validation for all endpoints
+  - [ ] Add authorization middleware (OrderManagement and Admin roles only)
+- [ ] Create frontend order entry form (AC: 1)
+  - [ ] Create apps/web/src/components/orders/OrderEntryDialog.tsx
+  - [ ] Form fields: customer name, email, company (optional), delivery date
+  - [ ] Order items section: product type dropdown, quantity input, specifications
+  - [ ] Add/remove order line items dynamically
+  - [ ] Integrate with React Hook Form for form management
+  - [ ] Add form validation (required fields, min quantities, valid dates)
+- [ ] Implement inventory availability feedback in order form (AC: 3)
+  - [ ] Create useInventoryCheck hook in apps/web/src/hooks/useInventoryCheck.ts
+  - [ ] Display real-time availability as user adds order items
+  - [ ] Show warning indicators if insufficient inventory
+  - [ ] Display estimated lead time from backend calculation
+- [ ] Create order list page with filtering (AC: 7)
+  - [ ] Create apps/web/src/pages/Orders/OrderList.tsx
+  - [ ] Use Material-UI DataGrid for order table
+  - [ ] Columns: order number, customer, status, requested delivery, items count
+  - [ ] Implement filters: status, date range, customer search
+  - [ ] Add pagination support
+  - [ ] Add "Create Order" button to open OrderEntryDialog
+- [ ] Implement order detail view (AC: 2, 5)
+  - [ ] Create apps/web/src/pages/Orders/OrderDetail.tsx
+  - [ ] Display full order information (customer, items, dates, status)
+  - [ ] Show allocated straps (if any)
+  - [ ] Display change history with timestamps and users
+  - [ ] Add "Edit" and "Cancel" action buttons (role-based)
+- [ ] Implement order status workflow management (AC: 2)
+  - [ ] Create OrderStatusStepper component to visualize status progression
+  - [ ] Add status change actions in OrderDetail page
+  - [ ] Implement backend validation for valid status transitions
+  - [ ] Broadcast status changes via WebSocket for real-time updates
+- [ ] Create order modification functionality (AC: 5)
+  - [ ] Create OrderEditDialog component (similar to OrderEntryDialog)
+  - [ ] Pre-populate form with existing order data
+  - [ ] Track changes and create change history entries
+  - [ ] Implement optimistic UI updates with rollback on error
+- [ ] Implement order cancellation with inventory release (AC: 6)
+  - [ ] Add cancelOrder API endpoint logic
+  - [ ] Release any allocated straps (set orderId to null)
+  - [ ] Update FinishedStrap allocation status
+  - [ ] Create confirmation dialog for cancellation
+  - [ ] Add audit trail entry for cancellation with reason
+- [ ] Create order service layer in frontend (AC: all)
+  - [ ] Create apps/web/src/services/api/orderService.ts with functions:
+    - [ ] createOrder(payload) - POST to /api/v1/orders
+    - [ ] updateOrder(id, payload) - PUT to /api/v1/orders/:id
+    - [ ] cancelOrder(id, reason) - DELETE to /api/v1/orders/:id
+    - [ ] getOrderById(id) - GET /api/v1/orders/:id
+    - [ ] getOrders(filters) - GET /api/v1/orders with query params
+  - [ ] Handle all API errors with user-friendly messages
+- [ ] Add order state management (AC: all)
+  - [ ] Create apps/web/src/stores/orderStore.ts using Zustand
+  - [ ] State: orders list, selected order, filters, loading states
+  - [ ] Actions: fetchOrders, createOrder, updateOrder, cancelOrder
+  - [ ] Integrate WebSocket updates for real-time order changes
+- [ ] **BACKEND AUTOMATED TESTS** (Complete BEFORE manual testing)
+  - [ ] Backend unit tests (apps/api/tests/unit/services/):
+    - [ ] Test order creation service with inventory validation
+    - [ ] Test lead time calculation with different scenarios
+    - [ ] Test order update with change history tracking
+    - [ ] Test order cancellation with inventory release
+    - [ ] Test Zod validation for order schemas
+  - [ ] Backend integration tests (apps/api/tests/integration/api/):
+    - [ ] Test POST /api/v1/orders (create order)
+    - [ ] Test PUT /api/v1/orders/:id (update order)
+    - [ ] Test DELETE /api/v1/orders/:id (cancel order)
+    - [ ] Test GET /api/v1/orders/:id (get order details)
+    - [ ] Test GET /api/v1/orders (list with filters)
+    - [ ] Test authorization (OrderManagement role required)
+  - [ ] Verify all backend tests pass before frontend work
+- [ ] **MANUAL TEST CHECKPOINT 1**: Order entry form
+  - [ ] Verify OrderEntryDialog renders with all required fields
+  - [ ] Verify customer information fields work correctly
+  - [ ] Verify order items can be added and removed dynamically
+  - [ ] Verify form validation works (required fields, date validation)
+  - [ ] Verify inventory availability check displays correctly
+  - [ ] Verify lead time calculation displays
+- [ ] **MANUAL TEST CHECKPOINT 2**: Order list and filtering
+  - [ ] Verify OrderList page displays orders in DataGrid
+  - [ ] Verify all columns display correctly (order number, customer, status, dates)
+  - [ ] Verify filtering by status works
+  - [ ] Verify date range filtering works
+  - [ ] Verify customer search works
+  - [ ] Verify pagination works correctly
+  - [ ] Verify "Create Order" button opens dialog
+- [ ] **MANUAL TEST CHECKPOINT 3**: Order detail and modification
+  - [ ] Verify OrderDetail page displays all order information
+  - [ ] Verify change history displays with timestamps
+  - [ ] Verify "Edit" button opens OrderEditDialog with pre-populated data
+  - [ ] Verify order modifications save correctly
+  - [ ] Verify change history updates after modification
+  - [ ] Verify status workflow stepper displays correctly
+- [ ] **MANUAL TEST CHECKPOINT 4**: Order cancellation and integration
+  - [ ] Verify "Cancel" button opens confirmation dialog
+  - [ ] Verify order cancellation releases allocated inventory
+  - [ ] Verify allocated straps have orderId set to null after cancellation
+  - [ ] Verify WebSocket updates reflect order changes in real-time
+  - [ ] Verify role-based access control (OrderManagement/Admin only)
+  - [ ] Cross-browser testing (Chrome, Firefox, Safari)
+- [ ] **FRONTEND AUTOMATED TESTS** (After manual verification)
+  - [ ] Frontend unit tests (apps/web/src/components/__tests__/):
+    - [ ] Test OrderEntryDialog form rendering and validation
+    - [ ] Test OrderList filtering and pagination
+    - [ ] Test OrderDetail display and interactions
+    - [ ] Test order service API calls
+  - [ ] Frontend integration tests (apps/web/tests/integration/):
+    - [ ] Test order creation flow end-to-end
+    - [ ] Test order modification flow
+    - [ ] Test order cancellation flow
+    - [ ] Test order store state management
+  - [ ] Verify all frontend tests pass
+

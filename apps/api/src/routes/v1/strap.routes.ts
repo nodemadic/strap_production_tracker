@@ -18,6 +18,7 @@ import {
   unblockStrapHandler,
   skipStepHandler,
   undoStepHandler,
+  changeStatusHandler,
   completeStrap as completeStrapHandler,
   quarantineStrap as quarantineStrapHandler,
   getFinishedInventory as getFinishedInventoryHandler,
@@ -197,6 +198,19 @@ router.post(
   authenticate,
   authorize(['Technician', 'Engineer', 'Admin']),
   undoStepHandler
+);
+
+/**
+ * POST /v1/straps/:uid/change-status
+ * Directly change strap status with audit logging
+ * Story 4.5.3 Dev Note ISSUE 1: Direct Status Change
+ * Authorization: Engineers and Admins only
+ */
+router.post(
+  '/:uid/change-status',
+  authenticate,
+  authorize(['Engineer', 'Admin']),
+  changeStatusHandler
 );
 
 /**

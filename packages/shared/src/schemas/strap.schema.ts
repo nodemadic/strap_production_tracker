@@ -6,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import { StrapPriority } from '../types/strap';
+import { StrapPriority, StrapSize } from '../types/strap';
 
 // Strap Creation Schema (AC: 1, 2, 3, 5, 6, 7)
 export const StrapCreateSchema = z.object({
@@ -14,6 +14,7 @@ export const StrapCreateSchema = z.object({
   priority: z.nativeEnum(StrapPriority).optional().default(StrapPriority.Normal),
   orderId: z.string().uuid({ message: 'Valid order ID is required' }).optional(),
   notes: z.string().max(1000, { message: 'Notes must not exceed 1000 characters' }).optional(),
+  size: z.nativeEnum(StrapSize).optional(), // Story 4.5.3: Optional size field
 });
 
 // Batch Strap Creation Schema (AC: 4, 5)
@@ -26,6 +27,7 @@ export const StrapCreateBatchSchema = z.object({
   priority: z.nativeEnum(StrapPriority).optional().default(StrapPriority.Normal),
   orderId: z.string().uuid({ message: 'Valid order ID is required' }).optional(),
   notes: z.string().max(1000, { message: 'Notes must not exceed 1000 characters' }).optional(),
+  size: z.nativeEnum(StrapSize).optional(), // Story 4.5.3: Optional size field
 });
 
 // Export type inference for TypeScript
@@ -48,7 +50,30 @@ export const BulkPCBAssignmentSchema = z.object({
     strapUid: z.string(),
     pcbSerialNumber: z.string().regex(/^[0-9]{6}$/)
   })).min(1).max(100)
-});
+}).refine(
+  (data) => {
+    const serials = data.assignments.map(a => a.pcbSerialNumber);
+    const uniqueSerials = new Set(serials);
+    return uniqueSerials.size === serials.length;
+  },
+  (data) => {
+    // Build detailed error message listing all duplicates
+    const serialCounts = new Map<string, number>();
+    data.assignments.forEach(a => {
+      serialCounts.set(a.pcbSerialNumber, (serialCounts.get(a.pcbSerialNumber) || 0) + 1);
+    });
+
+    const duplicates = Array.from(serialCounts.entries())
+      .filter(([_, count]) => count > 1)
+      .map(([serial, count]) => `${serial} (${count} times)`)
+      .join(', ');
+
+    return {
+      message: `Duplicate PCB serial numbers detected: ${duplicates}`,
+      path: ['assignments']
+    };
+  }
+);
 
 export type PCBAssignmentInput = z.infer<typeof PCBAssignmentSchema>;
 export type BulkPCBAssignmentInput = z.infer<typeof BulkPCBAssignmentSchema>;

@@ -1,6 +1,9 @@
 # BMAD (local only)
 .bmad-core/
 .bmad-*/
+.claude/
+.cursor/
+.ai/
 
 # Dependencies (should ONLY exist in Docker containers)
 node_modules/

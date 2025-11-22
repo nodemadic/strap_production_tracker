@@ -48,6 +48,19 @@ export interface WorkflowStep {
   validationRules?: Record<string, any>;
 }
 
+// Size configuration for workflows
+export enum SizeOption {
+  NoSizes = 'NO_SIZES',      // One size fits all
+  Standard = 'STANDARD',      // S, M, L
+  Extended = 'EXTENDED',      // XS, S, M, L, XL
+  Custom = 'CUSTOM'          // Custom sizes defined in customSizes
+}
+
+export interface SizeConfiguration {
+  option: SizeOption;
+  customSizes?: string[];  // Only used when option is CUSTOM
+}
+
 // Workflow Model (AC #1, #3)
 // Story 3.5: Extended with library management fields
 export interface Workflow {
@@ -67,6 +80,8 @@ export interface Workflow {
   status?: WorkflowStatus;
   documentation?: string;
   tags?: string[];
+  // Size configuration for this workflow
+  sizeConfiguration?: SizeConfiguration;
 }
 
 // DTOs for API operations
@@ -76,6 +91,7 @@ export interface CreateWorkflowDTO {
   description?: string;
   steps: WorkflowStep[];
   isDefault?: boolean;
+  sizeConfiguration?: SizeConfiguration;
 }
 
 export interface UpdateWorkflowDTO {
@@ -84,6 +100,7 @@ export interface UpdateWorkflowDTO {
   steps?: WorkflowStep[];
   isActive?: boolean;
   isDefault?: boolean;
+  sizeConfiguration?: SizeConfiguration;
 }
 
 export interface WorkflowFilters {
