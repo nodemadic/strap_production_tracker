@@ -20,7 +20,7 @@ import { Prisma } from '@prisma/client';
 import { StrapRepository } from '../repositories/strap.repository';
 import { formatStrapResponse } from './helpers/strap-formatting.helper';
 import { broadcastStrapCreated, broadcastStrapBatchCreated } from './helpers/strap-websocket.helper';
-import { checkInventoryAvailabilityWithTx, formatMissingComponents } from './helpers/strap-inventory.helper';
+import { checkInventoryAvailabilityWithTx, formatMissingComponents, allocateComponents } from './helpers/strap-inventory.helper';
 import { getWebSocketServer } from './strap.service';
 
 /**
@@ -77,31 +77,45 @@ export async function generateStrapUID(
 }
 
 /**
- * Pre-allocate components from workflow step 0
+ * Pre-allocate components from all workflow steps
  * Story 4.2 - AC #3
+ * Aggregates unique components across all steps for tracking
  */
 export function preAllocateComponents(workflow: Workflow): StrapComponent[] {
-  const steps = workflow.steps || [];
+  // Handle steps being stored as JSON with nested steps array
+  const stepsData = workflow.steps as any;
+  const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
+
   if (steps.length === 0) {
     return [];
   }
 
-  const step0 = steps[0];
-  const components: StrapComponent[] = [];
+  const componentMap = new Map<string, StrapComponent>();
 
-  for (const req of step0.requiredComponents || []) {
-    // Skip PCB components (they are assigned later)
-    const component = req as any;
-    if (component.componentId && !component.componentId.toLowerCase().includes('pcb')) {
-      components.push({
-        componentId: component.componentId,
-        quantity: component.quantity,
-        consumedAt: null,
-      });
+  // Aggregate components from all steps
+  for (const step of steps) {
+    for (const req of step.requiredComponents || []) {
+      const component = req as any;
+      // Skip PCB components (they are assigned later)
+      if (component.componentId && !component.componentId.toLowerCase().includes('pcb')) {
+        if (componentMap.has(component.componentId)) {
+          // If component already exists, sum the quantities
+          const existing = componentMap.get(component.componentId)!;
+          existing.quantity = (typeof existing.quantity === 'number' ? existing.quantity : 0) +
+                              (typeof component.quantity === 'number' ? component.quantity : 0);
+        } else {
+          // Add new component
+          componentMap.set(component.componentId, {
+            componentId: component.componentId,
+            quantity: component.quantity,
+            consumedAt: null,
+          });
+        }
+      }
     }
   }
 
-  return components;
+  return Array.from(componentMap.values());
 }
 
 /**
@@ -145,6 +159,12 @@ export async function createStrap(
         throw new AppError(`Insufficient inventory: ${componentNames}`, 400);
       }
 
+      // Allocate components (Story 4.5.3 ISSUE 3: increment allocatedQuantity)
+      await allocateComponents(
+        components.map((c) => ({ componentId: c.componentId, quantity: c.quantity })),
+        tx
+      );
+
       // Generate unique UID (AC #2)
       const uid = await generateStrapUID(tx);
 
@@ -161,6 +181,7 @@ export async function createStrap(
           components: components as any,
           ...(data.orderId ? { order: { connect: { id: data.orderId } } } : {}),
           productionNotes: data.notes || null,
+          size: data.size || null, // Story 4.5.3: Optional size field
           stepHistory: [
             {
               stepIndex: 0,
@@ -243,6 +264,10 @@ export async function createStrapBatch(
         const componentNames = await formatMissingComponents(inventoryCheck.missing || [], tx);
         throw new AppError(`Insufficient inventory for batch: ${componentNames}`, 400);
       }
+
+      // Allocate all components for batch (Story 4.5.3 ISSUE 3)
+      await allocateComponents(totalComponents, tx);
+
       const successful: string[] = [];
       const failed: { uid?: string; reason: string }[] = [];
 
@@ -262,6 +287,7 @@ export async function createStrapBatch(
               components: components as any,
               ...(data.orderId ? { order: { connect: { id: data.orderId } } } : {}),
               productionNotes: data.notes || null,
+              size: data.size || null, // Story 4.5.3: Optional size field
               stepHistory: [
                 {
                   stepIndex: 0,

@@ -131,6 +131,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           transition: 'background-color 0.2s ease',
           border: isOver ? '2px dashed' : 'none',
           borderColor: 'primary.main',
+          minHeight: 0,  // Critical: allows flex item to shrink below content size for scrolling
         }}
       >
         {straps.length === 0 ? (

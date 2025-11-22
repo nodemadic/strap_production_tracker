@@ -68,7 +68,7 @@ export async function importWorkflow(
     }
 
     const importedWorkflow = await workflowService.importWorkflow(
-      validationResult.data,
+      validationResult.data as any,
       userId
     );
 

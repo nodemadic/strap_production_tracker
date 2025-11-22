@@ -4,14 +4,12 @@ import { DashboardPage } from '@/pages/Dashboard/DashboardPage';
 import { ComponentListPage } from '@/pages/Components/ComponentListPage';
 import { CreateComponentPage } from '@/pages/Components/CreateComponentPage';
 import { EditComponentPage } from '@/pages/Components/EditComponentPage';
-import { InventoryDashboard } from '@/pages/Inventory/InventoryDashboard';
-import { InventoryDashboardTest } from '@/pages/Inventory/InventoryDashboardTest';
 import { PCBFlashingPage } from '@/pages/Inventory/PCBFlashing';
 import { CompatibilityPage } from '@/pages/Inventory/Compatibility';
 import { WorkflowBuilder } from '@/pages/Workflows/WorkflowBuilder';
-import { WorkflowsPage } from '@/pages/Workflows/WorkflowsPage';
 import { WorkflowLibrary } from '@/pages/Workflows/WorkflowLibrary';
 import { WorkflowImport } from '@/pages/Workflows/WorkflowImport';
+import { ProductionPage } from '@/pages/Production/ProductionPage';
 import { KanbanBoard } from '@/pages/Production/KanbanBoard';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
@@ -39,20 +37,21 @@ export const AppRouter = () => {
         <Route element={<AuthGuard />}>
           <Route element={<MainLayout />}>
             <Route path="/" element={<DashboardPage />} />
-            <Route path="/production" element={<WorkflowsPage />} />
+            <Route path="/production" element={<ProductionPage />} />
             <Route path="/production/kanban/:workflowId" element={<KanbanBoard />} />
             <Route path="/components" element={<ComponentListPage />} />
             <Route path="/components/new" element={<CreateComponentPage />} />
             <Route path="/components/:id/edit" element={<EditComponentPage />} />
-            <Route path="/inventory" element={<InventoryDashboard />} />
             <Route path="/inventory/pcb-flashing" element={<PCBFlashingPage />} />
             <Route path="/inventory/compatibility" element={<CompatibilityPage />} />
           </Route>
 
           {/* Workflow routes - Engineer/Admin only */}
+          {/* Story 4.5.4: Removed /workflows route (AC #1) - users access workflows through Production or Library */}
           <Route element={<AuthGuard requiredRole={['Engineer', 'Admin']} />}>
             <Route element={<MainLayout />}>
-              <Route path="/workflows" element={<WorkflowsPage />} />
+              {/* /workflows redirects to Production page */}
+              <Route path="/workflows" element={<Navigate to="/production" replace />} />
               <Route path="/workflows/library" element={<WorkflowLibrary />} />
               <Route path="/workflows/import" element={<WorkflowImport />} />
               <Route path="/workflows/new" element={<WorkflowBuilder />} />

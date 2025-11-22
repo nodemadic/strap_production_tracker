@@ -30,8 +30,9 @@ import {
   CheckCircleOutline as CompleteProductionIcon,
   Warning as QuarantineIcon,
   Delete as ScrapIcon,
+  SwapHoriz as ChangeStatusIcon,
 } from '@mui/icons-material';
-import { Strap, CompletionMetrics, QuarantineStrapRequest } from '@strap-tracker/shared/types';
+import { Strap, CompletionMetrics, QuarantineStrapRequest, StrapStatus } from '@strap-tracker/shared/types';
 import { useAuthStore } from '../../stores/authStore';
 import { useKanbanStore } from '../../stores/kanbanStore';
 import { StepNotesDialog } from './StepNotesDialog';
@@ -42,6 +43,7 @@ import QualityCheckDialog from './QualityCheckDialog';
 import QuarantineDialog from './QuarantineDialog';
 import CompletionMetricsDialog from './CompletionMetricsDialog';
 import ScrapStrapDialog, { ScrapFormData } from '../strap/ScrapStrapDialog';
+import ChangeStatusDialog from './ChangeStatusDialog';
 
 interface StepActionMenuProps {
   strap: Strap;
@@ -64,6 +66,7 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
     | 'quality_check'
     | 'quarantine'
     | 'scrap'
+    | 'change_status'
     | null
   >(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -80,6 +83,7 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
     completeStrapProduction,
     quarantineStrapProduction,
     scrapStrap,
+    changeStrapStatus,
   } = useKanbanStore();
 
   const open = Boolean(anchorEl);
@@ -204,11 +208,27 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
     }
   };
 
+  // Change Status handler (Story 4.5.3 Dev Note ISSUE 1)
+  const handleChangeStatus = async (newStatus: StrapStatus, reason: string) => {
+    setIsSubmitting(true);
+    try {
+      await changeStrapStatus(strap.uid, newStatus, reason);
+      setDialogOpen(null);
+    } catch (error) {
+      console.error('Failed to change status:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   // Check if user can skip steps (Engineer or Admin only)
   const canSkipStep = user?.role === 'Engineer' || user?.role === 'Admin';
 
   // Check if user can scrap straps (Engineer or Admin only)
   const canScrap = user?.role === 'Engineer' || user?.role === 'Admin';
+
+  // Check if user can change status directly (Engineer or Admin only)
+  const canChangeStatus = user?.role === 'Engineer' || user?.role === 'Admin';
 
   // Check if strap is blocked
   const isBlocked = strap.status === 'Blocked';
@@ -342,6 +362,16 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
           <ListItemText>Quarantine</ListItemText>
         </MenuItem>
 
+        {/* Story 4.5.3 Dev Note ISSUE 1: Direct Status Change (Engineer/Admin only) */}
+        {canChangeStatus && (
+          <MenuItem onClick={() => handleMenuAction('change_status')} aria-label="Change strap status">
+            <ListItemIcon>
+              <ChangeStatusIcon fontSize="small" color="info" />
+            </ListItemIcon>
+            <ListItemText>Change Status (Auth Required)</ListItemText>
+          </MenuItem>
+        )}
+
         {/* Story 4.6 AC #1: Scrap (Engineer/Admin only) */}
         {canScrap && strap.status !== 'Scrapped' && (
           <MenuItem onClick={() => handleMenuAction('scrap')} aria-label="Scrap strap">
@@ -449,6 +479,15 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
             quantity: sc.quantity,
           })) || []
         }
+      />
+
+      {/* Story 4.5.3 Dev Note ISSUE 1: Change Status Dialog */}
+      <ChangeStatusDialog
+        open={dialogOpen === 'change_status'}
+        onClose={() => setDialogOpen(null)}
+        onSubmit={handleChangeStatus}
+        currentStatus={strap.status}
+        strapUid={strap.uid}
       />
     </>
   );

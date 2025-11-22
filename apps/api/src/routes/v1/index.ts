@@ -8,6 +8,8 @@ import compatibilityRoutes from './compatibility.routes';
 import workflowRoutes from './workflow.routes';
 import strapRoutes from './strap.routes';
 import userRoutes from './user.routes';
+import productionRoutes from './production.routes';
+import standingInventoryRoutes from './standing-inventory.routes';
 
 const router = Router();
 
@@ -15,12 +17,14 @@ const router = Router();
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
 router.use(inventoryRoutes); // Mount inventory routes (includes both /components/:id/adjust and /inventory/* paths)
+router.use(standingInventoryRoutes); // Mount standing inventory routes at /standing-inventory
 router.use('/components', componentRoutes);
 router.use('/pcbs', pcbRoutes);
 router.use('/compatibility', compatibilityRoutes);
 router.use('/workflows', workflowRoutes);
 router.use('/straps', strapRoutes);
 router.use('/users', userRoutes);
+router.use('/production', productionRoutes);
 
 // Root v1 endpoint
 router.get('/', (_req, res) => {

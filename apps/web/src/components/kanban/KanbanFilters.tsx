@@ -49,6 +49,13 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
     });
   };
 
+  const handleSizeChange = (event: SelectChangeEvent) => {
+    const value = event.target.value;
+    onFiltersChange({
+      size: value || undefined,
+    });
+  };
+
   const handleDateRangeChange = (field: 'start' | 'end', date: Date | null) => {
     if (!date) {
       if (!filters.dateRange) return;
@@ -84,7 +91,8 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
       (filters.status && filters.status.length > 0) ||
       (filters.priority && filters.priority.length > 0) ||
       filters.dateRange ||
-      filters.assignedTo
+      filters.assignedTo ||
+      filters.size
   );
 
   return (
@@ -152,6 +160,20 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
             <MenuItem value="Normal">Normal</MenuItem>
             <MenuItem value="High">High</MenuItem>
             <MenuItem value="Urgent">Urgent</MenuItem>
+          </Select>
+        </FormControl>
+
+        <FormControl size="small" sx={{ minWidth: 120 }}>
+          <InputLabel>Size</InputLabel>
+          <Select
+            value={filters.size || ''}
+            label="Size"
+            onChange={handleSizeChange}
+          >
+            <MenuItem value="">All Sizes</MenuItem>
+            <MenuItem value="S">S</MenuItem>
+            <MenuItem value="M">M</MenuItem>
+            <MenuItem value="L">L</MenuItem>
           </Select>
         </FormControl>
 

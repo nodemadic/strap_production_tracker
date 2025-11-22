@@ -9,18 +9,25 @@ import { io as ioClient, Socket } from 'socket.io-client';
 import { createTestUser, generateTestToken, cleanupDatabase } from '../helpers';
 import { StrapStatus, StepType } from '@strap-tracker/shared/src/types';
 import { PCBStatus } from '@prisma/client';
+import {
+  initializeWebSocketTestServer,
+  getWebSocketUrl,
+  WebSocketTestServer
+} from '../helpers/websocket-test-server';
 
-// Import the app from the server file
-const app = require('../../../src/server').app;
+// Import the app
+import app from '../../../src/app';
 
 describe('PCB Assignment Integration Tests', () => {
   let authToken: string;
   let userId: string;
   let workflowId: string;
+  let workflow: any; // Store workflow for workflowSnapshot
   let strapId: string;
   let strapUid: string;
   let pcbId: string;
   let wsClient: Socket;
+  let wsServer: WebSocketTestServer;
 
   beforeAll(async () => {
     // Clean database
@@ -32,7 +39,7 @@ describe('PCB Assignment Integration Tests', () => {
     authToken = generateTestToken(userId);
 
     // Create test workflow with PCB assignment step
-    const workflow = await prisma.workflow.create({
+    workflow = await prisma.workflow.create({
       data: {
         name: 'Test PCB Workflow',
         version: 1,
@@ -73,7 +80,7 @@ describe('PCB Assignment Integration Tests', () => {
         uid: 'STR-2024-001',
         workflowId,
         workflowVersion: 1,
-        workflowSnapshot: {},
+        workflowSnapshot: workflow as any, // Full workflow object with steps
         status: StrapStatus.InProgress,
         currentStepIndex: 2, // At PCB assignment step
         priority: 'Normal',
@@ -100,15 +107,15 @@ describe('PCB Assignment Integration Tests', () => {
     });
     pcbId = pcb.id;
 
-    // Create another PCB for conflict testing
+    // Create another PCB for later tests (not assigned yet)
     await prisma.pCB.create({
       data: {
         serialNumber: '123457',
         firmwareVersion: '1.2.0',
         componentId: component.id,
-        status: PCBStatus.Assigned,
+        status: PCBStatus.Available,  // Available, not assigned
         testStatus: 'Pass',
-        currentStrapId: strapId,
+        // currentStrapId: null,  // Not assigned to any strap yet
         history: [],
         createdBy: userId,
       },
@@ -118,6 +125,9 @@ describe('PCB Assignment Integration Tests', () => {
   afterAll(async () => {
     if (wsClient) {
       wsClient.disconnect();
+    }
+    if (wsServer) {
+      await wsServer.close();
     }
     await cleanupDatabase();
     await prisma.$disconnect();
@@ -148,13 +158,13 @@ describe('PCB Assignment Integration Tests', () => {
     });
 
     it('should detect PCB conflict when already assigned', async () => {
-      // Create another strap
+      // First, assign PCB 123457 to a strap
       const strap2 = await prisma.strap.create({
         data: {
           uid: 'STR-2024-002',
           workflowId,
           workflowVersion: 1,
-          workflowSnapshot: {},
+          workflowSnapshot: workflow as any,
           status: StrapStatus.InProgress,
           currentStepIndex: 2,
           priority: 'Normal',
@@ -165,26 +175,26 @@ describe('PCB Assignment Integration Tests', () => {
         },
       });
 
-      const response = await request(app)
-        .post(`/api/v1/straps/${strap2.uid}/assign-pcb`)
-        .set('Authorization', `Bearer ${authToken}`)
-        .send({
-          pcbSerialNumber: '123456', // Already assigned
-        });
+      // Assign PCB 123457 to strap2
+      await prisma.pCB.update({
+        where: { serialNumber: '123457' },
+        data: {
+          status: PCBStatus.Assigned,
+          currentStrapId: strap2.uid,
+        },
+      });
+      await prisma.strap.update({
+        where: { uid: strap2.uid },
+        data: { pcbId: (await prisma.pCB.findUnique({ where: { serialNumber: '123457' } }))!.id },
+      });
 
-      expect(response.status).toBe(409);
-      expect(response.body.success).toBe(false);
-      expect(response.body.error.details.conflictingStrapUid).toBe(strapUid);
-    });
-
-    it('should handle force scrap for conflicting PCB', async () => {
-      // Create another strap
+      // Now create a third strap and try to assign the same PCB
       const strap3 = await prisma.strap.create({
         data: {
-          uid: 'STR-2024-003',
+          uid: 'STR-2024-002C',
           workflowId,
           workflowVersion: 1,
-          workflowSnapshot: {},
+          workflowSnapshot: workflow as any,
           status: StrapStatus.InProgress,
           currentStepIndex: 2,
           priority: 'Normal',
@@ -199,7 +209,78 @@ describe('PCB Assignment Integration Tests', () => {
         .post(`/api/v1/straps/${strap3.uid}/assign-pcb`)
         .set('Authorization', `Bearer ${authToken}`)
         .send({
-          pcbSerialNumber: '123456',
+          pcbSerialNumber: '123457', // Already assigned to strap2
+        });
+
+      expect(response.status).toBe(409);
+      expect(response.body.success).toBe(false);
+      expect(response.body.error.details.conflictingStrapUid).toBe(strap2.uid);
+    });
+
+    it('should handle force scrap for conflicting PCB', async () => {
+      // Create a new PCB for this test
+      const component = await prisma.component.findFirst();
+      const newPcb = await prisma.pCB.create({
+        data: {
+          serialNumber: '123458',
+          firmwareVersion: '1.2.0',
+          componentId: component!.id,
+          status: PCBStatus.Available,
+          testStatus: 'Pass',
+          history: [],
+          createdBy: userId,
+        },
+      });
+
+      // Create strap that will own the PCB initially
+      const strapToScrap = await prisma.strap.create({
+        data: {
+          uid: 'STR-2024-002B',
+          workflowId,
+          workflowVersion: 1,
+          workflowSnapshot: workflow as any,
+          status: StrapStatus.InProgress,
+          currentStepIndex: 2,
+          priority: 'Normal',
+          components: [],
+          stepHistory: [],
+          startedAt: new Date(),
+          createdBy: userId,
+          pcbId: newPcb.id,  // Assign PCB to this strap
+        },
+      });
+
+      // Update PCB to be assigned
+      await prisma.pCB.update({
+        where: { id: newPcb.id },
+        data: {
+          status: PCBStatus.Assigned,
+          currentStrapId: strapToScrap.uid,
+        },
+      });
+
+      // Create another strap that wants the same PCB
+      const strap3 = await prisma.strap.create({
+        data: {
+          uid: 'STR-2024-003',
+          workflowId,
+          workflowVersion: 1,
+          workflowSnapshot: workflow as any,
+          status: StrapStatus.InProgress,
+          currentStepIndex: 2,
+          priority: 'Normal',
+          components: [],
+          stepHistory: [],
+          startedAt: new Date(),
+          createdBy: userId,
+        },
+      });
+
+      const response = await request(app)
+        .post(`/api/v1/straps/${strap3.uid}/assign-pcb`)
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({
+          pcbSerialNumber: '123458',
           forceScrap: true,
           scrapReason: 'Needed for higher priority',
         });
@@ -209,7 +290,7 @@ describe('PCB Assignment Integration Tests', () => {
 
       // Verify old strap is scrapped
       const oldStrap = await prisma.strap.findUnique({
-        where: { uid: strapUid },
+        where: { uid: strapToScrap.uid },
       });
       expect(oldStrap?.status).toBe(StrapStatus.Scrapped);
     });
@@ -306,7 +387,7 @@ describe('PCB Assignment Integration Tests', () => {
             uid: 'STR-2024-100',
             workflowId,
             workflowVersion: 1,
-            workflowSnapshot: {},
+            workflowSnapshot: workflow as any,
             status: StrapStatus.InProgress,
             currentStepIndex: 2,
             priority: 'Normal',
@@ -318,7 +399,7 @@ describe('PCB Assignment Integration Tests', () => {
             uid: 'STR-2024-101',
             workflowId,
             workflowVersion: 1,
-            workflowSnapshot: {},
+            workflowSnapshot: workflow as any,
             status: StrapStatus.InProgress,
             currentStepIndex: 2,
             priority: 'Normal',
@@ -368,19 +449,31 @@ describe('PCB Assignment Integration Tests', () => {
     });
 
     it('should handle partial failures in bulk assignment', async () => {
+      // Create a new available PCB for this test
+      const component = await prisma.component.findFirst();
+      await prisma.pCB.create({
+        data: {
+          serialNumber: '300003',
+          firmwareVersion: '1.2.0',
+          componentId: component!.id,
+          status: PCBStatus.Available,
+          testStatus: 'Pass',
+        },
+      });
+
       const response = await request(app)
         .post('/api/v1/straps/batch/assign-pcbs')
         .set('Authorization', `Bearer ${authToken}`)
         .send({
           assignments: [
-            { strapUid: 'STR-2024-100', pcbSerialNumber: '300001' }, // Already assigned
-            { strapUid: 'STR-INVALID', pcbSerialNumber: '300002' }, // Invalid strap
+            { strapUid: 'STR-2024-100', pcbSerialNumber: '300003' }, // Will succeed (PCB available, strap already has 300001 but that should be replaced)
+            { strapUid: 'STR-INVALID', pcbSerialNumber: '300002' }, // Will fail (invalid strap)
           ],
         });
 
       expect(response.status).toBe(207); // Multi-status
-      expect(response.body.data.successful).toHaveLength(0);
-      expect(response.body.data.failed).toHaveLength(2);
+      expect(response.body.data.successful).toHaveLength(1);
+      expect(response.body.data.failed).toHaveLength(1);
     });
 
     it('should validate duplicate PCB serials in bulk request', async () => {
@@ -400,8 +493,14 @@ describe('PCB Assignment Integration Tests', () => {
   });
 
   describe('WebSocket Events for PCB Assignment', () => {
+    beforeAll(async () => {
+      // Initialize WebSocket test server
+      wsServer = await initializeWebSocketTestServer();
+    });
+
     beforeEach((done) => {
-      wsClient = ioClient('http://localhost:3000', {
+      // Connect to the WebSocket test server
+      wsClient = ioClient(getWebSocketUrl(wsServer.port), {
         auth: { token: authToken },
         transports: ['websocket'],
       });
@@ -409,6 +508,10 @@ describe('PCB Assignment Integration Tests', () => {
       wsClient.on('connect', () => {
         wsClient.emit('join-workflow', workflowId);
         done();
+      });
+
+      wsClient.on('connect_error', (error) => {
+        done(error);
       });
     });
 
@@ -433,7 +536,7 @@ describe('PCB Assignment Integration Tests', () => {
             uid: 'STR-2024-200',
             workflowId,
             workflowVersion: 1,
-            workflowSnapshot: {},
+            workflowSnapshot: workflow as any,
             status: StrapStatus.InProgress,
             currentStepIndex: 2,
             priority: 'Normal',

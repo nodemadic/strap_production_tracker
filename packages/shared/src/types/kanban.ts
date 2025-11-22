@@ -31,6 +31,7 @@ export interface KanbanFilters {
   assignedTo?: string; // userId
   status?: StrapStatus[];
   priority?: StrapPriority[];
+  size?: string; // Size filter for straps (S, M, L, or null for all)
 }
 
 // Move Strap Request DTO (AC #3)

@@ -6,9 +6,8 @@
 
 import { Workflow } from '@prisma/client';
 import { WorkflowRepository } from '../../repositories/workflow.repository';
-import { NotFoundError, ValidationError } from '../../utils/errors';
+import { NotFoundError } from '../../utils/errors';
 import type { CreateWorkflowInput } from '../../schemas/workflow.schema';
-import type { WorkflowStatus } from '@strap-tracker/shared/types/workflow';
 
 export class WorkflowCrudService {
   constructor(private workflowRepository: WorkflowRepository) {}

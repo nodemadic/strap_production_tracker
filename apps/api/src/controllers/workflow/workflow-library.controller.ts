@@ -9,7 +9,7 @@ import {
   WorkflowLibraryFiltersSchema,
   ComponentSearchSchema,
 } from '../../schemas/workflow.schema';
-import { ValidationError, ForbiddenError } from '../../utils/errors';
+import { ValidationError, ForbiddenError, NotFoundError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
 import { prisma } from '../../utils/prisma';
 
@@ -31,11 +31,11 @@ export async function getWorkflowLibrary(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const workflows = await workflowService.getWorkflowLibrary(validationResult.data);
+    const workflows = await workflowService.getWorkflowLibrary(validationResult.data as any);
 
     res.status(200).json({
-      data: workflows,
-      count: workflows.length,
+      workflows: workflows,
+      total: workflows.length,
     });
   } catch (error) {
     next(error);
@@ -65,7 +65,7 @@ export async function archiveWorkflow(
     });
 
     if (!workflow) {
-      throw new ValidationError('Workflow not found');
+      throw new NotFoundError('Workflow not found');
     }
 
     if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
@@ -105,7 +105,7 @@ export async function publishWorkflow(
     });
 
     if (!workflow) {
-      throw new ValidationError('Workflow not found');
+      throw new NotFoundError('Workflow not found');
     }
 
     if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
@@ -132,8 +132,8 @@ export async function searchWorkflowsByComponent(
   next: NextFunction
 ): Promise<void> {
   try {
-    // Validate query parameters
-    const validationResult = ComponentSearchSchema.safeParse(req.query);
+    // Validate request body
+    const validationResult = ComponentSearchSchema.safeParse(req.body);
     if (!validationResult.success) {
       throw new ValidationError(validationResult.error.errors[0].message);
     }
@@ -143,8 +143,7 @@ export async function searchWorkflowsByComponent(
     );
 
     res.status(200).json({
-      data: workflows,
-      count: workflows.length,
+      workflows: workflows,
     });
   } catch (error) {
     next(error);

@@ -23,9 +23,14 @@ import AddIcon from '@mui/icons-material/Add';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
+import AddCircleIcon from '@mui/icons-material/AddCircle';
+import HistoryIcon from '@mui/icons-material/History';
 import { useComponents, useDeleteComponent } from '@/hooks/useComponents';
 import { useComponentStore } from '@/stores/componentStore';
 import { BulkImportDialog } from '@/components/BulkImportDialog';
+import { BulkAdjustmentDialog } from '@/components/inventory/BulkAdjustmentDialog';
+import { AdjustmentDialog } from '@/components/inventory/AdjustmentDialog';
+import { AdjustmentHistory } from '@/components/inventory/AdjustmentHistory';
 import { ComponentCategory } from '@shared/types';
 import type { Component } from '@shared/types';
 
@@ -42,6 +47,10 @@ export const ComponentListPage = () => {
   const [showInactive, setShowInactive] = useState(false);
   const [showLowStock, setShowLowStock] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
+  const [showBulkAdjust, setShowBulkAdjust] = useState(false);
+  const [showAdjustment, setShowAdjustment] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [selectedComponent, setSelectedComponent] = useState<Component | null>(null);
 
   const filters = useComponentStore((state) => state.filters);
 
@@ -88,6 +97,31 @@ export const ComponentListPage = () => {
 
   const handleBulkImport = () => {
     setShowBulkImport(true);
+  };
+
+  const handleBulkAdjust = () => {
+    setShowBulkAdjust(true);
+  };
+
+  const handleAdjust = (component: Component) => {
+    setSelectedComponent(component);
+    setShowAdjustment(true);
+  };
+
+  const handleViewHistory = (component: Component) => {
+    setSelectedComponent(component);
+    setShowHistory(true);
+  };
+
+  const handleAdjustmentSuccess = () => {
+    setShowAdjustment(false);
+    setSelectedComponent(null);
+    refetch();
+  };
+
+  const handleBulkAdjustSuccess = () => {
+    setShowBulkAdjust(false);
+    refetch();
   };
 
   // Define DataGrid columns
@@ -179,7 +213,7 @@ export const ComponentListPage = () => {
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 120,
+      width: 180,
       sortable: false,
       renderCell: (params: GridRenderCellParams<Component>) => (
         <Box>
@@ -190,6 +224,24 @@ export const ComponentListPage = () => {
               color="primary"
             >
               <EditIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="Adjust Inventory">
+            <IconButton
+              size="small"
+              onClick={() => handleAdjust(params.row)}
+              color="secondary"
+            >
+              <AddCircleIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+          <Tooltip title="View History">
+            <IconButton
+              size="small"
+              onClick={() => handleViewHistory(params.row)}
+              color="info"
+            >
+              <HistoryIcon fontSize="small" />
             </IconButton>
           </Tooltip>
           <Tooltip title="Delete Component">
@@ -218,7 +270,12 @@ export const ComponentListPage = () => {
   }
 
   return (
-    <Box p={3}>
+    <Box sx={{
+      display: 'flex',
+      flexDirection: 'column',
+      height: 'calc(100vh - 64px)', // Full height minus AppBar
+      p: 3
+    }}>
       {/* Header */}
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
         <Typography variant="h4">Component Management</Typography>
@@ -229,6 +286,13 @@ export const ComponentListPage = () => {
             onClick={handleBulkImport}
           >
             Bulk Import
+          </Button>
+          <Button
+            variant="outlined"
+            startIcon={<AddCircleIcon />}
+            onClick={handleBulkAdjust}
+          >
+            Bulk Adjust
           </Button>
           <Button
             variant="contained"
@@ -289,7 +353,7 @@ export const ComponentListPage = () => {
       </Stack>
 
       {/* Data Grid */}
-      <Box sx={{ height: 600, width: '100%' }}>
+      <Box sx={{ flex: 1, width: '100%', minHeight: 0 }}>
         <DataGrid
           rows={data?.components || []}
           columns={columns}
@@ -303,6 +367,7 @@ export const ComponentListPage = () => {
           loading={isLoading}
           disableSelectionOnClick
           sx={{
+            height: '100%',
             '& .MuiDataGrid-row:hover': {
               cursor: 'pointer',
             },
@@ -319,6 +384,38 @@ export const ComponentListPage = () => {
           refetch();
         }}
       />
+
+      {/* Bulk Adjust Inventory Dialog */}
+      <BulkAdjustmentDialog
+        open={showBulkAdjust}
+        components={data?.components || []}
+        onClose={() => setShowBulkAdjust(false)}
+        onSuccess={handleBulkAdjustSuccess}
+      />
+
+      {/* Adjust Inventory Dialog */}
+      {selectedComponent && (
+        <>
+          <AdjustmentDialog
+            open={showAdjustment}
+            component={selectedComponent}
+            onClose={() => {
+              setShowAdjustment(false);
+              setSelectedComponent(null);
+            }}
+            onSuccess={handleAdjustmentSuccess}
+          />
+          <AdjustmentHistory
+            open={showHistory}
+            component={selectedComponent}
+            components={data?.components || []}
+            onClose={() => {
+              setShowHistory(false);
+              setSelectedComponent(null);
+            }}
+          />
+        </>
+      )}
     </Box>
   );
 };

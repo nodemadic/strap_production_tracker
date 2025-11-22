@@ -56,9 +56,23 @@ export async function assignPCBHandler(
       // Get strap with lock
       const strap = await getByIdForUpdate(uid, tx);
 
+      // Validate workflowSnapshot structure
+      if (!strap.workflowSnapshot || typeof strap.workflowSnapshot !== 'object') {
+        throw new AppError('Invalid strap workflow snapshot', 500);
+      }
+
+      const workflowSnapshot = strap.workflowSnapshot as any;
+      if (!Array.isArray(workflowSnapshot.steps) || workflowSnapshot.steps.length === 0) {
+        throw new AppError('Invalid workflow snapshot: missing steps', 500);
+      }
+
       // Validate strap is at PCBAssignment step
-      const currentStep = strap.workflowSnapshot.steps[strap.currentStepIndex];
-      if (currentStep.stepType !== 'PCBAssignment') {
+      const currentStep = workflowSnapshot.steps[strap.currentStepIndex];
+      if (!currentStep) {
+        throw new AppError(`Invalid step index: ${strap.currentStepIndex}`, 500);
+      }
+
+      if (currentStep.type !== 'PCBAssignment') {
         throw new AppError('Current step does not require PCB assignment', 400);
       }
 
@@ -68,19 +82,8 @@ export async function assignPCBHandler(
         throw new AppError(`PCB ${pcbSerialNumber} not found`, 404);
       }
 
-      // Check if PCB is available
-      if (!['Available', 'Salvaged'].includes(pcb.status)) {
-        throw new AppError(
-          `PCB ${pcbSerialNumber} not available (status: ${pcb.status})`,
-          400
-        );
-      }
-
-      if (pcb.testStatus !== 'Pass') {
-        throw new AppError(`PCB ${pcbSerialNumber} has not passed testing`, 400);
-      }
-
-      // Check conflict
+      // Check conflict first (before general availability check)
+      let handledForceScrap = false;
       if (pcb.currentStrapId && pcb.status === 'Assigned') {
         if (!forceScrap) {
           // Return conflict for frontend to handle
@@ -101,7 +104,21 @@ export async function assignPCBHandler(
             throw new AppError('Scrap reason required when force scrap is true', 400);
           }
           await scrapStrap(pcb.currentStrapId, scrapReason, true, userId, undefined, undefined, tx);
+          handledForceScrap = true;
+          // After scrapping, the PCB will be made available by the scrapStrap function
         }
+      }
+
+      // Check if PCB is available (skip if we just handled a force scrap)
+      if (!handledForceScrap && !['Available', 'Salvaged'].includes(pcb.status)) {
+        throw new AppError(
+          `PCB ${pcbSerialNumber} not available (status: ${pcb.status})`,
+          400
+        );
+      }
+
+      if (pcb.testStatus !== 'Pass') {
+        throw new AppError(`PCB ${pcbSerialNumber} has not passed testing`, 400);
       }
 
       // Check compatibility
@@ -146,11 +163,17 @@ export async function assignPCBHandler(
 
     logger.info(`PCB ${result.pcb.serialNumber} assigned to strap ${uid} by user ${userId}`);
 
-    res.status(200).json(result);
+    res.status(200).json({
+      success: true,
+      data: result,
+      error: null,
+    });
   } catch (error: any) {
     // Handle conflict error specially to preserve details
     if (error.message === 'PCB_CONFLICT') {
       res.status(409).json({
+        success: false,
+        data: null,
         error: {
           code: 'PCB_CONFLICT',
           message: `PCB is already assigned to another strap`,
@@ -189,6 +212,13 @@ export async function bulkAssignPCBsHandler(
       throw new AppError('User not authenticated', 401);
     }
 
+    // Validate no duplicate PCB serial numbers in the request
+    const serialNumbers = assignments.map((a: any) => a.pcbSerialNumber);
+    const uniqueSerials = new Set(serialNumbers);
+    if (uniqueSerials.size !== serialNumbers.length) {
+      throw new AppError('Duplicate PCB serial numbers detected in request', 400);
+    }
+
     const pcbService = new PCBService(prisma);
     const successful: Array<{ strapUid: string; pcbSerialNumber: string }> = [];
     const failed: Array<{ strapUid: string; pcbSerialNumber: string; reason: string }> = [];
@@ -217,6 +247,7 @@ export async function bulkAssignPCBsHandler(
           ...assignment,
           reason: `PCB ${assignment.pcbSerialNumber} has not passed testing`,
         });
+        continue;
       }
     }
 
@@ -307,10 +338,17 @@ export async function bulkAssignPCBsHandler(
 
     logger.info(`Bulk PCB assignment completed: ${successful.length} successful, ${failed.length} failed`);
 
-    res.status(200).json({
-      successful,
-      failed,
-      totalProcessed: successful.length + failed.length,
+    // Determine status code based on results
+    const statusCode = failed.length > 0 && successful.length > 0 ? 207 : 200;
+
+    res.status(statusCode).json({
+      success: true,
+      data: {
+        successful,
+        failed,
+        totalProcessed: successful.length + failed.length,
+      },
+      error: null,
     });
   } catch (error) {
     next(error);

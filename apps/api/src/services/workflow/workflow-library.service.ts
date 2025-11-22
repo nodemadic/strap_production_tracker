@@ -4,11 +4,10 @@
  * AC #1, #3, #4 - Search, filter, tag-based discovery
  */
 
-import { Workflow } from '@prisma/client';
+import { Workflow, WorkflowStatus } from '@prisma/client';
 import { WorkflowRepository } from '../../repositories/workflow.repository';
-import { NotFoundError } from '../../utils/errors';
 import { prisma } from '../../utils/prisma';
-import type { WorkflowLibraryFilters, WorkflowStatus } from '@strap-tracker/shared/types/workflow';
+import type { WorkflowLibraryFilters } from '@strap-tracker/shared/types/workflow';
 
 export class WorkflowLibraryService {
   constructor(private workflowRepository: WorkflowRepository) {}
@@ -70,7 +69,7 @@ export class WorkflowLibraryService {
     // Archive workflow
     return this.workflowRepository.update(id, {
       isActive: false,
-      status: 'Archived' as any,
+      status: WorkflowStatus.Archived,
       updatedBy: userId,
     });
   }
@@ -94,7 +93,7 @@ export class WorkflowLibraryService {
 
     // Publish workflow
     return this.workflowRepository.update(id, {
-      status: 'Published' as WorkflowStatus,
+      status: WorkflowStatus.Published,
       isActive: true,
       updatedBy: userId,
     });

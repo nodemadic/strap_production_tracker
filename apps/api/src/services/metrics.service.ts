@@ -7,8 +7,8 @@
 
 import { Strap } from '@prisma/client';
 import { CompletionMetrics, StepHistoryEntry, StrapComponent } from '@strap-tracker/shared/types';
-import { prisma } from '../lib/prisma';
-import { logger } from '../lib/logger';
+import { prisma } from '../utils/prisma';
+import { logger } from '../utils/logger';
 
 export class MetricsService {
   /**

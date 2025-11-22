@@ -5,7 +5,9 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { WorkflowService } from '../../services/workflow.service';
-import { ValidationError } from '../../utils/errors';
+import { WorkflowIdParamSchema } from '../../schemas/workflow.schema';
+import { ValidationError, NotFoundError, ForbiddenError } from '../../utils/errors';
+import { prisma } from '../../utils/prisma';
 import { logger } from '../../utils/logger';
 
 const workflowService = new WorkflowService();
@@ -20,12 +22,22 @@ export async function getWorkflowVersionHistory(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { name } = req.params;
-    const versions = await workflowService.getWorkflowVersionHistory(name);
+    const { id } = req.params;
+
+    // First check if the workflow exists
+    const workflow = await prisma.workflow.findUnique({
+      where: { id },
+    });
+
+    if (!workflow) {
+      throw new NotFoundError('Workflow', id);
+    }
+
+    // Get versions by workflow name
+    const versions = await workflowService.getWorkflowVersionHistory(workflow.name);
 
     res.status(200).json({
-      data: versions,
-      count: versions.length,
+      versions: versions,
     });
   } catch (error) {
     next(error);
@@ -33,7 +45,7 @@ export async function getWorkflowVersionHistory(
 }
 
 /**
- * POST /api/v1/workflows/:id/rollback
+ * POST /api/v1/workflows/:id/rollback/:version
  * Rollback workflow to previous version (Story 3.5 - Task 2.5)
  */
 export async function rollbackWorkflow(
@@ -42,16 +54,38 @@ export async function rollbackWorkflow(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { id } = req.params;
-    const { targetVersion } = req.body;
+    // Validate workflow ID parameter
+    const paramValidation = WorkflowIdParamSchema.safeParse({ id: req.params.id });
+    if (!paramValidation.success) {
+      throw new ValidationError(paramValidation.error.errors[0].message);
+    }
+
+    const { id } = paramValidation.data;
+    const { version } = req.params;
     const userId = req.user?.id;
 
     if (!userId) {
       throw new ValidationError('User ID is required');
     }
 
-    if (typeof targetVersion !== 'number' || targetVersion < 1) {
-      throw new ValidationError('targetVersion must be a positive integer');
+    // Parse and validate version from route parameter
+    const targetVersion = parseInt(version, 10);
+    if (isNaN(targetVersion) || targetVersion < 1) {
+      throw new ValidationError('Version must be a positive integer');
+    }
+
+    // Check if workflow exists and user has permission
+    const workflow = await prisma.workflow.findUnique({
+      where: { id },
+    });
+
+    if (!workflow) {
+      throw new NotFoundError('Workflow', id);
+    }
+
+    // Check if user is the creator or Admin
+    if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
+      throw new ForbiddenError('Only the creator or Admin can rollback this workflow');
     }
 
     const rolledBackWorkflow = await workflowService.rollbackWorkflow(

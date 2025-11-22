@@ -70,10 +70,15 @@ export const WorkflowsPage: React.FC = () => {
   };
 
   const getStatusChip = (workflow: Workflow) => {
-    if (workflow.isActive) {
-      return <Chip label="Active" color="success" size="small" icon={<CheckCircleIcon />} />;
-    }
-    return <Chip label="Draft" color="default" size="small" />;
+    const colorMap: Record<string, 'default' | 'success' | 'warning'> = {
+      Draft: 'default',
+      Published: 'success',
+      Archived: 'warning',
+    };
+    const color = colorMap[workflow.status] || 'default';
+    const icon = workflow.status === 'Published' ? <CheckCircleIcon /> : undefined;
+
+    return <Chip label={workflow.status} color={color} size="small" icon={icon} />;
   };
 
   return (

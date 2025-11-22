@@ -4,7 +4,7 @@
 
 import { prisma } from '../../src/utils/prisma';
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 
 /**
  * Clean up database before tests
@@ -12,13 +12,20 @@ import bcrypt from 'bcryptjs';
  */
 export async function cleanupDatabase() {
   // Delete in reverse order of dependencies
+  // CRITICAL: Delete child tables before parent tables to avoid foreign key violations
   await prisma.$transaction([
-    prisma.pCB.deleteMany(),
-    prisma.strapComponent.deleteMany(),
-    prisma.strap.deleteMany(),
+    // Delete tables that reference other tables first
+    prisma.auditLog.deleteMany(),
+    prisma.inventorySnapshot.deleteMany(),
+    prisma.standingInventoryAdjustment.deleteMany(),
+    prisma.standingInventory.deleteMany(),
+    prisma.inventoryAdjustment.deleteMany(),
+    prisma.finishedStrap.deleteMany(), // Must delete before straps (has FK to straps.uid)
+    prisma.pCB.deleteMany(), // Must delete before straps (has FK current_strap_id)
+    prisma.strap.deleteMany(), // Can delete after finishedStrap and PCB
+    prisma.workflowValidation.deleteMany(),
     prisma.workflow.deleteMany(),
     prisma.componentCompatibility.deleteMany(),
-    prisma.componentStock.deleteMany(),
     prisma.component.deleteMany(),
     prisma.order.deleteMany(),
     prisma.user.deleteMany(),
@@ -37,9 +44,9 @@ export async function createTestUser(
   const user = await prisma.user.create({
     data: {
       email,
-      password: hashedPassword,
+      passwordHash: hashedPassword,
       name: 'Test User',
-      role: 'operator',
+      role: 'Technician',
       isActive: true,
     },
   });
@@ -52,9 +59,9 @@ export async function createTestUser(
  */
 export function generateTestToken(userId: string): string {
   const payload = {
-    id: userId,
+    userId: userId,
     email: 'test@example.com',
-    role: 'operator',
+    role: 'Technician',
   };
 
   // Use the same secret as your app (you may need to adjust this)

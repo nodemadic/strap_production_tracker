@@ -242,7 +242,7 @@ export class PCBRepository extends BaseRepository<PCB> {
    * Optionally filtered by compatibility with given component IDs
    */
   async findAvailableWithCompatibility(
-    _componentIds?: string[],
+    componentIds?: string[],
     limit: number = 100,
     offset: number = 0,
     tx?: Prisma.TransactionClient
@@ -257,9 +257,10 @@ export class PCBRepository extends BaseRepository<PCB> {
       testStatus: 'Pass',
     };
 
-    // If component IDs provided, filter by compatibility
-    // Note: Compatibility filtering will be handled at service layer
-    // since it requires querying component_compatibility table
+    // If component IDs provided, filter by component
+    if (componentIds && componentIds.length > 0) {
+      where.componentId = { in: componentIds };
+    }
 
     return client.pCB.findMany({
       where,

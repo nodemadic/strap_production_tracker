@@ -216,7 +216,8 @@ export async function consumeStepResources(
   step: any,
   strapUid: string,
   consumptionOverrides: Record<string, number> | undefined,
-  tx: any
+  tx: any,
+  userId?: string
 ): Promise<void> {
   const requiredComponents = step.requiredComponents || [];
 
@@ -235,8 +236,9 @@ export async function consumeStepResources(
     }
 
     // Use SELECT FOR UPDATE to lock the row
-    const result = await tx.$queryRaw<{ id: string; current_stock: bigint }[]>`
-      SELECT id, current_stock
+    // Story 4.5.3 ISSUE 3: Include allocated_quantity in SELECT
+    const result = await tx.$queryRaw<{ id: string; current_stock: bigint; allocated_quantity: bigint }[]>`
+      SELECT id, current_stock, allocated_quantity
       FROM components
       WHERE id = ${componentId}
       FOR UPDATE
@@ -248,6 +250,8 @@ export async function consumeStepResources(
     }
 
     const currentStock = Number(component.current_stock);
+    const allocatedQuantity = Number(component.allocated_quantity);
+
     if (currentStock < quantity) {
       // Get component name for better error message
       const comp = await tx.component.findUnique({
@@ -260,11 +264,12 @@ export async function consumeStepResources(
       );
     }
 
-    // Decrement stock
+    // Decrement stock and deallocate (Story 4.5.3 ISSUE 3)
     await tx.component.update({
       where: { id: componentId },
       data: {
         currentStock: currentStock - quantity,
+        allocatedQuantity: Math.max(0, allocatedQuantity - quantity), // Deallocate the consumed quantity
         updatedAt: new Date(),
       },
     });
@@ -276,11 +281,11 @@ export async function consumeStepResources(
         adjustmentType: 'Consumption',
         previousQuantity: currentStock,
         newQuantity: currentStock - quantity,
-        quantity,
+        quantityChange: -quantity, // Negative for consumption
         reason: `Step completion for strap ${strapUid}`,
         relatedStrapId: strapUid,
         performedAt: new Date(),
-        performedBy: 'system', // Will be updated by controller to actual user
+        performedBy: userId || 'system', // Use provided userId or 'system'
       },
     });
   }
@@ -323,8 +328,9 @@ export async function revertStepConsumption(
     const quantity = Number(adjustment.quantity);
 
     // Use SELECT FOR UPDATE to lock the row
-    const result = await tx.$queryRaw<{ id: string; current_stock: bigint }[]>`
-      SELECT id, current_stock
+    // Story 4.5.3 ISSUE 3: Include allocated_quantity
+    const result = await tx.$queryRaw<{ id: string; current_stock: bigint; allocated_quantity: bigint }[]>`
+      SELECT id, current_stock, allocated_quantity
       FROM components
       WHERE id = ${componentId}
       FOR UPDATE
@@ -336,12 +342,14 @@ export async function revertStepConsumption(
     }
 
     const currentStock = Number(component.current_stock);
+    const allocatedQuantity = Number(component.allocated_quantity);
 
-    // Increment stock (revert consumption)
+    // Increment stock and re-allocate (Story 4.5.3 ISSUE 3: revert consumption)
     await tx.component.update({
       where: { id: componentId },
       data: {
         currentStock: currentStock + quantity,
+        allocatedQuantity: allocatedQuantity + quantity, // Re-allocate since we're reverting consumption
         updatedAt: new Date(),
       },
     });

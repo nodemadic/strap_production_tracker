@@ -41,7 +41,7 @@ export async function assignPCB(
     if (pcb.currentStrapId && assignment.forceScrap) {
       // Import dynamically to avoid circular dependency
       const { scrapStrap } = await import('./strap-scrap.service');
-      await scrapStrap(pcb.currentStrapId, 'PCB reassigned', false, userId, undefined, undefined, tx);
+      await scrapStrap(pcb.currentStrapId, 'PCB reassigned', false, userId, null, undefined, tx);
     }
 
     // Get strap for compatibility check
@@ -66,7 +66,7 @@ export async function assignPCB(
     }
 
     // Update PCB status and history
-    await pcbService.updateStatus(pcb.id, PCBStatus.Assigned, uid, userId, tx);
+    const updatedPcb = await pcbService.updateStatus(pcb.id, PCBStatus.Assigned, uid, userId, tx);
 
     // Update strap with PCB using relation connect syntax
     const updatedStrap = await client.strap.update({
@@ -90,7 +90,7 @@ export async function assignPCB(
       broadcastPCBAssigned(io, uid, pcb.id);
     }
 
-    return { strap: updatedStrap, pcb };
+    return { strap: updatedStrap, pcb: updatedPcb };
   } catch (error) {
     // Log full error details including message for Prisma errors
     logger.error('Error assigning PCB to strap', {

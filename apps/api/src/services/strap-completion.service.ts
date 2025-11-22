@@ -12,11 +12,13 @@ import {
   broadcastStrapCompleted,
   broadcastStrapQuarantined,
 } from './helpers/strap-websocket.helper';
+import { deallocateComponents } from './helpers/strap-inventory.helper';
 import {
   validateStrapNotCompleted,
   validateOnFinalStep,
   validateQualityCheck,
 } from './helpers/strap-validation.helper';
+import standingInventoryService from './standing-inventory.service';
 import type { Server as SocketIOServer } from 'socket.io';
 
 /**
@@ -70,8 +72,25 @@ export async function completeStrap(
       });
 
       // Calculate completion metrics (AC #6)
-      const { metricsService } = await import('./metrics.service');
-      const completionMetrics = await metricsService.calculateCompletionMetrics(updatedStrap);
+      let completionMetrics;
+      try {
+        const { metricsService } = await import('./metrics.service');
+        completionMetrics = await metricsService.calculateCompletionMetrics(updatedStrap);
+      } catch (metricsError) {
+        logger.warn('Failed to calculate completion metrics, using fallback', {
+          strapUid: uid,
+          error: metricsError instanceof Error ? metricsError.message : 'Unknown error',
+        });
+        // Fallback metrics if calculation fails
+        completionMetrics = {
+          totalDurationMs: updatedStrap.completedAt && updatedStrap.startedAt
+            ? new Date(updatedStrap.completedAt).getTime() - new Date(updatedStrap.startedAt).getTime()
+            : 0,
+          stepDurations: [],
+          resourcesConsumed: [],
+          bottleneckSteps: [],
+        };
+      }
 
       // Create FinishedStrap record (AC #3, #4)
       await tx.finishedStrap.create({
@@ -96,12 +115,78 @@ export async function completeStrap(
         });
       }
 
+      // Story 4.5.3 ISSUE 3: Deallocate remaining unconsumed components
+      // Get workflow and calculate unconsumed components
+      const workflowSnapshot = strap.workflowSnapshot as any;
+      // Handle both direct steps array and nested {steps: [...]} structure
+      const stepsData = workflowSnapshot?.steps;
+      const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
+
+      if (steps.length > 0) {
+        const unconsumedComponents: { componentId: string; quantity: number }[] = [];
+
+        // Check each step to find unconsumed components
+        for (const step of steps) {
+          const stepIndex = steps.indexOf(step);
+          // Only deallocate components from steps not yet executed or not consumed
+          if (stepIndex > strap.currentStepIndex) {
+            // This step was never reached, deallocate all its components
+            for (const req of step.requiredComponents || []) {
+              if (req.componentId) {
+                unconsumedComponents.push({
+                  componentId: req.componentId,
+                  quantity: req.quantity || 0,
+                });
+              }
+            }
+          } else {
+            // Step was executed, but check for non-consumed components
+            for (const req of step.requiredComponents || []) {
+              if (req.componentId && !req.consumeOnComplete) {
+                // Component was allocated but not consumed
+                unconsumedComponents.push({
+                  componentId: req.componentId,
+                  quantity: req.quantity || 0,
+                });
+              }
+            }
+          }
+        }
+
+        // Deallocate unconsumed components
+        if (unconsumedComponents.length > 0) {
+          await deallocateComponents(unconsumedComponents, tx);
+          logger.info('Deallocated unconsumed components on strap completion', {
+            strapUid: uid,
+            componentsCount: unconsumedComponents.length,
+          });
+        }
+      }
+
       logger.info('Strap completed successfully', {
         strapUid: uid,
         verifiedBy,
         completedAt: now,
         totalDuration: completionMetrics.totalDurationMs,
       });
+
+      // Story 4.5.4: Auto-increment standing inventory for Published workflows (AC #7)
+      // This happens after transaction commit to avoid blocking completion
+      if (updatedStrap.workflow?.status === 'Published') {
+        // Run async without awaiting to avoid blocking the completion response
+        standingInventoryService.autoIncrementOnCompletion(
+          updatedStrap.workflowId,
+          updatedStrap.size,
+          verifiedBy
+        ).catch(error => {
+          // Error is logged in the service, just log warning here
+          logger.warn('Failed to auto-increment standing inventory after strap completion', {
+            strapUid: uid,
+            workflowId: updatedStrap.workflowId,
+            error: error instanceof Error ? error.message : 'Unknown error'
+          });
+        });
+      }
 
       return { updatedStrap, completionMetrics };
     });

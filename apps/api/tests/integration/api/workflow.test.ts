@@ -746,7 +746,7 @@ describe('Workflow Management API', () => {
       });
       testComponent2Id = component2.id;
 
-      // Create workflow with resource consumption
+      // Create workflow with resource consumption (using realistic conditions like actual workflows)
       const workflowData = {
         name: 'Test Consumption Workflow',
         productLine: validWorkflowData.productLine,
@@ -780,7 +780,7 @@ describe('Workflow Management API', () => {
             requiredComponents: [],
             conditionalComponents: [
               {
-                condition: 'productLine == "Respiration"',
+                condition: 'size == "large"',
                 componentId: testComponent1Id,
                 quantity: 3,
                 consumeOnComplete: true,
@@ -823,7 +823,7 @@ describe('Workflow Management API', () => {
       const response = await request(app)
         .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
         .set('Authorization', `Bearer ${engineerToken}`)
-        .send({ parameters: { quantity: 3 } })
+        .send({ parameters: { quantity: 3, size: 'small' } })
         .expect(200);
 
       expect(response.body).toHaveProperty('totalComponents');
@@ -843,28 +843,28 @@ describe('Workflow Management API', () => {
       expect(comp2.sufficient).toBe(true);
     });
 
-    it('should preview consumption with conditional components', async () => {
+    it('should preview consumption with conditional components when condition is met', async () => {
       const response = await request(app)
         .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
         .set('Authorization', `Bearer ${engineerToken}`)
-        .send({ parameters: { quantity: 3, productLine: 'Respiration' } })
+        .send({ parameters: { quantity: 3, size: 'large' } })
         .expect(200);
 
       const comp1 = response.body.totalComponents.find((c: any) => c.componentId === testComponent1Id);
       expect(comp1).toBeDefined();
-      expect(comp1.plannedQuantity).toBe(8); // 5 (fixed) + 3 (conditional)
+      expect(comp1.plannedQuantity).toBe(8); // 5 (fixed) + 3 (conditional for size=large)
     });
 
     it('should exclude conditional components when condition not met', async () => {
       const response = await request(app)
         .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
         .set('Authorization', `Bearer ${engineerToken}`)
-        .send({ parameters: { quantity: 3, productLine: 'Blast' } })
+        .send({ parameters: { quantity: 3, size: 'small' } })
         .expect(200);
 
       const comp1 = response.body.totalComponents.find((c: any) => c.componentId === testComponent1Id);
       expect(comp1).toBeDefined();
-      expect(comp1.plannedQuantity).toBe(5); // Only fixed quantity, no conditional
+      expect(comp1.plannedQuantity).toBe(5); // Only fixed quantity, no conditional (size != large)
     });
 
     it('should identify insufficient inventory', async () => {
@@ -877,7 +877,7 @@ describe('Workflow Management API', () => {
       const response = await request(app)
         .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
         .set('Authorization', `Bearer ${engineerToken}`)
-        .send({ parameters: { quantity: 3 } })
+        .send({ parameters: { quantity: 3, size: 'small' } })
         .expect(200);
 
       expect(response.body.hasSufficientInventory).toBe(false);
@@ -904,7 +904,7 @@ describe('Workflow Management API', () => {
       await request(app)
         .post(`/api/v1/workflows/${testWorkflowId}/preview-consumption`)
         .set('Authorization', `Bearer ${technicianToken}`)
-        .send({ parameters: { quantity: 1 } })
+        .send({ parameters: { quantity: 1, size: 'small' } })
         .expect(200);
     });
   });
