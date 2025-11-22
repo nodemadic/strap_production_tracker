@@ -10,8 +10,8 @@ import { createTestUser, generateTestToken, cleanupDatabase } from '../helpers';
 import { StrapStatus, StepType } from '@strap-tracker/shared/src/types';
 import { PCBStatus } from '@prisma/client';
 
-// Import the app from the server file
-const app = require('../../../src/server').app;
+// Import the app
+import app from '../../../src/app';
 
 describe('PCB Assignment Integration Tests', () => {
   let authToken: string;

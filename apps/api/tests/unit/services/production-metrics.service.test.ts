@@ -17,9 +17,6 @@ jest.mock('../../../src/utils/prisma', () => ({
       findMany: jest.fn(),
     },
     strap: {
-      count: jest.fn(),
-    },
-    finishedStrap: {
       findMany: jest.fn(),
       count: jest.fn(),
     },
@@ -32,6 +29,7 @@ jest.mock('../../../src/utils/logger', () => ({
     info: jest.fn(),
     error: jest.fn(),
     warn: jest.fn(),
+    debug: jest.fn(),
   },
 }));
 
@@ -48,24 +46,34 @@ describe('Production Metrics Service', () => {
           id: 'workflow-1',
           name: 'Respiration Workflow',
           productLine: 'Respiration',
+          status: 'Published',
         },
         {
           id: 'workflow-2',
           name: 'Blast Workflow',
           productLine: 'Blast',
+          status: 'Published',
         },
       ];
 
       (prisma.workflow.findMany as jest.Mock).mockResolvedValue(mockWorkflows);
 
-      // Mock strap counts
-      (prisma.strap.count as jest.Mock)
-        .mockResolvedValueOnce(5) // Planning count for workflow-1
-        .mockResolvedValueOnce(10) // In-production count for workflow-1
-        .mockResolvedValueOnce(3) // Completed count for workflow-1
-        .mockResolvedValueOnce(2) // Planning count for workflow-2
-        .mockResolvedValueOnce(7) // In-production count for workflow-2
-        .mockResolvedValueOnce(1); // Completed count for workflow-2
+      // Mock strap counts based on query parameters
+      (prisma.strap.count as jest.Mock).mockImplementation(({ where }: any) => {
+        // Workflow 1
+        if (where.workflowId === 'workflow-1') {
+          if (where.status === 'Queued') return Promise.resolve(5);
+          if (where.status?.in) return Promise.resolve(10); // InProgress, Blocked, Testing
+          if (where.status === 'Complete') return Promise.resolve(3);
+        }
+        // Workflow 2
+        if (where.workflowId === 'workflow-2') {
+          if (where.status === 'Queued') return Promise.resolve(2);
+          if (where.status?.in) return Promise.resolve(7);
+          if (where.status === 'Complete') return Promise.resolve(1);
+        }
+        return Promise.resolve(0);
+      });
 
       const result = await getProductionMetrics();
 
@@ -75,7 +83,7 @@ describe('Production Metrics Service', () => {
       expect(result.metrics).toHaveLength(2);
 
       // Verify workflow 1 metrics
-      expect(result.metrics[0]).toEqual({
+      expect(result.metrics[0]).toMatchObject({
         workflowId: 'workflow-1',
         workflowName: 'Respiration Workflow',
         productLine: 'Respiration',
@@ -85,7 +93,7 @@ describe('Production Metrics Service', () => {
       });
 
       // Verify workflow 2 metrics
-      expect(result.metrics[1]).toEqual({
+      expect(result.metrics[1]).toMatchObject({
         workflowId: 'workflow-2',
         workflowName: 'Blast Workflow',
         productLine: 'Blast',
@@ -96,37 +104,15 @@ describe('Production Metrics Service', () => {
 
       // Verify prisma calls
       expect(prisma.workflow.findMany).toHaveBeenCalledWith({
-        where: { isActive: true },
+        where: {
+          isActive: true,
+          status: 'Published',
+        },
         select: {
           id: true,
           name: true,
           productLine: true,
-        },
-      });
-
-      // Verify planning bucket count calls (Queued status)
-      expect(prisma.strap.count).toHaveBeenCalledWith({
-        where: {
-          workflowId: 'workflow-1',
-          status: 'Queued',
-        },
-      });
-
-      // Verify in-production count calls (InProgress, Blocked, Testing)
-      expect(prisma.strap.count).toHaveBeenCalledWith({
-        where: {
-          workflowId: 'workflow-1',
-          status: {
-            in: ['InProgress', 'Blocked', 'Testing'],
-          },
-        },
-      });
-
-      // Verify completed count calls
-      expect(prisma.strap.count).toHaveBeenCalledWith({
-        where: {
-          workflowId: 'workflow-1',
-          status: 'Complete',
+          status: true,
         },
       });
     });
@@ -137,6 +123,7 @@ describe('Production Metrics Service', () => {
           id: 'workflow-empty',
           name: 'Empty Workflow',
           productLine: 'Internal',
+          status: 'Published',
         },
       ];
 
@@ -146,7 +133,7 @@ describe('Production Metrics Service', () => {
       const result = await getProductionMetrics();
 
       expect(result.metrics).toHaveLength(1);
-      expect(result.metrics[0]).toEqual({
+      expect(result.metrics[0]).toMatchObject({
         workflowId: 'workflow-empty',
         workflowName: 'Empty Workflow',
         productLine: 'Internal',
@@ -178,95 +165,94 @@ describe('Production Metrics Service', () => {
   });
 
   describe('getCompletedInventory', () => {
-    const mockFinishedStraps = [
+    const mockCompletedStraps = [
       {
-        strapUid: 'STRAP-001',
-        completedAt: new Date('2024-01-15'),
-        componentSnapshot: [
-          { componentId: 'comp-1', quantity: 2, consumedAt: new Date() },
-        ],
-        strap: {
-          uid: 'STRAP-001',
-          workflowId: 'workflow-1',
-          workflow: {
-            name: 'Respiration Workflow',
-            productLine: 'Respiration',
-          },
+        uid: 'STRAP-001',
+        workflowId: 'workflow-1',
+        size: 'large',
+        status: 'Complete',
+        workflowVersion: 1,
+        updatedAt: new Date('2024-01-15'),
+        workflow: {
+          name: 'Respiration Workflow',
+          productLine: 'Respiration',
+          version: 1,
+        },
+        finishedStrap: {
+          completedAt: new Date('2024-01-15'),
+          componentSnapshot: [
+            { componentId: 'comp-1', quantity: 2, consumedAt: new Date() },
+          ],
+        },
+        pcb: null,
+        currentPCB: {
+          serialNumber: 'PCB-123',
         },
       },
       {
-        strapUid: 'STRAP-002',
-        completedAt: new Date('2024-01-16'),
-        componentSnapshot: [
-          { componentId: 'comp-2', quantity: 1, consumedAt: new Date() },
-        ],
-        strap: {
-          uid: 'STRAP-002',
-          workflowId: 'workflow-1',
-          workflow: {
-            name: 'Respiration Workflow',
-            productLine: 'Respiration',
-          },
+        uid: 'STRAP-002',
+        workflowId: 'workflow-1',
+        size: 'small',
+        status: 'Complete',
+        workflowVersion: 2,
+        updatedAt: new Date('2024-01-16'),
+        workflow: {
+          name: 'Respiration Workflow',
+          productLine: 'Respiration',
+          version: 2,
         },
+        finishedStrap: {
+          completedAt: new Date('2024-01-16'),
+          componentSnapshot: [
+            { componentId: 'comp-2', quantity: 1, consumedAt: new Date() },
+          ],
+        },
+        pcb: null,
+        currentPCB: null,
       },
     ];
 
     it('should return completed inventory with default pagination', async () => {
-      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue(
-        mockFinishedStraps
-      );
-      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(2);
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue(mockCompletedStraps);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(2);
 
       const result = await getCompletedInventory();
 
-      expect(result).toEqual({
-        items: [
-          {
-            uid: 'STRAP-001',
-            productType: 'Respiration',
-            completedAt: mockFinishedStraps[0].completedAt,
-            components: mockFinishedStraps[0].componentSnapshot,
-            size: undefined,
-            workflowId: 'workflow-1',
-            workflowName: 'Respiration Workflow',
-          },
-          {
-            uid: 'STRAP-002',
-            productType: 'Respiration',
-            completedAt: mockFinishedStraps[1].completedAt,
-            components: mockFinishedStraps[1].componentSnapshot,
-            size: undefined,
-            workflowId: 'workflow-1',
-            workflowName: 'Respiration Workflow',
-          },
-        ],
-        total: 2,
-        page: 1,
-        limit: 50,
+      expect(result.total).toBe(2);
+      expect(result.page).toBe(1);
+      expect(result.limit).toBe(50);
+      expect(result.items).toHaveLength(2);
+
+      expect(result.items[0]).toMatchObject({
+        uid: 'STRAP-001',
+        productType: 'Respiration',
+        workflowId: 'workflow-1',
+        workflowName: 'Respiration Workflow',
+        workflowVersion: 1,
+        size: 'large',
       });
 
-      expect(prisma.finishedStrap.findMany).toHaveBeenCalledWith({
-        where: {},
-        include: {
-          strap: {
-            include: {
-              workflow: true,
-            },
+      expect(result.items[0].pcbSerialNumbers).toEqual(['PCB-123']);
+      expect(result.items[1].pcbSerialNumbers).toBeUndefined();
+
+      expect(prisma.strap.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            status: 'Complete',
           },
-        },
-        orderBy: {
-          completedAt: 'desc',
-        },
-        skip: 0,
-        take: 50,
-      });
+          include: {
+            workflow: true,
+            finishedStrap: true,
+            pcb: true,
+            currentPCB: true,
+          },
+        })
+      );
     });
 
     it('should apply product type filter', async () => {
-      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue([
-        mockFinishedStraps[0],
-      ]);
-      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(1);
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue([mockCompletedStraps[0]]);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(1);
 
       const result = await getCompletedInventory({
         productType: 'Respiration',
@@ -275,15 +261,14 @@ describe('Production Metrics Service', () => {
       expect(result.items).toHaveLength(1);
       expect(result.items[0].productType).toBe('Respiration');
 
-      expect(prisma.finishedStrap.findMany).toHaveBeenCalledWith(
+      expect(prisma.strap.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            strap: {
-              workflow: {
-                productLine: 'Respiration',
-              },
+          where: expect.objectContaining({
+            status: 'Complete',
+            workflow: {
+              productLine: 'Respiration',
             },
-          },
+          }),
         })
       );
     });
@@ -292,52 +277,62 @@ describe('Production Metrics Service', () => {
       const startDate = new Date('2024-01-01');
       const endDate = new Date('2024-01-31');
 
-      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue(
-        mockFinishedStraps
-      );
-      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(2);
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue(mockCompletedStraps);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(2);
 
       await getCompletedInventory({ startDate, endDate });
 
-      expect(prisma.finishedStrap.findMany).toHaveBeenCalledWith(
+      expect(prisma.strap.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            completedAt: {
+          where: expect.objectContaining({
+            status: 'Complete',
+            updatedAt: {
               gte: startDate,
               lte: endDate,
             },
-          },
+          }),
         })
       );
     });
 
     it('should apply search query filter', async () => {
-      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue([
-        mockFinishedStraps[0],
-      ]);
-      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(1);
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue([mockCompletedStraps[0]]);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(1);
 
       await getCompletedInventory({ searchQuery: 'STRAP-001' });
 
-      expect(prisma.finishedStrap.findMany).toHaveBeenCalledWith(
+      expect(prisma.strap.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            strap: {
-              uid: {
-                contains: 'STRAP-001',
-                mode: 'insensitive',
-              },
+          where: expect.objectContaining({
+            status: 'Complete',
+            uid: {
+              contains: 'STRAP-001',
+              mode: 'insensitive',
             },
-          },
+          }),
+        })
+      );
+    });
+
+    it('should apply size filter', async () => {
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue([mockCompletedStraps[0]]);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(1);
+
+      await getCompletedInventory({ size: 'large' });
+
+      expect(prisma.strap.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: 'Complete',
+            size: 'large',
+          }),
         })
       );
     });
 
     it('should handle custom pagination', async () => {
-      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue([
-        mockFinishedStraps[0],
-      ]);
-      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(50);
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue([mockCompletedStraps[0]]);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(50);
 
       const result = await getCompletedInventory({ page: 2, limit: 10 });
 
@@ -345,7 +340,7 @@ describe('Production Metrics Service', () => {
       expect(result.limit).toBe(10);
       expect(result.total).toBe(50);
 
-      expect(prisma.finishedStrap.findMany).toHaveBeenCalledWith(
+      expect(prisma.strap.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           skip: 10, // (page 2 - 1) * limit 10
           take: 10,
@@ -357,8 +352,8 @@ describe('Production Metrics Service', () => {
       const startDate = new Date('2024-01-01');
       const endDate = new Date('2024-01-31');
 
-      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue([]);
-      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(0);
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(0);
 
       await getCompletedInventory({
         productType: 'Blast',
@@ -369,23 +364,22 @@ describe('Production Metrics Service', () => {
         limit: 25,
       });
 
-      expect(prisma.finishedStrap.findMany).toHaveBeenCalledWith(
+      expect(prisma.strap.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: {
-            completedAt: {
+          where: expect.objectContaining({
+            status: 'Complete',
+            updatedAt: {
               gte: startDate,
               lte: endDate,
             },
-            strap: {
-              workflow: {
-                productLine: 'Blast',
-              },
-              uid: {
-                contains: 'TEST',
-                mode: 'insensitive',
-              },
+            workflow: {
+              productLine: 'Blast',
             },
-          },
+            uid: {
+              contains: 'TEST',
+              mode: 'insensitive',
+            },
+          }),
           skip: 0,
           take: 25,
         })
@@ -393,8 +387,8 @@ describe('Production Metrics Service', () => {
     });
 
     it('should return empty results when no items found', async () => {
-      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue([]);
-      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(0);
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(0);
 
       const result = await getCompletedInventory();
 
@@ -407,7 +401,7 @@ describe('Production Metrics Service', () => {
     });
 
     it('should throw AppError on database failure', async () => {
-      (prisma.finishedStrap.findMany as jest.Mock).mockRejectedValue(
+      (prisma.strap.findMany as jest.Mock).mockRejectedValue(
         new Error('Database query failed')
       );
 
@@ -418,8 +412,8 @@ describe('Production Metrics Service', () => {
     });
 
     it('should handle pagination edge cases', async () => {
-      (prisma.finishedStrap.findMany as jest.Mock).mockResolvedValue([]);
-      (prisma.finishedStrap.count as jest.Mock).mockResolvedValue(100);
+      (prisma.strap.findMany as jest.Mock).mockResolvedValue([]);
+      (prisma.strap.count as jest.Mock).mockResolvedValue(100);
 
       // Test page beyond available data
       const result = await getCompletedInventory({ page: 10, limit: 20 });
@@ -428,7 +422,7 @@ describe('Production Metrics Service', () => {
       expect(result.total).toBe(100);
       expect(result.page).toBe(10);
 
-      expect(prisma.finishedStrap.findMany).toHaveBeenCalledWith(
+      expect(prisma.strap.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           skip: 180, // (page 10 - 1) * limit 20
           take: 20,

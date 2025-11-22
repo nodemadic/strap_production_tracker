@@ -18,12 +18,14 @@ describe('Production API', () => {
   let testWorkflow2: any;
   let completedStraps: any[];
 
-  beforeEach(async () => {
-    // Create test users
+  beforeAll(async () => {
+    // Create test users (use upsert for idempotency)
     const passwordHash = await bcrypt.hash('Test123!', 10);
 
-    engineerUser = await prisma.user.create({
-      data: {
+    engineerUser = await prisma.user.upsert({
+      where: { email: 'engineer-production-test@example.com' },
+      update: {},
+      create: {
         email: 'engineer-production-test@example.com',
         name: 'Engineer User',
         passwordHash,
@@ -32,8 +34,10 @@ describe('Production API', () => {
       },
     });
 
-    technicianUser = await prisma.user.create({
-      data: {
+    technicianUser = await prisma.user.upsert({
+      where: { email: 'technician-production-test@example.com' },
+      update: {},
+      create: {
         email: 'technician-production-test@example.com',
         name: 'Technician User',
         passwordHash,
@@ -52,7 +56,9 @@ describe('Production API', () => {
       .post('/api/v1/auth/login')
       .send({ email: 'technician-production-test@example.com', password: 'Test123!' });
     technicianToken = technicianRes.body.token;
+  });
 
+  beforeEach(async () => {
     // Create test workflows
     testWorkflow1 = await prisma.workflow.create({
       data: {
@@ -60,6 +66,7 @@ describe('Production API', () => {
         version: 1,
         productLine: 'Respiration',
         description: 'Test workflow 1 for production metrics',
+        status: 'Published',
         isActive: true,
         isDefault: false,
         createdBy: engineerUser.id,
@@ -90,6 +97,7 @@ describe('Production API', () => {
         version: 1,
         productLine: 'Blast',
         description: 'Test workflow 2 for production metrics',
+        status: 'Published',
         isActive: true,
         isDefault: false,
         createdBy: engineerUser.id,
@@ -218,8 +226,19 @@ describe('Production API', () => {
 
       // Create FinishedStrap entries for completed straps
       if (strapData.status === 'Complete') {
-        await prisma.finishedStrap.create({
-          data: {
+        await prisma.finishedStrap.upsert({
+          where: { strapUid: strap.uid },
+          update: {
+            completedAt: strap.completedAt!,
+            qualityVerifiedBy: engineerUser.id,
+            completionMetrics: {
+              totalDurationMs: 86400000,
+              stepsCompleted: 2,
+            },
+            componentSnapshot: strap.components || [],
+            isAvailableForOrders: true,
+          },
+          create: {
             strapUid: strap.uid,
             completedAt: strap.completedAt!,
             qualityVerifiedBy: engineerUser.id,
@@ -227,7 +246,7 @@ describe('Production API', () => {
               totalDurationMs: 86400000,
               stepsCompleted: 2,
             },
-            componentSnapshot: strap.components,
+            componentSnapshot: strap.components || [],
             isAvailableForOrders: true,
           },
         });
@@ -237,7 +256,25 @@ describe('Production API', () => {
   });
 
   afterEach(async () => {
-    await cleanupDatabase();
+    // Cleanup workflows and straps created in beforeEach
+    await prisma.strap.deleteMany({
+      where: {
+        OR: [
+          { workflowId: testWorkflow1?.id },
+          { workflowId: testWorkflow2?.id },
+        ],
+      },
+    });
+    if (testWorkflow1) await prisma.workflow.delete({ where: { id: testWorkflow1.id } }).catch(() => {});
+    if (testWorkflow2) await prisma.workflow.delete({ where: { id: testWorkflow2.id } }).catch(() => {});
+  });
+
+  afterAll(async () => {
+    // Cleanup users
+    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } }).catch(() => {});
+    if (technicianUser) await prisma.user.delete({ where: { id: technicianUser.id } }).catch(() => {});
+
+    await prisma.$disconnect();
   });
 
   describe('GET /api/v1/production/metrics', () => {

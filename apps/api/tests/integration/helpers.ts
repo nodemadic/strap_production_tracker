@@ -4,7 +4,7 @@
 
 import { prisma } from '../../src/utils/prisma';
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcryptjs';
+import bcrypt from 'bcrypt';
 
 /**
  * Clean up database before tests
@@ -14,11 +14,9 @@ export async function cleanupDatabase() {
   // Delete in reverse order of dependencies
   await prisma.$transaction([
     prisma.pCB.deleteMany(),
-    prisma.strapComponent.deleteMany(),
     prisma.strap.deleteMany(),
     prisma.workflow.deleteMany(),
     prisma.componentCompatibility.deleteMany(),
-    prisma.componentStock.deleteMany(),
     prisma.component.deleteMany(),
     prisma.order.deleteMany(),
     prisma.user.deleteMany(),
@@ -37,9 +35,9 @@ export async function createTestUser(
   const user = await prisma.user.create({
     data: {
       email,
-      password: hashedPassword,
+      passwordHash: hashedPassword,
       name: 'Test User',
-      role: 'operator',
+      role: 'Technician',
       isActive: true,
     },
   });
@@ -52,9 +50,9 @@ export async function createTestUser(
  */
 export function generateTestToken(userId: string): string {
   const payload = {
-    id: userId,
+    userId: userId,
     email: 'test@example.com',
-    role: 'operator',
+    role: 'Technician',
   };
 
   // Use the same secret as your app (you may need to adjust this)

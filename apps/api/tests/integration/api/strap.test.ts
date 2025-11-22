@@ -22,12 +22,14 @@ describe('Strap/Kanban API', () => {
   let testWorkflow: any;
   let testStraps: any[];
 
-  beforeEach(async () => {
-    // Create test users
+  beforeAll(async () => {
+    // Create test users (use upsert for idempotency)
     const passwordHash = await bcrypt.hash('Test123!', 10);
 
-    engineerUser = await prisma.user.create({
-      data: {
+    engineerUser = await prisma.user.upsert({
+      where: { email: 'engineer-strap-test@example.com' },
+      update: {},
+      create: {
         email: 'engineer-strap-test@example.com',
         name: 'Engineer User',
         passwordHash,
@@ -36,8 +38,10 @@ describe('Strap/Kanban API', () => {
       },
     });
 
-    technicianUser = await prisma.user.create({
-      data: {
+    technicianUser = await prisma.user.upsert({
+      where: { email: 'technician-strap-test@example.com' },
+      update: {},
+      create: {
         email: 'technician-strap-test@example.com',
         name: 'Technician User',
         passwordHash,
@@ -46,8 +50,10 @@ describe('Strap/Kanban API', () => {
       },
     });
 
-    adminUser = await prisma.user.create({
-      data: {
+    adminUser = await prisma.user.upsert({
+      where: { email: 'admin-strap-test@example.com' },
+      update: {},
+      create: {
         email: 'admin-strap-test@example.com',
         name: 'Admin User',
         passwordHash,
@@ -56,8 +62,10 @@ describe('Strap/Kanban API', () => {
       },
     });
 
-    orderMgmtUser = await prisma.user.create({
-      data: {
+    orderMgmtUser = await prisma.user.upsert({
+      where: { email: 'ordermgmt-strap-test@example.com' },
+      update: {},
+      create: {
         email: 'ordermgmt-strap-test@example.com',
         name: 'Order Management User',
         passwordHash,
@@ -86,7 +94,9 @@ describe('Strap/Kanban API', () => {
       .post('/api/v1/auth/login')
       .send({ email: 'ordermgmt-strap-test@example.com', password: 'Test123!' });
     orderMgmtToken = orderMgmtRes.body.token;
+  });
 
+  beforeEach(async () => {
     // Create test workflow
     testWorkflow = await prisma.workflow.create({
       data: {
@@ -208,7 +218,34 @@ describe('Strap/Kanban API', () => {
   });
 
   afterEach(async () => {
-    await cleanupDatabase();
+    // Cleanup workflows and straps created in beforeEach (FK-safe order)
+    await prisma.strap.deleteMany({
+      where: { workflowId: testWorkflow?.id },
+    });
+    if (testWorkflow) {
+      await prisma.workflow.delete({ where: { id: testWorkflow.id } }).catch(() => {});
+    }
+    // Cleanup any test components and their PCBs (delete PCBs first due to FK)
+    await prisma.pCB.deleteMany({
+      where: {
+        component: { sku: { startsWith: 'TEST-COMP-' } },
+      },
+    });
+    await prisma.component.deleteMany({
+      where: {
+        sku: { startsWith: 'TEST-COMP-' },
+      },
+    });
+  });
+
+  afterAll(async () => {
+    // Cleanup users
+    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } }).catch(() => {});
+    if (technicianUser) await prisma.user.delete({ where: { id: technicianUser.id } }).catch(() => {});
+    if (adminUser) await prisma.user.delete({ where: { id: adminUser.id } }).catch(() => {});
+    if (orderMgmtUser) await prisma.user.delete({ where: { id: orderMgmtUser.id } }).catch(() => {});
+
+    await prisma.$disconnect();
   });
 
   describe('GET /api/v1/straps/kanban/:workflowId', () => {

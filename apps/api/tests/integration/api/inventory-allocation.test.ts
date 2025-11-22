@@ -4,9 +4,9 @@
  */
 
 import request from 'supertest';
-import { app } from '../../../src';
+import bcrypt from 'bcrypt';
+import app from '../../../src';
 import { prisma } from '../../../src/utils/prisma';
-import { generateAuthToken } from '../../helpers/auth';
 import { ComponentCategory, StrapStatus } from '@prisma/client';
 
 describe('Inventory Allocation Integration', () => {
@@ -16,19 +16,25 @@ describe('Inventory Allocation Integration', () => {
   let testComponents: any[] = [];
 
   beforeAll(async () => {
-    // Create test user
-    testUser = await prisma.user.create({
-      data: {
+    // Upsert test user (create or update if exists)
+    const passwordHash = await bcrypt.hash('Test123!', 10);
+    testUser = await prisma.user.upsert({
+      where: { email: 'allocation.test@example.com' },
+      update: {},
+      create: {
         email: 'allocation.test@example.com',
-        passwordHash: 'hashed',
+        name: 'Allocation Test',
+        passwordHash,
         role: 'Admin',
-        firstName: 'Allocation',
-        lastName: 'Test',
         isActive: true,
       },
     });
 
-    authToken = generateAuthToken(testUser);
+    // Get auth token via login
+    const loginRes = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'allocation.test@example.com', password: 'Test123!' });
+    authToken = loginRes.body.token;
 
     // Create test components with initial stock
     testComponents = await Promise.all([
@@ -59,6 +65,7 @@ describe('Inventory Allocation Integration', () => {
       data: {
         name: 'Allocation Test Workflow',
         description: 'Workflow for testing inventory allocation',
+        productLine: 'Test',
         version: 1,
         isActive: true,
         steps: {
@@ -66,6 +73,7 @@ describe('Inventory Allocation Integration', () => {
             {
               id: 'step-1',
               name: 'Assembly',
+              type: 'ResourceConsumption',
               description: 'Assemble components',
               requiredComponents: [
                 {
@@ -89,24 +97,40 @@ describe('Inventory Allocation Integration', () => {
           ],
         },
         createdBy: testUser.id,
-        isArchived: false,
       },
     });
   });
 
   afterAll(async () => {
-    // Clean up test data
+    // Clean up test data in FK-safe order
+    // Delete inventory adjustments first (references components and straps)
+    await prisma.inventoryAdjustment.deleteMany({
+      where: {
+        OR: [
+          { componentId: { in: testComponents.map((c) => c.id) } },
+          { relatedStrap: { workflowId: testWorkflow.id } },
+        ],
+      },
+    });
+
+    // Delete straps
     await prisma.strap.deleteMany({
       where: { workflowId: testWorkflow.id },
     });
+
+    // Delete workflow
     await prisma.workflow.delete({
       where: { id: testWorkflow.id },
     });
+
+    // Delete components
     await prisma.component.deleteMany({
       where: {
         id: { in: testComponents.map((c) => c.id) },
       },
     });
+
+    // Delete user
     await prisma.user.delete({
       where: { id: testUser.id },
     });
@@ -130,6 +154,9 @@ describe('Inventory Allocation Integration', () => {
           size: 'M',
         });
 
+      if (response.status !== 201) {
+        console.log('Strap creation failed:', response.status, response.body);
+      }
       expect(response.status).toBe(201);
       const strapUid = response.body.uid;
 
@@ -170,7 +197,7 @@ describe('Inventory Allocation Integration', () => {
         });
 
       expect(response.status).toBe(400);
-      expect(response.body.error).toContain('Insufficient inventory');
+      expect(response.body.error.message).toContain('Insufficient inventory');
 
       // Verify allocation didn't change
       const component = await prisma.component.findUnique({
@@ -234,7 +261,7 @@ describe('Inventory Allocation Integration', () => {
           uid: `TEST-${Date.now()}`,
           workflowId: testWorkflow.id,
           workflowVersion: 1,
-          workflowSnapshot: testWorkflow.steps,
+          workflowSnapshot: testWorkflow as any, // Full workflow snapshot
           currentStepIndex: 0,
           status: StrapStatus.InProgress,
           priority: 'Normal',
@@ -278,6 +305,9 @@ describe('Inventory Allocation Integration', () => {
         .set('Authorization', `Bearer ${authToken}`)
         .send({});
 
+      if (response.status !== 200) {
+        console.log('Complete step failed:', response.status, response.body);
+      }
       expect(response.status).toBe(200);
 
       // Check that allocation was decremented

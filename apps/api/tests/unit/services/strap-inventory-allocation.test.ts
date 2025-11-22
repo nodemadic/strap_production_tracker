@@ -128,11 +128,12 @@ describe('Strap Inventory Allocation Helper', () => {
       expect(result.available).toBe(true);
       expect(result.missing).toBeUndefined();
 
-      // Verify the query includes allocated_quantity
+      // Verify the query includes allocated_quantity and FOR UPDATE
+      // Template literals split the query into an array at parameter positions
       const queryCall = (mockTx.$queryRaw as jest.Mock).mock.calls[0][0];
-      const queryString = queryCall[0];
-      expect(queryString).toContain('allocated_quantity');
-      expect(queryString).toContain('FOR UPDATE');
+      const fullQuery = queryCall.join(' '); // Join all parts to check full query
+      expect(fullQuery).toContain('allocated_quantity');
+      expect(fullQuery).toContain('FOR UPDATE');
     });
 
     it('should calculate availability correctly in transaction', async () => {
