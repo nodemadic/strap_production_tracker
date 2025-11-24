@@ -8,7 +8,16 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ValidationHistory } from '@/components/workflow/ValidationHistory';
 import type { ValidationHistoryEntry } from '@shared/types/workflow';
 
-describe('ValidationHistory', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('ValidationHistory', () => {
   const mockOnRefresh = vi.fn();
   const mockOnViewDetails = vi.fn();
   const mockOnExport = vi.fn();

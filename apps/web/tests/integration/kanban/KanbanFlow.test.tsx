@@ -131,7 +131,16 @@ const mockWorkflow: Workflow = {
   updatedAt: new Date('2025-10-20T10:00:00Z'),
 };
 
-describe('Kanban Board Integration Flow', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('Kanban Board Integration Flow', () => {
   beforeEach(() => {
     server.listen({ onUnhandledRequest: 'bypass' });
     vi.clearAllMocks();

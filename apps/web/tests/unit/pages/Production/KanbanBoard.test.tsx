@@ -54,10 +54,20 @@ vi.mock('../../../../src/stores/kanbanStore', () => ({
 }));
 
 // Mock authStore
+const mockAuthState = {
+  user: { id: 'user-1', email: 'test@test.com', name: 'Test User', role: 'Technician' },
+  token: 'mock-token-12345',
+  isAuthenticated: true,
+  setAuth: vi.fn(),
+  logout: vi.fn(),
+  setToken: vi.fn(),
+};
+
 vi.mock('../../../../src/stores/authStore', () => ({
-  useAuthStore: vi.fn(() => ({
-    user: { id: 'user-1', email: 'test@test.com', name: 'Test User', role: 'Technician' },
-  })),
+  useAuthStore: Object.assign(
+    vi.fn(() => mockAuthState),
+    { getState: () => mockAuthState }
+  ),
 }));
 
 // Mock useKanbanWebSocket hook
@@ -65,7 +75,16 @@ vi.mock('../../../../src/hooks/useKanbanWebSocket', () => ({
   useKanbanWebSocket: vi.fn(),
 }));
 
-describe('KanbanBoard', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('KanbanBoard', () => {
   const mockWorkflow: Workflow = {
     id: 'workflow-1',
     name: 'Respiration Assembly',

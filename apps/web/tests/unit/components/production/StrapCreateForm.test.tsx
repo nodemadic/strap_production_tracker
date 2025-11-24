@@ -16,7 +16,16 @@ vi.mock('../../../../src/stores/kanbanStore', () => ({
   useKanbanStore: vi.fn(),
 }));
 
-describe('StrapCreateForm', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('StrapCreateForm', () => {
   const mockWorkflows: Workflow[] = [
     {
       id: '550e8400-e29b-41d4-a716-446655440001',

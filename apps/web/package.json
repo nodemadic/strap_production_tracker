@@ -54,6 +54,8 @@
     "eslint-plugin-react-refresh": "^0.4.5",
     "@types/expr-eval": "^1.1.2",
     "msw": "^2.0.0",
-    "@vitest/coverage-v8": "^1.2.0"
+    "@vitest/coverage-v8": "^1.2.0",
+    "jest-axe": "^8.0.0",
+    "@types/jest-axe": "^3.5.9"
   }
 }

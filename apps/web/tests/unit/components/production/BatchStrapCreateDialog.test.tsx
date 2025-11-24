@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BatchStrapCreateDialog } from '../../../../src/components/production/BatchStrapCreateDialog';
-import { StrapPriority } from '@strap-tracker/shared/types';
+import { StrapPriority, Workflow, ProductLine } from '@strap-tracker/shared/types';
 import * as strapService from '../../../../src/services/api/strapService';
 
 // Mock strapService
@@ -16,14 +16,34 @@ vi.mock('../../../../src/services/api/strapService', () => ({
   createBatch: vi.fn(),
 }));
 
-describe('BatchStrapCreateDialog', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('BatchStrapCreateDialog', () => {
   const mockOnClose = vi.fn();
   const mockOnSuccess = vi.fn();
 
+  const mockWorkflow: Workflow = {
+    id: '550e8400-e29b-41d4-a716-446655440001',
+    name: 'Assembly Workflow v1',
+    version: 1,
+    productLine: ProductLine.Respiration,
+    steps: [],
+    isActive: true,
+    isDefault: false,
+    createdAt: new Date('2025-01-01'),
+    updatedAt: new Date('2025-01-01'),
+  };
+
   const defaultProps = {
     open: true,
-    workflowId: '550e8400-e29b-41d4-a716-446655440001',
-    workflowName: 'Assembly Workflow v1',
+    workflow: mockWorkflow,
     onClose: mockOnClose,
     onSuccess: mockOnSuccess,
   };

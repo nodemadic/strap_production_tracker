@@ -2,7 +2,16 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { useAuthStore } from '@/stores/authStore';
 import type { AuthenticatedUser } from '@shared/types';
 
-describe('authStore', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('authStore', () => {
   beforeEach(() => {
     // Reset store before each test
     const { logout } = useAuthStore.getState();

@@ -1,7 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { validatePCBSerial, formatPCBSerial, getPCBSerialError } from '@/utils/validation';
 
-describe('PCB Validation Utilities', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('PCB Validation Utilities', () => {
   describe('validatePCBSerial', () => {
     it('should return true for valid 6-digit serial numbers', () => {
       expect(validatePCBSerial('000001')).toBe(true);

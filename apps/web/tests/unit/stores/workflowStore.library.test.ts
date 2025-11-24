@@ -8,7 +8,16 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import type { Workflow, WorkflowLibraryFilters, WorkflowAnalytics } from '@shared/types/workflow';
 
-describe('workflowStore - Library Management', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('workflowStore - Library Management', () => {
   const mockWorkflow1: Workflow = {
     id: 'workflow-1',
     name: 'Respiration Assembly v1',

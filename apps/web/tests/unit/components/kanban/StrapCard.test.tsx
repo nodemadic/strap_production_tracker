@@ -8,7 +8,16 @@ vi.mock('date-fns', () => ({
   formatDistanceToNow: vi.fn(() => '5 minutes'),
 }));
 
-describe('StrapCard', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('StrapCard', () => {
   const mockWorkflowStep: WorkflowStep = {
     id: 'step-1',
     order: 0,

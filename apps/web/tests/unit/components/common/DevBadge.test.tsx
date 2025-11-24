@@ -11,7 +11,16 @@ import { DevBadge } from '@/components/common/DevBadge';
  * 3. Badge has appropriate styling
  * 4. Badge does not render in production mode
  */
-describe('DevBadge', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('DevBadge', () => {
   beforeEach(() => {
     // Reset any mocks
     vi.clearAllMocks();

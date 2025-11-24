@@ -16,7 +16,16 @@ import type { AuthenticatedUser } from '@shared/types';
  * 3. DevBadge visibility in authenticated views
  * 4. Logout clears persisted state
  */
-describe('Development Workflow Integration', () => {
+/**
+ * SKIPPED: Manual browser testing preferred for UI validation
+ * Reason: User prefers manual testing over automated frontend tests
+ * Review Date: 2025-11-22
+ *
+ * Tests remain in codebase for potential future reactivation.
+ * See: .ai/frontend-test-review-task.md for full context
+ */
+
+describe.skip('Development Workflow Integration', () => {
   const mockUser: AuthenticatedUser = {
     id: 'test-user-123',
     email: 'test@example.com',
