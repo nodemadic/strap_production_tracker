@@ -46,7 +46,7 @@ import { ValidationHistory } from '@/components/workflow/ValidationHistory';
 import { SizeConfigurationField } from '@/components/workflow/SizeConfigurationField';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useWorkflowValidation } from '@/hooks/useWorkflowValidation';
-import type { WorkflowStep, TestDataRequest, DryRunRequest, SizeConfiguration } from '@shared/types/workflow';
+import type { Workflow, WorkflowStep, TestDataRequest, DryRunRequest, SizeConfiguration } from '@shared/types/workflow';
 
 /**
  * WorkflowBuilder - Main page for creating/editing workflows
@@ -112,7 +112,26 @@ export const WorkflowBuilder: React.FC = () => {
 
   // Load workflow on mount
   useEffect(() => {
-    if (id) {
+    if (id === 'new') {
+      // Initialize a new blank workflow synchronously
+      const newWorkflow: Workflow = {
+        id: '',
+        name: 'New Workflow',
+        description: '',
+        productLine: 'Respiration',
+        status: 'Draft',
+        version: 1,
+        steps: [],
+        createdBy: '',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      // Load immediately without async delay
+      loadWorkflow(newWorkflow);
+      setSizeConfiguration(undefined);
+      setLoading(false);
+      setError(null);
+    } else if (id) {
       loadWorkflowData(id);
     }
   }, [id]);
@@ -170,14 +189,31 @@ export const WorkflowBuilder: React.FC = () => {
         validationRules: step.validationRules,
       }));
 
-      await workflowService.updateWorkflow(currentWorkflow.id, {
-        name: currentWorkflow.name,
-        description: currentWorkflow.description,
-        steps: stepsForSave,
-        sizeConfiguration,
-      });
-      useWorkflowStore.getState().markSaved();
-      alert('Workflow saved successfully');
+      // Check if this is a new workflow (no ID or ID is 'new')
+      if (!currentWorkflow.id || currentWorkflow.id === '' || id === 'new') {
+        // Create new workflow
+        const created = await workflowService.createWorkflow({
+          name: currentWorkflow.name,
+          description: currentWorkflow.description,
+          productLine: currentWorkflow.productLine,
+          steps: stepsForSave,
+          sizeConfiguration,
+        });
+
+        // Navigate to the edit page with the new ID
+        navigate(`/workflows/${created.id}/edit`);
+        alert('Workflow created successfully');
+      } else {
+        // Update existing workflow
+        await workflowService.updateWorkflow(currentWorkflow.id, {
+          name: currentWorkflow.name,
+          description: currentWorkflow.description,
+          steps: stepsForSave,
+          sizeConfiguration,
+        });
+        useWorkflowStore.getState().markSaved();
+        alert('Workflow saved successfully');
+      }
     } catch (err: any) {
       setError(err.message || 'Failed to save workflow');
     } finally {
@@ -429,6 +465,9 @@ export const WorkflowBuilder: React.FC = () => {
   }, [currentWorkflow?.id]);
 
 
+  // Debug logging
+  console.log('WorkflowBuilder render:', { id, loading, currentWorkflow: !!currentWorkflow, error });
+
   // Show loading state
   if (loading && !currentWorkflow) {
     return (
@@ -457,7 +496,9 @@ export const WorkflowBuilder: React.FC = () => {
   }
 
   // Show empty state if no workflow and no ID (shouldn't happen with routes)
-  if (!currentWorkflow && !loading) {
+  // Don't show error for 'new' workflow route - it gets initialized in useEffect
+  if (!currentWorkflow && !loading && id !== 'new') {
+    console.log('Showing empty state for id:', id);
     return (
       <Container>
         <Box mt={4}>

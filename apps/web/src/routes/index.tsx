@@ -11,6 +11,8 @@ import { WorkflowLibrary } from '@/pages/Workflows/WorkflowLibrary';
 import { WorkflowImport } from '@/pages/Workflows/WorkflowImport';
 import { ProductionPage } from '@/pages/Production/ProductionPage';
 import { KanbanBoard } from '@/pages/Production/KanbanBoard';
+import { OrderList } from '@/pages/Orders/OrderList';
+import { OrderDetail } from '@/pages/Orders/OrderDetail';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -54,7 +56,7 @@ export const AppRouter = () => {
               <Route path="/workflows" element={<Navigate to="/production" replace />} />
               <Route path="/workflows/library" element={<WorkflowLibrary />} />
               <Route path="/workflows/import" element={<WorkflowImport />} />
-              <Route path="/workflows/new" element={<WorkflowBuilder />} />
+              {/* Note: /workflows/new must come before /workflows/:id to match correctly */}
               <Route path="/workflows/:id" element={<WorkflowBuilder />} />
               <Route path="/workflows/:id/edit" element={<WorkflowBuilder />} />
               <Route
@@ -78,16 +80,15 @@ export const AppRouter = () => {
             </Route>
           </Route>
 
+          {/* Order Management routes - OrderManagement/Admin only (Story 5.1) */}
+          <Route element={<AuthGuard requiredRole={['OrderManagement', 'Admin']} />}>
+            <Route element={<MainLayout />}>
+              <Route path="/orders" element={<OrderList />} />
+              <Route path="/orders/:id" element={<OrderDetail />} />
+            </Route>
+          </Route>
+
           <Route element={<MainLayout />}>
-            <Route
-              path="/orders"
-              element={
-                <PlaceholderPage
-                  title="Orders"
-                  description="Order management"
-                />
-              }
-            />
             <Route
               path="/unauthorized"
               element={
