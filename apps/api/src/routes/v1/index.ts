@@ -10,6 +10,7 @@ import strapRoutes from './strap.routes';
 import userRoutes from './user.routes';
 import productionRoutes from './production.routes';
 import standingInventoryRoutes from './standing-inventory.routes';
+import orderRoutes from './order.routes';
 
 const router = Router();
 
@@ -25,6 +26,7 @@ router.use('/workflows', workflowRoutes);
 router.use('/straps', strapRoutes);
 router.use('/users', userRoutes);
 router.use('/production', productionRoutes);
+router.use('/orders', orderRoutes);
 
 // Root v1 endpoint
 router.get('/', (_req, res) => {

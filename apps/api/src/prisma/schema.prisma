@@ -65,7 +65,9 @@ enum StrapPriority {
 enum OrderStatus {
   Draft
   Confirmed
+  Allocated
   InProduction
+  Fulfilled
   ReadyToShip
   Shipped
   Delivered
@@ -338,6 +340,9 @@ model Order {
   allocatedStraps   String[]    @map("allocated_straps")
   status            OrderStatus @default(Draft)
   requestedDelivery DateTime?   @map("requested_delivery")
+  estimatedDelivery DateTime?   @map("estimated_delivery")
+  shippingInfo      Json?       @map("shipping_info")
+  changeHistory     Json        @default("[]") @map("change_history")
   notes             String?
 
   // Audit fields
