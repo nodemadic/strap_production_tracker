@@ -106,45 +106,109 @@
     - [ ] Test GET /api/v1/orders (list with filters)
     - [ ] Test authorization (OrderManagement role required)
   - [ ] Verify all backend tests pass before frontend work
-- [ ] **MANUAL TEST CHECKPOINT 1**: Order entry form
+- [ ] **MANUAL TEST CHECKPOINT 1**: Order entry form - Component rendering and validation
   - [ ] Verify OrderEntryDialog renders with all required fields
-  - [ ] Verify customer information fields work correctly
+  - [ ] Verify customer information fields work correctly (name, email, company optional)
   - [ ] Verify order items can be added and removed dynamically
-  - [ ] Verify form validation works (required fields, date validation)
+  - [ ] Verify form validation works (required fields, date validation, min quantities)
+  - [ ] Verify validation error messages display correctly
   - [ ] Verify inventory availability check displays correctly
   - [ ] Verify lead time calculation displays
-- [ ] **MANUAL TEST CHECKPOINT 2**: Order list and filtering
+  - [ ] Test with empty form submission (should show validation errors)
+  - [ ] Test with invalid email format (should show error)
+  - [ ] Test with past delivery date (should show error)
+  - [ ] Test with negative quantities (should show error)
+  - [ ] Verify form resets after successful submission
+  - [ ] Verify form can be cancelled/closed without saving
+  - [ ] Test React Hook Form integration (field states, touched/dirty flags)
+- [ ] **MANUAL TEST CHECKPOINT 2**: Order list and filtering - DataGrid functionality
   - [ ] Verify OrderList page displays orders in DataGrid
-  - [ ] Verify all columns display correctly (order number, customer, status, dates)
-  - [ ] Verify filtering by status works
-  - [ ] Verify date range filtering works
-  - [ ] Verify customer search works
-  - [ ] Verify pagination works correctly
+  - [ ] Verify all columns display correctly (order number, customer, status, dates, items count)
+  - [ ] Verify filtering by status works (Draft, Confirmed, InProduction, etc.)
+  - [ ] Verify date range filtering works (start date, end date)
+  - [ ] Verify customer search works (partial match, case insensitive)
+  - [ ] Verify pagination works correctly (page size, navigation)
+  - [ ] Verify sorting works on all sortable columns
   - [ ] Verify "Create Order" button opens dialog
-- [ ] **MANUAL TEST CHECKPOINT 3**: Order detail and modification
-  - [ ] Verify OrderDetail page displays all order information
-  - [ ] Verify change history displays with timestamps
+  - [ ] Test with no orders (empty state message)
+  - [ ] Test with large dataset (100+ orders, pagination performance)
+  - [ ] Test filtering combinations (status + date range + customer)
+  - [ ] Test clearing filters returns to full dataset
+  - [ ] Verify row click navigates to order detail page
+  - [ ] Test DataGrid responsiveness on different screen sizes
+- [ ] **MANUAL TEST CHECKPOINT 3**: Order detail and modification - Display and editing
+  - [ ] Verify OrderDetail page displays all order information (customer, items, dates, status)
+  - [ ] Verify change history displays with timestamps and user names
+  - [ ] Verify allocated straps section displays (if any allocated)
   - [ ] Verify "Edit" button opens OrderEditDialog with pre-populated data
+  - [ ] Verify pre-populated form fields match current order data
   - [ ] Verify order modifications save correctly
-  - [ ] Verify change history updates after modification
+  - [ ] Verify change history updates after modification with new entry
   - [ ] Verify status workflow stepper displays correctly
-- [ ] **MANUAL TEST CHECKPOINT 4**: Order cancellation and integration
+  - [ ] Verify status transitions follow valid workflow (e.g., Draft → Confirmed)
+  - [ ] Test modification with inventory changes (add/remove items)
+  - [ ] Test modification of customer information
+  - [ ] Test modification of delivery date
+  - [ ] Verify optimistic UI updates on successful save
+  - [ ] Verify rollback on save error
+  - [ ] Test concurrent edit detection (if another user modifies)
+- [ ] **MANUAL TEST CHECKPOINT 4**: Order cancellation and inventory integration
   - [ ] Verify "Cancel" button opens confirmation dialog
+  - [ ] Verify cancellation confirmation dialog shows warning message
   - [ ] Verify order cancellation releases allocated inventory
   - [ ] Verify allocated straps have orderId set to null after cancellation
+  - [ ] Verify FinishedStrap allocation status updates correctly
+  - [ ] Verify audit trail entry created for cancellation with reason
+  - [ ] Test cancellation with reason text input
+  - [ ] Test cancellation without allocated inventory
+  - [ ] Test cancellation with partially allocated inventory
+  - [ ] Verify cancelled order shows "Cancelled" status in list
+  - [ ] Verify cancelled order detail page shows cancellation info
+- [ ] **MANUAL TEST CHECKPOINT 5**: Real-time updates and state management
   - [ ] Verify WebSocket updates reflect order changes in real-time
+  - [ ] Test order creation broadcasts to other connected clients
+  - [ ] Test order status change updates all viewing clients
+  - [ ] Test order cancellation updates inventory availability immediately
+  - [ ] Verify orderStore state updates correctly on all actions
+  - [ ] Test fetchOrders action populates store correctly
+  - [ ] Test createOrder action updates local state optimistically
+  - [ ] Test updateOrder action merges changes correctly
+  - [ ] Test cancelOrder action removes from active orders
+  - [ ] Verify loading states during API calls
+  - [ ] Verify error states on API failures with user-friendly messages
+- [ ] **MANUAL TEST CHECKPOINT 6**: Authorization and access control
   - [ ] Verify role-based access control (OrderManagement/Admin only)
-  - [ ] Cross-browser testing (Chrome, Firefox, Safari)
-- [ ] **FRONTEND AUTOMATED TESTS** (After manual verification)
-  - [ ] Frontend unit tests (apps/web/src/components/__tests__/):
-    - [ ] Test OrderEntryDialog form rendering and validation
-    - [ ] Test OrderList filtering and pagination
-    - [ ] Test OrderDetail display and interactions
-    - [ ] Test order service API calls
-  - [ ] Frontend integration tests (apps/web/tests/integration/):
-    - [ ] Test order creation flow end-to-end
-    - [ ] Test order modification flow
-    - [ ] Test order cancellation flow
-    - [ ] Test order store state management
-  - [ ] Verify all frontend tests pass
+  - [ ] Test unauthorized user cannot access order pages (redirect/403)
+  - [ ] Test OrderManagement role can create, edit, cancel orders
+  - [ ] Test Admin role can create, edit, cancel orders
+  - [ ] Test Production role cannot access order management (if applicable)
+  - [ ] Verify API endpoints return 403 for unauthorized roles
+  - [ ] Test token expiration during order operation
+  - [ ] Test role change during active session
+- [ ] **MANUAL TEST CHECKPOINT 7**: Order service layer and API integration
+  - [ ] Test createOrder() API call with valid payload
+  - [ ] Test createOrder() with invalid payload (verify error handling)
+  - [ ] Test createOrder() with insufficient inventory (verify warning)
+  - [ ] Test updateOrder() API call with changes
+  - [ ] Test updateOrder() with invalid ID (verify 404 handling)
+  - [ ] Test cancelOrder() API call with reason
+  - [ ] Test getOrderById() API call
+  - [ ] Test getOrders() with no filters
+  - [ ] Test getOrders() with status filter
+  - [ ] Test getOrders() with pagination params
+  - [ ] Verify API error messages are user-friendly
+  - [ ] Test network failure handling (timeout, offline)
+  - [ ] Test retry logic on transient failures
+- [ ] **MANUAL TEST CHECKPOINT 8**: Cross-browser and responsive testing
+  - [ ] Test full order workflow in Chrome (latest)
+  - [ ] Test full order workflow in Firefox (latest)
+  - [ ] Test full order workflow in Safari (latest)
+  - [ ] Test on mobile viewport (iPhone 12/13)
+  - [ ] Test on tablet viewport (iPad)
+  - [ ] Test on desktop (1920x1080, 1366x768)
+  - [ ] Verify forms are usable on touch devices
+  - [ ] Verify DataGrid scrolls correctly on small screens
+  - [ ] Verify dialogs are modal and centered on all screen sizes
+  - [ ] Test keyboard navigation (Tab, Enter, Escape)
+  - [ ] Test screen reader compatibility (basic accessibility check)
 
