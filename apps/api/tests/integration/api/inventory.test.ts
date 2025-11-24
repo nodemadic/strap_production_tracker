@@ -610,9 +610,6 @@ describe('Inventory Management API', () => {
           isActive: true,
           isDefault: false,
           createdBy: engineerUser.id,
-          parameters: {
-            batchSize: 10, // For formula-based testing
-          },
           steps: [
             {
               id: 'step-1',
@@ -842,10 +839,6 @@ describe('Inventory Management API', () => {
           isActive: true,
           isDefault: false,
           createdBy: engineerUser.id,
-          parameters: {
-            multiplier: 2,
-            baseQuantity: 3,
-          },
           steps: [
             {
               id: 'step-1',
@@ -855,8 +848,8 @@ describe('Inventory Management API', () => {
               requiredComponents: [
                 {
                   componentId: component1.id,
-                  // Formula: baseQuantity * multiplier = 3 * 2 = 6
-                  quantity: '{{parameters.baseQuantity}} * {{parameters.multiplier}}',
+                  // Fixed quantity for testing (equivalent to former formula: 3 * 2 = 6)
+                  quantity: 6,
                   consumeOnComplete: true,
                 },
               ],

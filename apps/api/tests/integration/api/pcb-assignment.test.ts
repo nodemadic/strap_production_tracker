@@ -28,10 +28,21 @@ describe('PCB Assignment Integration Tests', () => {
   let pcbId: string;
   let wsClient: Socket;
   let wsServer: WebSocketTestServer;
+  let testRunId: string; // Unique identifier for this test run
+  let pcbSerial1: string;
+  let pcbSerial2: string;
+
+  // Helper to generate unique 6-digit PCB serial numbers (format: ^[0-9]{6}$)
+  const generatePcbSerial = () => Math.floor(100000 + Math.random() * 900000).toString();
 
   beforeAll(async () => {
     // Clean database
     await cleanupDatabase();
+
+    // Generate short unique test run identifier
+    testRunId = Math.random().toString(36).substring(2, 8).toUpperCase();
+    pcbSerial1 = generatePcbSerial();
+    pcbSerial2 = generatePcbSerial();
 
     // Create test user
     const user = await createTestUser();
@@ -41,7 +52,7 @@ describe('PCB Assignment Integration Tests', () => {
     // Create test workflow with PCB assignment step
     workflow = await prisma.workflow.create({
       data: {
-        name: 'Test PCB Workflow',
+        name: `Test PCB Workflow ${testRunId}`,
         version: 1,
         description: 'Workflow for PCB assignment testing',
         productLine: 'Respiration',
@@ -61,8 +72,8 @@ describe('PCB Assignment Integration Tests', () => {
     // Create test component
     const component = await prisma.component.create({
       data: {
-        name: 'Test PCB Component',
-        sku: 'PCB-TEST-001',
+        name: `Test PCB Component ${testRunId}`,
+        sku: `PCB-TEST-${testRunId}`,
         category: 'PCB',
         unitCost: 100.00,
         currentStock: 100,
@@ -77,7 +88,7 @@ describe('PCB Assignment Integration Tests', () => {
     // Create test strap
     const strap = await prisma.strap.create({
       data: {
-        uid: 'STR-2024-001',
+        uid: `STR-${testRunId}-001`,
         workflowId,
         workflowVersion: 1,
         workflowSnapshot: workflow as any, // Full workflow object with steps
@@ -96,7 +107,7 @@ describe('PCB Assignment Integration Tests', () => {
     // Create available PCBs
     const pcb = await prisma.pCB.create({
       data: {
-        serialNumber: '123456',
+        serialNumber: pcbSerial1,
         firmwareVersion: '1.2.0',
         componentId: component.id,
         status: PCBStatus.Available,
@@ -110,7 +121,7 @@ describe('PCB Assignment Integration Tests', () => {
     // Create another PCB for later tests (not assigned yet)
     await prisma.pCB.create({
       data: {
-        serialNumber: '123457',
+        serialNumber: pcbSerial2,
         firmwareVersion: '1.2.0',
         componentId: component.id,
         status: PCBStatus.Available,  // Available, not assigned
@@ -118,6 +129,33 @@ describe('PCB Assignment Integration Tests', () => {
         // currentStrapId: null,  // Not assigned to any strap yet
         history: [],
         createdBy: userId,
+      },
+    });
+  });
+
+  afterEach(async () => {
+    // Clean up test-created data ONLY - preserve beforeAll data (workflow, component)
+    // 1. Clear PCB relationships first
+    await prisma.pCB.updateMany({
+      data: { currentStrapId: null },
+    });
+
+    // 2. Delete Straps EXCEPT the original test strap created in beforeAll
+    await prisma.strap.deleteMany({
+      where: {
+        workflowId,
+        uid: { not: strapUid } // Keep the original test strap
+      },
+    });
+
+    // 3. Delete PCBs EXCEPT the two created in beforeAll (pcbSerial1, pcbSerial2)
+    await prisma.pCB.deleteMany({
+      where: {
+        AND: [
+          { createdBy: userId },
+          { serialNumber: { not: pcbSerial1 } },
+          { serialNumber: { not: pcbSerial2 } },
+        ]
       },
     });
   });
@@ -139,14 +177,14 @@ describe('PCB Assignment Integration Tests', () => {
         .post(`/api/v1/straps/${strapUid}/assign-pcb`)
         .set('Authorization', `Bearer ${authToken}`)
         .send({
-          pcbSerialNumber: '123456',
+          pcbSerialNumber: pcbSerial1,
           notes: 'Test assignment',
         });
 
       expect(response.status).toBe(200);
       expect(response.body.success).toBe(true);
       expect(response.body.data.strap.pcbId).toBeTruthy();
-      expect(response.body.data.pcb.serialNumber).toBe('123456');
+      expect(response.body.data.pcb.serialNumber).toBe(pcbSerial1);
       expect(response.body.data.pcb.status).toBe(PCBStatus.Assigned);
 
       // Verify database update
@@ -154,14 +192,14 @@ describe('PCB Assignment Integration Tests', () => {
         where: { uid: strapId },
         include: { pcb: true },
       });
-      expect(updatedStrap?.pcb?.serialNumber).toBe('123456');
+      expect(updatedStrap?.pcb?.serialNumber).toBe(pcbSerial1);
     });
 
     it('should detect PCB conflict when already assigned', async () => {
-      // First, assign PCB 123457 to a strap
+      // First, assign pcbSerial2 to a strap
       const strap2 = await prisma.strap.create({
         data: {
-          uid: 'STR-2024-002',
+          uid: `STR-${testRunId}-002`,
           workflowId,
           workflowVersion: 1,
           workflowSnapshot: workflow as any,
@@ -175,9 +213,9 @@ describe('PCB Assignment Integration Tests', () => {
         },
       });
 
-      // Assign PCB 123457 to strap2
+      // Assign pcbSerial2 to strap2
       await prisma.pCB.update({
-        where: { serialNumber: '123457' },
+        where: { serialNumber: pcbSerial2 },
         data: {
           status: PCBStatus.Assigned,
           currentStrapId: strap2.uid,
@@ -185,13 +223,13 @@ describe('PCB Assignment Integration Tests', () => {
       });
       await prisma.strap.update({
         where: { uid: strap2.uid },
-        data: { pcbId: (await prisma.pCB.findUnique({ where: { serialNumber: '123457' } }))!.id },
+        data: { pcbId: (await prisma.pCB.findUnique({ where: { serialNumber: pcbSerial2 } }))!.id },
       });
 
       // Now create a third strap and try to assign the same PCB
       const strap3 = await prisma.strap.create({
         data: {
-          uid: 'STR-2024-002C',
+          uid: `STR-${testRunId}-002C`,
           workflowId,
           workflowVersion: 1,
           workflowSnapshot: workflow as any,
@@ -209,7 +247,7 @@ describe('PCB Assignment Integration Tests', () => {
         .post(`/api/v1/straps/${strap3.uid}/assign-pcb`)
         .set('Authorization', `Bearer ${authToken}`)
         .send({
-          pcbSerialNumber: '123457', // Already assigned to strap2
+          pcbSerialNumber: pcbSerial2, // Already assigned to strap2
         });
 
       expect(response.status).toBe(409);
@@ -219,10 +257,11 @@ describe('PCB Assignment Integration Tests', () => {
 
     it('should handle force scrap for conflicting PCB', async () => {
       // Create a new PCB for this test
-      const component = await prisma.component.findFirst();
+      const component = await prisma.component.findFirst({ where: { name: { contains: testRunId } } });
+      const pcbSerial3 = generatePcbSerial();
       const newPcb = await prisma.pCB.create({
         data: {
-          serialNumber: '123458',
+          serialNumber: pcbSerial3,
           firmwareVersion: '1.2.0',
           componentId: component!.id,
           status: PCBStatus.Available,
@@ -235,7 +274,7 @@ describe('PCB Assignment Integration Tests', () => {
       // Create strap that will own the PCB initially
       const strapToScrap = await prisma.strap.create({
         data: {
-          uid: 'STR-2024-002B',
+          uid: `STR-${testRunId}-002B`,
           workflowId,
           workflowVersion: 1,
           workflowSnapshot: workflow as any,
@@ -262,7 +301,7 @@ describe('PCB Assignment Integration Tests', () => {
       // Create another strap that wants the same PCB
       const strap3 = await prisma.strap.create({
         data: {
-          uid: 'STR-2024-003',
+          uid: `STR-${testRunId}-003`,
           workflowId,
           workflowVersion: 1,
           workflowSnapshot: workflow as any,
@@ -280,7 +319,7 @@ describe('PCB Assignment Integration Tests', () => {
         .post(`/api/v1/straps/${strap3.uid}/assign-pcb`)
         .set('Authorization', `Bearer ${authToken}`)
         .send({
-          pcbSerialNumber: '123458',
+          pcbSerialNumber: pcbSerial3,
           forceScrap: true,
           scrapReason: 'Needed for higher priority',
         });
@@ -311,7 +350,7 @@ describe('PCB Assignment Integration Tests', () => {
         .post(`/api/v1/straps/${strapUid}/assign-pcb`)
         .set('Authorization', `Bearer ${authToken}`)
         .send({
-          pcbSerialNumber: 'INVALID',
+          pcbSerialNumber: 'INVALD',
         });
 
       expect(response.status).toBe(400);
@@ -319,28 +358,37 @@ describe('PCB Assignment Integration Tests', () => {
   });
 
   describe('GET /api/v1/pcbs/available', () => {
-    beforeAll(async () => {
-      // Create more test PCBs
+    let pcbSerial4: string;
+    let pcbSerial5: string;
+    let pcbSerial6: string;
+
+    beforeEach(async () => {
+      // Create more test PCBs with unique identifiers
+      pcbSerial4 = generatePcbSerial();
+      pcbSerial5 = generatePcbSerial();
+      pcbSerial6 = generatePcbSerial();
+
+      const component = await prisma.component.findFirst({ where: { name: { contains: testRunId } } });
       await prisma.pCB.createMany({
         data: [
           {
-            serialNumber: '200001',
+            serialNumber: pcbSerial4,
             firmwareVersion: '1.2.0',
-            componentId: (await prisma.component.findFirst())!.id,
+            componentId: component!.id,
             status: PCBStatus.Available,
             testStatus: 'Pass',
           },
           {
-            serialNumber: '200002',
+            serialNumber: pcbSerial5,
             firmwareVersion: '1.2.0',
-            componentId: (await prisma.component.findFirst())!.id,
+            componentId: component!.id,
             status: PCBStatus.Salvaged,
             testStatus: 'Pass',
           },
           {
-            serialNumber: '200003',
+            serialNumber: pcbSerial6,
             firmwareVersion: '1.2.0',
-            componentId: (await prisma.component.findFirst())!.id,
+            componentId: component!.id,
             status: PCBStatus.Available,
             testStatus: 'Fail', // Should be filtered out
           },
@@ -349,7 +397,7 @@ describe('PCB Assignment Integration Tests', () => {
     });
 
     it('should return available PCBs with compatibility filtering', async () => {
-      const component = await prisma.component.findFirst();
+      const component = await prisma.component.findFirst({ where: { name: { contains: testRunId } } });
 
       const response = await request(app)
         .get('/api/v1/pcbs/available')
@@ -362,9 +410,9 @@ describe('PCB Assignment Integration Tests', () => {
 
       // Should include Available and Salvaged with Pass test status
       const pcbs = response.body.data;
-      expect(pcbs.some((p: any) => p.serialNumber === '200001')).toBe(true);
-      expect(pcbs.some((p: any) => p.serialNumber === '200002')).toBe(true);
-      expect(pcbs.some((p: any) => p.serialNumber === '200003')).toBe(false); // Failed test
+      expect(pcbs.some((p: any) => p.serialNumber === pcbSerial4)).toBe(true);
+      expect(pcbs.some((p: any) => p.serialNumber === pcbSerial5)).toBe(true);
+      expect(pcbs.some((p: any) => p.serialNumber === pcbSerial6)).toBe(false); // Failed test
     });
 
     it('should return empty array when no compatible PCBs', async () => {
@@ -379,12 +427,23 @@ describe('PCB Assignment Integration Tests', () => {
   });
 
   describe('POST /api/v1/straps/batch/assign-pcbs', () => {
-    beforeAll(async () => {
-      // Create test straps and PCBs for bulk assignment
+    let pcbSerial7: string;
+    let pcbSerial8: string;
+    let strapBatch1: string;
+    let strapBatch2: string;
+
+    beforeEach(async () => {
+      // Generate unique serials for this test
+      pcbSerial7 = generatePcbSerial();
+      pcbSerial8 = generatePcbSerial();
+      strapBatch1 = `STR-${testRunId}-100`;
+      strapBatch2 = `STR-${testRunId}-101`;
+
+      // Create test straps and PCBs for bulk assignment with unique identifiers
       await prisma.strap.createMany({
         data: [
           {
-            uid: 'STR-2024-100',
+            uid: strapBatch1,
             workflowId,
             workflowVersion: 1,
             workflowSnapshot: workflow as any,
@@ -396,7 +455,7 @@ describe('PCB Assignment Integration Tests', () => {
             startedAt: new Date(),
           },
           {
-            uid: 'STR-2024-101',
+            uid: strapBatch2,
             workflowId,
             workflowVersion: 1,
             workflowSnapshot: workflow as any,
@@ -410,18 +469,18 @@ describe('PCB Assignment Integration Tests', () => {
         ],
       });
 
-      const component = await prisma.component.findFirst();
+      const component = await prisma.component.findFirst({ where: { name: { contains: testRunId } } });
       await prisma.pCB.createMany({
         data: [
           {
-            serialNumber: '300001',
+            serialNumber: pcbSerial7,
             firmwareVersion: '1.2.0',
             componentId: component!.id,
             status: PCBStatus.Available,
             testStatus: 'Pass',
           },
           {
-            serialNumber: '300002',
+            serialNumber: pcbSerial8,
             firmwareVersion: '1.2.0',
             componentId: component!.id,
             status: PCBStatus.Available,
@@ -437,8 +496,8 @@ describe('PCB Assignment Integration Tests', () => {
         .set('Authorization', `Bearer ${authToken}`)
         .send({
           assignments: [
-            { strapUid: 'STR-2024-100', pcbSerialNumber: '300001' },
-            { strapUid: 'STR-2024-101', pcbSerialNumber: '300002' },
+            { strapUid: strapBatch1, pcbSerialNumber: pcbSerial7 },
+            { strapUid: strapBatch2, pcbSerialNumber: pcbSerial8 },
           ],
         });
 
@@ -450,10 +509,11 @@ describe('PCB Assignment Integration Tests', () => {
 
     it('should handle partial failures in bulk assignment', async () => {
       // Create a new available PCB for this test
-      const component = await prisma.component.findFirst();
+      const component = await prisma.component.findFirst({ where: { name: { contains: testRunId } } });
+      const pcbSerial9 = generatePcbSerial();
       await prisma.pCB.create({
         data: {
-          serialNumber: '300003',
+          serialNumber: pcbSerial9,
           firmwareVersion: '1.2.0',
           componentId: component!.id,
           status: PCBStatus.Available,
@@ -466,8 +526,8 @@ describe('PCB Assignment Integration Tests', () => {
         .set('Authorization', `Bearer ${authToken}`)
         .send({
           assignments: [
-            { strapUid: 'STR-2024-100', pcbSerialNumber: '300003' }, // Will succeed (PCB available, strap already has 300001 but that should be replaced)
-            { strapUid: 'STR-INVALID', pcbSerialNumber: '300002' }, // Will fail (invalid strap)
+            { strapUid: strapBatch1, pcbSerialNumber: pcbSerial9 }, // Will succeed (PCB available, strap already has pcbSerial7 but that should be replaced)
+            { strapUid: `STR-INVALID-${testRunId}`, pcbSerialNumber: pcbSerial8 }, // Will fail (invalid strap)
           ],
         });
 
@@ -477,13 +537,14 @@ describe('PCB Assignment Integration Tests', () => {
     });
 
     it('should validate duplicate PCB serials in bulk request', async () => {
+      const pcbSerial10 = generatePcbSerial();
       const response = await request(app)
         .post('/api/v1/straps/batch/assign-pcbs')
         .set('Authorization', `Bearer ${authToken}`)
         .send({
           assignments: [
-            { strapUid: 'STR-2024-100', pcbSerialNumber: '400001' },
-            { strapUid: 'STR-2024-101', pcbSerialNumber: '400001' }, // Duplicate
+            { strapUid: strapBatch1, pcbSerialNumber: pcbSerial10 },
+            { strapUid: strapBatch2, pcbSerialNumber: pcbSerial10 }, // Duplicate
           ],
         });
 
@@ -529,11 +590,26 @@ describe('PCB Assignment Integration Tests', () => {
         done();
       });
 
-      // Create a new strap and assign PCB
-      prisma.strap
-        .create({
+      // Create a new PCB first
+      const pcbSerial11 = generatePcbSerial();
+      const component = prisma.component.findFirst({ where: { name: { contains: testRunId } } });
+      component.then((comp) => {
+        return prisma.pCB.create({
           data: {
-            uid: 'STR-2024-200',
+            serialNumber: pcbSerial11,
+            firmwareVersion: '1.2.0',
+            componentId: comp!.id,
+            status: PCBStatus.Available,
+            testStatus: 'Pass',
+            history: [],
+            createdBy: userId,
+          },
+        });
+      }).then(() => {
+        // Create a new strap and assign PCB
+        return prisma.strap.create({
+          data: {
+            uid: `STR-${testRunId}-200`,
             workflowId,
             workflowVersion: 1,
             workflowSnapshot: workflow as any,
@@ -543,16 +619,17 @@ describe('PCB Assignment Integration Tests', () => {
             components: [],
             stepHistory: [],
             startedAt: new Date(),
+            createdBy: userId,
           },
-        })
-        .then((strap) => {
-          return request(app)
-            .post(`/api/v1/straps/${strap.uid}/assign-pcb`)
-            .set('Authorization', `Bearer ${authToken}`)
-            .send({
-              pcbSerialNumber: '500001',
-            });
         });
+      }).then((strap) => {
+        return request(app)
+          .post(`/api/v1/straps/${strap.uid}/assign-pcb`)
+          .set('Authorization', `Bearer ${authToken}`)
+          .send({
+            pcbSerialNumber: pcbSerial11,
+          });
+      });
     });
   });
 });

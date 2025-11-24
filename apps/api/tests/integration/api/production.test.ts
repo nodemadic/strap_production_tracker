@@ -59,10 +59,11 @@ describe('Production API', () => {
   });
 
   beforeEach(async () => {
-    // Create test workflows
+    // Create test workflows with unique names to avoid constraint violations
+    const timestamp = Date.now();
     testWorkflow1 = await prisma.workflow.create({
       data: {
-        name: 'Test Production Workflow 1',
+        name: `Test Production Workflow 1 ${timestamp}`,
         version: 1,
         productLine: 'Respiration',
         description: 'Test workflow 1 for production metrics',
@@ -93,7 +94,7 @@ describe('Production API', () => {
 
     testWorkflow2 = await prisma.workflow.create({
       data: {
-        name: 'Test Production Workflow 2',
+        name: `Test Production Workflow 2 ${timestamp}`,
         version: 1,
         productLine: 'Blast',
         description: 'Test workflow 2 for production metrics',
@@ -257,6 +258,21 @@ describe('Production API', () => {
 
   afterEach(async () => {
     // Cleanup workflows and straps created in beforeEach
+    // CRITICAL: Delete children before parents to avoid foreign key constraint violations
+
+    // Step 1: Delete finishedStrap records (child of strap)
+    await prisma.finishedStrap.deleteMany({
+      where: {
+        strap: {
+          OR: [
+            { workflowId: testWorkflow1?.id },
+            { workflowId: testWorkflow2?.id },
+          ],
+        },
+      },
+    });
+
+    // Step 2: Delete strap records (parent of finishedStrap, child of workflow)
     await prisma.strap.deleteMany({
       where: {
         OR: [
@@ -265,6 +281,8 @@ describe('Production API', () => {
         ],
       },
     });
+
+    // Step 3: Delete workflow records (parent of strap)
     if (testWorkflow1) await prisma.workflow.delete({ where: { id: testWorkflow1.id } }).catch(() => {});
     if (testWorkflow2) await prisma.workflow.delete({ where: { id: testWorkflow2.id } }).catch(() => {});
   });
@@ -294,7 +312,7 @@ describe('Production API', () => {
         (m: any) => m.workflowId === testWorkflow1.id
       );
       expect(workflow1Metrics).toBeDefined();
-      expect(workflow1Metrics.workflowName).toBe('Test Production Workflow 1');
+      expect(workflow1Metrics.workflowName).toContain('Test Production Workflow 1');
       expect(workflow1Metrics.productLine).toBe('Respiration');
       expect(workflow1Metrics.planningBucketCount).toBe(2); // 2 Queued straps
       expect(workflow1Metrics.inProductionCount).toBe(4); // 3 InProgress + 1 Blocked
