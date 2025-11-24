@@ -225,12 +225,20 @@ describe('Strap/Kanban API', () => {
     if (testWorkflow) {
       await prisma.workflow.delete({ where: { id: testWorkflow.id } }).catch(() => {});
     }
-    // Cleanup any test components and their PCBs (delete PCBs first due to FK)
+    // Cleanup any test components and their dependencies (FK-safe order: children first)
+    // 1. Delete inventory adjustments first (child records with ON DELETE RESTRICT)
+    await prisma.inventoryAdjustment.deleteMany({
+      where: {
+        component: { sku: { startsWith: 'TEST-COMP-' } },
+      },
+    });
+    // 2. Delete PCBs (child records)
     await prisma.pCB.deleteMany({
       where: {
         component: { sku: { startsWith: 'TEST-COMP-' } },
       },
     });
+    // 3. Now safe to delete components (parent records)
     await prisma.component.deleteMany({
       where: {
         sku: { startsWith: 'TEST-COMP-' },
@@ -475,7 +483,12 @@ describe('Strap/Kanban API', () => {
 
     afterEach(async () => {
       if (testComponent) {
-        await prisma.component.delete({ where: { id: testComponent.id } });
+        // Delete inventory adjustments first (FK constraint)
+        await prisma.inventoryAdjustment.deleteMany({
+          where: { componentId: testComponent.id },
+        }).catch(() => {});
+        // Now safe to delete component
+        await prisma.component.delete({ where: { id: testComponent.id } }).catch(() => {});
       }
     });
 
@@ -675,7 +688,12 @@ describe('Strap/Kanban API', () => {
 
     afterEach(async () => {
       if (testComponent) {
-        await prisma.component.delete({ where: { id: testComponent.id } });
+        // Delete inventory adjustments first (FK constraint)
+        await prisma.inventoryAdjustment.deleteMany({
+          where: { componentId: testComponent.id },
+        }).catch(() => {});
+        // Now safe to delete component
+        await prisma.component.delete({ where: { id: testComponent.id } }).catch(() => {});
       }
     });
 
@@ -731,6 +749,7 @@ describe('Strap/Kanban API', () => {
   describe('POST /api/v1/straps/:uid/complete-step - Story 4.4', () => {
     let testComponent: any;
     let testStrap: any;
+    let testWorkflowStep: any;
 
     beforeEach(async () => {
       // Create test component
@@ -749,7 +768,7 @@ describe('Strap/Kanban API', () => {
       });
 
       // Create workflow with resource consumption step
-      const workflowWithConsumption = await prisma.workflow.create({
+      testWorkflowStep = await prisma.workflow.create({
         data: {
           name: 'Test Step Execution Workflow',
           version: 1,
@@ -789,12 +808,12 @@ describe('Strap/Kanban API', () => {
       testStrap = await prisma.strap.create({
         data: {
           uid: 'TEST-STEP-001',
-          workflowId: workflowWithConsumption.id,
-          workflowVersion: workflowWithConsumption.version,
+          workflowId: testWorkflowStep.id,
+          workflowVersion: testWorkflowStep.version,
           currentStepIndex: 0,
           status: 'InProgress',
           priority: 'Normal',
-          workflowSnapshot: workflowWithConsumption,
+          workflowSnapshot: testWorkflowStep,
           components: [],
           stepHistory: [
             {
@@ -812,7 +831,19 @@ describe('Strap/Kanban API', () => {
     });
 
     afterEach(async () => {
+      // Clean up in FK-safe order
+      if (testStrap) {
+        await prisma.strap.delete({ where: { uid: testStrap.uid } }).catch(() => {});
+      }
+      if (testWorkflowStep) {
+        await prisma.workflow.delete({ where: { id: testWorkflowStep.id } }).catch(() => {});
+      }
       if (testComponent) {
+        // Delete inventory adjustments first (FK constraint)
+        await prisma.inventoryAdjustment.deleteMany({
+          where: { componentId: testComponent.id },
+        }).catch(() => {});
+        // Now safe to delete component
         await prisma.component.delete({ where: { id: testComponent.id } }).catch(() => {});
       }
     });
@@ -839,7 +870,7 @@ describe('Strap/Kanban API', () => {
       const component = await prisma.component.findUnique({
         where: { id: testComponent.id },
       });
-      expect(component?.currentStock).toBe(45); // 50 - 5
+      expect(Number(component?.currentStock)).toBe(45); // 50 - 5
     });
 
     it('should fail when strap is blocked', async () => {
@@ -1104,6 +1135,7 @@ describe('Strap/Kanban API', () => {
   describe('POST /api/v1/straps/:uid/undo-step - Story 4.4', () => {
     let testComponent: any;
     let testStrap: any;
+    let testWorkflowUndo: any;
 
     beforeEach(async () => {
       // Create test component
@@ -1122,7 +1154,7 @@ describe('Strap/Kanban API', () => {
       });
 
       // Create workflow
-      const workflowForUndo = await prisma.workflow.create({
+      testWorkflowUndo = await prisma.workflow.create({
         data: {
           name: 'Test Undo Workflow',
           version: 1,
@@ -1162,12 +1194,12 @@ describe('Strap/Kanban API', () => {
       testStrap = await prisma.strap.create({
         data: {
           uid: 'TEST-UNDO-001',
-          workflowId: workflowForUndo.id,
-          workflowVersion: workflowForUndo.version,
+          workflowId: testWorkflowUndo.id,
+          workflowVersion: testWorkflowUndo.version,
           currentStepIndex: 1,
           status: 'InProgress',
           priority: 'Normal',
-          workflowSnapshot: workflowForUndo,
+          workflowSnapshot: testWorkflowUndo,
           components: [],
           stepHistory: [
             {
@@ -1213,7 +1245,19 @@ describe('Strap/Kanban API', () => {
     });
 
     afterEach(async () => {
+      // Clean up in FK-safe order
+      if (testStrap) {
+        await prisma.strap.delete({ where: { uid: testStrap.uid } }).catch(() => {});
+      }
+      if (testWorkflowUndo) {
+        await prisma.workflow.delete({ where: { id: testWorkflowUndo.id } }).catch(() => {});
+      }
       if (testComponent) {
+        // Delete inventory adjustments first (FK constraint)
+        await prisma.inventoryAdjustment.deleteMany({
+          where: { componentId: testComponent.id },
+        }).catch(() => {});
+        // Now safe to delete component
         await prisma.component.delete({ where: { id: testComponent.id } }).catch(() => {});
       }
     });
@@ -1236,7 +1280,7 @@ describe('Strap/Kanban API', () => {
       const component = await prisma.component.findUnique({
         where: { id: testComponent.id },
       });
-      expect(component?.currentStock).toBe(50); // 47 + 3 restored
+      expect(Number(component?.currentStock)).toBe(50); // 47 + 3 restored
     });
 
     it('should fail when outside time window (AC #6)', async () => {

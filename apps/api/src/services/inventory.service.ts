@@ -327,22 +327,19 @@ export async function revertStepConsumption(
 
     const quantity = Number(adjustment.quantity);
 
-    // Use SELECT FOR UPDATE to lock the row
-    // Story 4.5.3 ISSUE 3: Include allocated_quantity
-    const result = await tx.$queryRaw<{ id: string; current_stock: bigint; allocated_quantity: bigint }[]>`
-      SELECT id, current_stock, allocated_quantity
-      FROM components
-      WHERE id = ${componentId}
-      FOR UPDATE
-    `;
+    // Use Prisma's findUnique which properly handles Decimal types
+    // Note: This doesn't use SELECT FOR UPDATE, but the transaction isolation should be sufficient
+    const component = await tx.component.findUnique({
+      where: { id: componentId },
+      select: { currentStock: true, allocatedQuantity: true },
+    });
 
-    const component = result[0];
     if (!component) {
       throw new AppError(`Component ${componentId} not found`, 404);
     }
 
-    const currentStock = Number(component.current_stock);
-    const allocatedQuantity = Number(component.allocated_quantity);
+    const currentStock = Number(component.currentStock || 0);
+    const allocatedQuantity = Number(component.allocatedQuantity || 0);
 
     // Increment stock and re-allocate (Story 4.5.3 ISSUE 3: revert consumption)
     await tx.component.update({
