@@ -61,7 +61,7 @@ export class WorkflowService {
   // ============================================================
 
   async create(data: CreateWorkflowInput, userId: string): Promise<Workflow> {
-    return this.crudService.create(data, userId, validateWorkflowSteps);
+    return this.crudService.create(data, userId, this.validateWorkflowSteps.bind(this));
   }
 
   async update(
@@ -75,7 +75,7 @@ export class WorkflowService {
     },
     userId: string
   ): Promise<Workflow> {
-    return this.crudService.update(id, data, userId, validateWorkflowSteps);
+    return this.crudService.update(id, data, userId, this.validateWorkflowSteps.bind(this));
   }
 
   async getById(id: string): Promise<Workflow> {
@@ -111,7 +111,7 @@ export class WorkflowService {
   // ============================================================
 
   async createNewVersion(name: string, updates: Partial<Workflow>): Promise<Workflow> {
-    return this.versionService.createNewVersion(name, updates, validateWorkflowSteps);
+    return this.versionService.createNewVersion(name, updates, this.validateWorkflowSteps.bind(this));
   }
 
   async getWorkflowVersionHistory(name: string): Promise<WorkflowVersion[]> {
@@ -135,7 +135,7 @@ export class WorkflowService {
   }
 
   async publishWorkflow(id: string, userId: string): Promise<Workflow> {
-    return this.libraryService.publish(id, userId, this.getById.bind(this), validateWorkflowSteps);
+    return this.libraryService.publish(id, userId, this.getById.bind(this), this.validateWorkflowSteps.bind(this));
   }
 
   async searchWorkflowsByComponent(componentId: string): Promise<Workflow[]> {
@@ -151,7 +151,7 @@ export class WorkflowService {
   }
 
   async importWorkflow(data: WorkflowExport, userId: string): Promise<Workflow> {
-    return this.importExportService.import(data, userId, validateWorkflowSteps);
+    return this.importExportService.import(data, userId, this.validateWorkflowSteps.bind(this));
   }
 
   // ============================================================

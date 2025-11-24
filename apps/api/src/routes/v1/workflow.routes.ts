@@ -46,6 +46,14 @@ router.post(
   workflowController.searchWorkflowsByComponent
 );
 
+// Stateless workflow validation (Engineer and Admin only) - Story 3.2 AC #4
+// MUST come before POST / route to avoid path collision
+router.post(
+  '/validate',
+  authorize(['Engineer', 'Admin']),
+  workflowController.validateWorkflow
+);
+
 // List all workflows (all authenticated users can view)
 router.get('/', workflowController.listWorkflows);
 

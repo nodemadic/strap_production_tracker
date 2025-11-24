@@ -17,6 +17,7 @@ import {
 } from '../../schemas/workflow.schema';
 import { ValidationError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
+import { prisma } from '../../utils/prisma';
 
 const workflowService = new WorkflowService();
 const validationService = new WorkflowValidationService();
@@ -139,6 +140,11 @@ export async function dryRunWorkflow(
 ): Promise<void> {
   try {
     const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User authentication required');
+    }
 
     // Validate request body
     const validationResult = DryRunRequestSchema.safeParse(req.body);
@@ -148,7 +154,32 @@ export async function dryRunWorkflow(
 
     const dryRunResult = await validationService.dryRun(id, validationResult.data);
 
-    logger.info(`Dry-run executed for workflow: ID=${id}`);
+    // Fetch workflow to get version
+    const workflow = await prisma.workflow.findUnique({
+      where: { id },
+      select: { id: true, version: true },
+    });
+
+    if (!workflow) {
+      throw new ValidationError('Workflow not found');
+    }
+
+    // Store validation result in database (Story 3.4 - AC #3)
+    await prisma.workflowValidation.create({
+      data: {
+        workflowId: id,
+        workflowVersion: workflow.version,
+        validationType: 'dry-run',
+        result: dryRunResult.success ? 'passed' : 'failed',
+        errors: (dryRunResult.errors || []) as any,
+        warnings: (dryRunResult.warnings || []) as any,
+        executionLog: (dryRunResult.executionTrace || []) as any,
+        performanceMetrics: (dryRunResult.performanceAnalysis || {}) as any,
+        performedBy: userId,
+      },
+    });
+
+    logger.info(`Dry-run executed for workflow: ID=${id}, Success=${dryRunResult.success}`);
 
     res.status(200).json(dryRunResult);
   } catch (error) {

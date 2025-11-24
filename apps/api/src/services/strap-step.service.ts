@@ -344,6 +344,7 @@ export async function undoStep(
         await inventoryService.revertStepConsumption(
           previousStep,
           strap.uid,
+          userId,
           tx
         );
       }

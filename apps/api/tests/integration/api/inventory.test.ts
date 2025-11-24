@@ -689,8 +689,8 @@ describe('Inventory Management API', () => {
       // Verify inventory was consumed
       const comp1Updated = await prisma.component.findUnique({ where: { id: component1.id } });
       const comp2Updated = await prisma.component.findUnique({ where: { id: component2.id } });
-      expect(comp1Updated?.currentStock).toBe(95); // 100 - 5
-      expect(comp2Updated?.currentStock).toBe(47); // 50 - 3
+      expect(Number(comp1Updated?.currentStock)).toBe(95); // 100 - 5
+      expect(Number(comp2Updated?.currentStock)).toBe(47); // 50 - 3
 
       // Verify inventory adjustment records were created
       const adjustments = await prisma.inventoryAdjustment.findMany({
@@ -703,16 +703,16 @@ describe('Inventory Management API', () => {
 
       expect(comp1Adj).toBeDefined();
       expect(comp1Adj?.adjustmentType).toBe('Consumption');
-      expect(comp1Adj?.previousQuantity).toBe(100);
-      expect(comp1Adj?.newQuantity).toBe(95);
-      expect(comp1Adj?.quantityChange).toBe(-5);
+      expect(Number(comp1Adj?.previousQuantity)).toBe(100);
+      expect(Number(comp1Adj?.newQuantity)).toBe(95);
+      expect(Number(comp1Adj?.quantityChange)).toBe(-5);
       expect(comp1Adj?.performedBy).toBe(technicianUser.id);
 
       expect(comp2Adj).toBeDefined();
       expect(comp2Adj?.adjustmentType).toBe('Consumption');
-      expect(comp2Adj?.previousQuantity).toBe(50);
-      expect(comp2Adj?.newQuantity).toBe(47);
-      expect(comp2Adj?.quantityChange).toBe(-3);
+      expect(Number(comp2Adj?.previousQuantity)).toBe(50);
+      expect(Number(comp2Adj?.newQuantity)).toBe(47);
+      expect(Number(comp2Adj?.quantityChange)).toBe(-3);
     });
 
     it('should rollback transaction on insufficient stock', async () => {
@@ -732,7 +732,7 @@ describe('Inventory Management API', () => {
       const comp1AfterRollback = await prisma.component.findUnique({
         where: { id: component1.id },
       });
-      expect(comp1AfterRollback?.currentStock).toBe(100); // Still original
+      expect(Number(comp1AfterRollback?.currentStock)).toBe(100); // Still original
 
       // Verify no inventory adjustments were created
       const adjustments = await prisma.inventoryAdjustment.findMany({
@@ -824,11 +824,17 @@ describe('Inventory Management API', () => {
       const comp2Final = await prisma.component.findUnique({ where: { id: component2.id } });
 
       // Each strap consumed 5 from comp1 and 3 from comp2
-      expect(comp1Final?.currentStock).toBe(85); // 100 - (5 * 3)
-      expect(comp2Final?.currentStock).toBe(41); // 50 - (3 * 3)
+      expect(Number(comp1Final?.currentStock)).toBe(85); // 100 - (5 * 3)
+      expect(Number(comp2Final?.currentStock)).toBe(41); // 50 - (3 * 3)
     });
 
     it('should consume resources with formula-based quantities', async () => {
+      // Reset component1 stock for this test
+      await prisma.component.update({
+        where: { id: component1.id },
+        data: { currentStock: 100 },
+      });
+
       // Create workflow with formula-based component consumption
       const workflowWithFormula = await prisma.workflow.create({
         data: {
@@ -889,11 +895,13 @@ describe('Inventory Management API', () => {
         .send({})
         .expect(200);
 
-      expect(response.body.currentStepIndex).toBe(1);
+      // Workflow has only 1 step, so completing it marks strap as Complete with index still 0
+      expect(response.body.currentStepIndex).toBe(0);
+      expect(response.body.status).toBe('Complete');
 
       // Verify formula-calculated quantity was consumed (6 = 3 * 2)
       const comp1Updated = await prisma.component.findUnique({ where: { id: component1.id } });
-      expect(comp1Updated?.currentStock).toBe(94); // 100 - 6
+      expect(Number(comp1Updated?.currentStock)).toBe(94); // 100 - 6
 
       // Verify adjustment record shows correct formula quantity
       const adjustment = await prisma.inventoryAdjustment.findFirst({
@@ -902,10 +910,16 @@ describe('Inventory Management API', () => {
           componentId: component1.id,
         },
       });
-      expect(adjustment?.quantityChange).toBe(-6);
+      expect(Number(adjustment?.quantityChange)).toBe(-6);
     });
 
     it('should verify SELECT FOR UPDATE locking prevents race conditions', async () => {
+      // Reset testStrap back to step 0 for this test
+      await prisma.strap.update({
+        where: { uid: testStrap.uid },
+        data: { currentStepIndex: 0, status: 'InProgress' },
+      });
+
       // Update component stock to minimal amount
       await prisma.component.update({
         where: { id: component1.id },
@@ -934,7 +948,7 @@ describe('Inventory Management API', () => {
 
       // Verify component stock is not negative
       const comp1Final = await prisma.component.findUnique({ where: { id: component1.id } });
-      expect(comp1Final?.currentStock).toBeGreaterThanOrEqual(0);
+      expect(Number(comp1Final?.currentStock)).toBeGreaterThanOrEqual(0);
     });
   });
 });

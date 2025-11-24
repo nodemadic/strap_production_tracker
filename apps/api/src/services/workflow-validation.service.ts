@@ -133,28 +133,70 @@ export class WorkflowValidationService {
   }
 
   // ============================================================
-  // Validation History (placeholder for future implementation)
+  // Validation History
   // ============================================================
 
   /**
    * Get validation history for a workflow (Story 3.4 - AC #3)
-   * Note: This is a placeholder. Actual implementation requires
-   * a validation_history table in the database.
+   * Returns paginated validation history with filtering support
    */
   async getValidationHistory(
-    _workflowId: string,
-    _filters?: {
+    workflowId: string,
+    filters?: {
       limit?: number;
       offset?: number;
-      dateFrom?: string;
-      dateTo?: string;
+      status?: 'passed' | 'failed' | 'warning';
+      validationType?: string;
     }
-  ): Promise<any[]> {
-    // TODO: Implement validation history tracking
-    // This would require:
-    // 1. A validation_history table to store validation results
-    // 2. Automatic logging of validation runs
-    // 3. Query filtering by date range
-    return [];
+  ): Promise<{
+    data: any[];
+    total: number;
+    limit: number;
+    offset: number;
+  }> {
+    const limit = filters?.limit || 20;
+    const offset = filters?.offset || 0;
+
+    // Build where clause
+    const where: any = {
+      workflowId,
+    };
+
+    if (filters?.status) {
+      where.result = filters.status;
+    }
+
+    if (filters?.validationType) {
+      where.validationType = filters.validationType;
+    }
+
+    // Execute query with pagination
+    const [data, total] = await Promise.all([
+      prisma.workflowValidation.findMany({
+        where,
+        orderBy: {
+          performedAt: 'desc',
+        },
+        take: limit,
+        skip: offset,
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
+          },
+        },
+      }),
+      prisma.workflowValidation.count({ where }),
+    ]);
+
+    return {
+      data,
+      total,
+      limit,
+      offset,
+    };
   }
 }

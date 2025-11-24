@@ -298,6 +298,7 @@ export async function consumeStepResources(
 export async function revertStepConsumption(
   step: any,
   strapUid: string,
+  userId: string,
   tx: any
 ): Promise<void> {
   const requiredComponents = step.requiredComponents || [];
@@ -325,7 +326,7 @@ export async function revertStepConsumption(
       continue;
     }
 
-    const quantity = Number(adjustment.quantity);
+    const quantity = Math.abs(Number(adjustment.quantityChange));
 
     // Use Prisma's findUnique which properly handles Decimal types
     // Note: This doesn't use SELECT FOR UPDATE, but the transaction isolation should be sufficient
@@ -358,11 +359,11 @@ export async function revertStepConsumption(
         adjustmentType: 'Increment',
         previousQuantity: currentStock,
         newQuantity: currentStock + quantity,
-        quantity,
+        quantityChange: quantity,
         reason: `Step undo for strap ${strapUid}`,
         relatedStrapId: strapUid,
         performedAt: new Date(),
-        performedBy: 'system', // Will be updated by controller to actual user
+        performedBy: userId,
       },
     });
   }
