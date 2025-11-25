@@ -2,7 +2,7 @@
 
 **Epic:** 5 - Order Management & Search
 **Story:** 5.2 - Inventory Allocation to Orders
-**Status:** Draft
+**Status:** Approved
 
 ## Quick Links
 - [Story](./story.md)

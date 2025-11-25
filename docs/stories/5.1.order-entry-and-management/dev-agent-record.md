@@ -30,6 +30,7 @@
 3. **Workflow Schema Requirements** - Added missing required `productLine` field to test data
 4. **TypeScript Compilation** - Resolved all type errors in service, controller, and test files
 5. **Product Line Dropdown Fix (2025-11-24)** - Fixed "No Published Workflows" issue in OrderEntryDialog and OrderEditDialog by correcting workflowService response handling. Changed `workflows.workflows.map()` to `workflows.map()` since getWorkflows() returns Workflow[] directly, not a nested object.
+6. **Per-Item Availability Indicators (2025-11-24)** - Added missing per-item availability status display in OrderEntryDialog as required by Clickpath 1.1 #7. Implemented green checkmark icons for available inventory and yellow warning icons for insufficient inventory, with clear status text showing available vs requested quantities. Each order item now shows real-time availability status as user enters product type and quantity.
 
 ### Completion Notes List
 

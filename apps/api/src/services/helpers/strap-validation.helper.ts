@@ -65,8 +65,11 @@ export function validateStepIndex(stepIndex: number, workflow: Workflow): void {
  * Validate strap is on final workflow step
  */
 export function validateOnFinalStep(strap: any): void {
-  const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
-  const finalStepIndex = workflowSnapshot.steps.length - 1;
+  const workflowSnapshot = strap.workflowSnapshot as any;
+  // Handle both direct steps array and nested {steps: [...]} structure
+  const stepsData = workflowSnapshot?.steps;
+  const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
+  const finalStepIndex = steps.length - 1;
 
   if (strap.currentStepIndex !== finalStepIndex) {
     throw new AppError(

@@ -33,6 +33,8 @@ export async function cleanupDatabase(): Promise<void> {
     await safeDelete(() => prisma.inventoryAdjustment.deleteMany({}));
     await safeDelete(() => prisma.componentCompatibility.deleteMany({}));
     await safeDelete(() => prisma.workflowValidation.deleteMany({}));
+    await safeDelete(() => prisma.standingInventoryAdjustment.deleteMany({}));
+    await safeDelete(() => prisma.standingInventory.deleteMany({}));
 
     // FinishedStrap depends on Strap, delete first
     await safeDelete(() => prisma.finishedStrap.deleteMany({}));
@@ -79,6 +81,16 @@ async function safeDelete(deleteFn: () => Promise<any>): Promise<void> {
 export async function cleanupTestDataByPrefix(prefix: string): Promise<void> {
   try {
     // Delete in FK dependency order
+    await prisma.standingInventoryAdjustment.deleteMany({
+      where: {
+        inventory: { productLine: { startsWith: prefix } },
+      },
+    });
+
+    await prisma.standingInventory.deleteMany({
+      where: { productLine: { startsWith: prefix } },
+    });
+
     await prisma.inventoryAdjustment.deleteMany({
       where: {
         OR: [

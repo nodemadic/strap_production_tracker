@@ -22,8 +22,14 @@ import {
   InputLabel,
   Select,
   MenuItem,
+  Chip,
 } from '@mui/material';
-import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material';
+import {
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  CheckCircle as CheckCircleIcon,
+  Warning as WarningIcon,
+} from '@mui/icons-material';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CreateOrderSchema } from '@shared/schemas';
@@ -50,6 +56,20 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
   const [productLines, setProductLines] = useState<string[]>([]);
   const [loadingProductLines, setLoadingProductLines] = useState(false);
 
+  // Per-item availability tracking (AC #3 - Clickpath 1.1 #7)
+  const [itemAvailability, setItemAvailability] = useState<Map<number, {
+    available: boolean;
+    requested: number;
+    availableQty: number;
+    shortfall: number;
+  }>>(new Map());
+
+  // Per-product-line workflow metadata (sizes and components)
+  const [productLineMetadata, setProductLineMetadata] = useState<Map<string, {
+    availableSizes: string[];
+    requiredComponents: { id: string; name: string }[];
+  }>>(new Map());
+
   const {
     control,
     handleSubmit,
@@ -67,7 +87,7 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
       items: [
         {
           productType: '',
-          specifications: {},
+          specifications: { size: '' },
           quantity: 1,
           allocatedQuantity: 0,
         },
@@ -95,12 +115,64 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
             page: 1,
             limit: 100
           });
+
           // Extract unique product lines from published workflows
-          // getWorkflows returns Workflow[] directly
           const uniqueProductLines = Array.from(
             new Set(workflows.map((w: Workflow) => w.productLine))
           ).sort();
           setProductLines(uniqueProductLines);
+
+          // Extract metadata for each product line
+          const metadata = new Map<string, {
+            availableSizes: string[];
+            requiredComponents: { id: string; name: string }[];
+          }>();
+
+          uniqueProductLines.forEach(productLine => {
+            const productLineWorkflows = workflows.filter(w => w.productLine === productLine);
+
+            // Extract available sizes
+            const sizes = new Set<string>();
+            productLineWorkflows.forEach(workflow => {
+              if (workflow.sizeConfiguration) {
+                const { option, customSizes } = workflow.sizeConfiguration;
+                if (option === 'STANDARD') {
+                  sizes.add('S');
+                  sizes.add('M');
+                  sizes.add('L');
+                } else if (option === 'EXTENDED') {
+                  sizes.add('XS');
+                  sizes.add('S');
+                  sizes.add('M');
+                  sizes.add('L');
+                  sizes.add('XL');
+                } else if (option === 'CUSTOM' && customSizes) {
+                  customSizes.forEach(size => sizes.add(size));
+                } else if (option === 'NO_SIZES') {
+                  sizes.add('N/A');
+                }
+              }
+            });
+
+            // Extract required components (all unique components across all workflows in this product line)
+            const componentMap = new Map<string, string>();
+            productLineWorkflows.forEach(workflow => {
+              workflow.steps.forEach(step => {
+                step.requiredComponents?.forEach(comp => {
+                  if (!componentMap.has(comp.componentId)) {
+                    componentMap.set(comp.componentId, comp.componentId);
+                  }
+                });
+              });
+            });
+
+            metadata.set(productLine, {
+              availableSizes: Array.from(sizes).sort(),
+              requiredComponents: Array.from(componentMap.entries()).map(([id]) => ({ id, name: id })),
+            });
+          });
+
+          setProductLineMetadata(metadata);
         } catch (err) {
           console.error('Failed to load product lines:', err);
           setProductLines([]);
@@ -122,13 +194,83 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
       if (validItems.length === 0) {
         setAvailabilityWarning(null);
         setLeadTimeInfo(null);
+        setItemAvailability(new Map());
         return;
       }
 
       setCheckingAvailability(true);
 
       try {
-        // Check inventory availability (AC #3)
+        // Check inventory availability for each item individually (AC #3 - Clickpath 1.1 #7)
+        const newItemAvailability = new Map<number, {
+          available: boolean;
+          requested: number;
+          availableQty: number;
+          shortfall: number;
+        }>();
+
+        // Check each item individually to get per-item status
+        await Promise.all(
+          watchItems.map(async (item, index) => {
+            if (!item.productType || item.quantity <= 0) {
+              return;
+            }
+
+            // Skip availability check if size is not selected yet
+            if (!item.specifications?.size) {
+              return;
+            }
+
+            try {
+              console.log(`[OrderEntry] Checking availability for item ${index}:`, {
+                productType: item.productType,
+                specifications: item.specifications,
+                quantity: item.quantity,
+              });
+
+              const availability = await orderService.checkInventoryAvailability([
+                {
+                  productType: item.productType,
+                  specifications: item.specifications,
+                  quantity: item.quantity,
+                }
+              ]);
+
+              console.log(`[OrderEntry] Availability response for item ${index}:`, availability);
+
+              const itemData = availability.missingItems.find(
+                (missing) => missing.productType === item.productType
+              );
+
+              console.log(`[OrderEntry] Item data for item ${index}:`, itemData);
+
+              if (itemData) {
+                // Item has insufficient inventory
+                newItemAvailability.set(index, {
+                  available: false,
+                  requested: itemData.requested,
+                  availableQty: itemData.available,
+                  shortfall: itemData.shortfall,
+                });
+              } else {
+                // Item is fully available
+                newItemAvailability.set(index, {
+                  available: true,
+                  requested: item.quantity,
+                  availableQty: item.quantity,
+                  shortfall: 0,
+                });
+              }
+            } catch (err) {
+              console.error(`Failed to check availability for item ${index}:`, err);
+            }
+          })
+        );
+
+        console.log('[OrderEntry] Final itemAvailability map:', newItemAvailability);
+        setItemAvailability(newItemAvailability);
+
+        // Check overall availability for warning message
         const availability = await orderService.checkInventoryAvailability(
           validItems.map((item) => ({
             productType: item.productType,
@@ -205,7 +347,7 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
   const handleAddItem = () => {
     append({
       productType: '',
-      specifications: {},
+      specifications: { size: '' },
       quantity: 1,
       allocatedQuantity: 0,
     });
@@ -384,6 +526,47 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
                 </Grid>
                 <Grid item xs={12} sm={4}>
                   <Controller
+                    name={`items.${index}.specifications.size`}
+                    control={control}
+                    render={({ field }) => {
+                      const productType = watchItems[index]?.productType;
+                      const availableSizes = productType && productLineMetadata.has(productType)
+                        ? productLineMetadata.get(productType)!.availableSizes
+                        : [];
+
+                      return (
+                        <FormControl fullWidth required error={!!errors.items?.[index]?.specifications?.size}>
+                          <InputLabel id={`size-label-${index}`}>Size</InputLabel>
+                          <Select
+                            {...field}
+                            labelId={`size-label-${index}`}
+                            label="Size"
+                            disabled={isCreating || !productType || availableSizes.length === 0}
+                          >
+                            {availableSizes.length === 0 ? (
+                              <MenuItem value="">
+                                <em>Select product line first</em>
+                              </MenuItem>
+                            ) : (
+                              availableSizes.map((size) => (
+                                <MenuItem key={size} value={size}>
+                                  {size}
+                                </MenuItem>
+                              ))
+                            )}
+                          </Select>
+                          {errors.items?.[index]?.specifications?.size && (
+                            <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 1.5 }}>
+                              {errors.items?.[index]?.specifications?.size?.message}
+                            </Typography>
+                          )}
+                        </FormControl>
+                      );
+                    }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <Controller
                     name={`items.${index}.quantity`}
                     control={control}
                     render={({ field }) => (
@@ -401,6 +584,40 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
                     )}
                   />
                 </Grid>
+
+                {/* Display required components info */}
+                {watchItems[index]?.productType && productLineMetadata.has(watchItems[index].productType) && (
+                  <Grid item xs={12}>
+                    <Typography variant="caption" color="text.secondary">
+                      Required components: {productLineMetadata.get(watchItems[index].productType)!.requiredComponents.map(c => c.name).join(', ') || 'None'}
+                    </Typography>
+                  </Grid>
+                )}
+
+                {/* Per-item availability indicator (AC #3 - Clickpath 1.1 #7) */}
+                {itemAvailability.has(index) && (
+                  <Grid item xs={12}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      {itemAvailability.get(index)!.available ? (
+                        <>
+                          <CheckCircleIcon sx={{ color: 'success.main', fontSize: 20 }} />
+                          <Typography variant="body2" color="success.main">
+                            Available ({itemAvailability.get(index)!.availableQty} in stock)
+                          </Typography>
+                        </>
+                      ) : (
+                        <>
+                          <WarningIcon sx={{ color: 'warning.main', fontSize: 20 }} />
+                          <Typography variant="body2" color="warning.main">
+                            Insufficient inventory: {itemAvailability.get(index)!.availableQty} available
+                            / {itemAvailability.get(index)!.requested} requested
+                            (Short {itemAvailability.get(index)!.shortfall})
+                          </Typography>
+                        </>
+                      )}
+                    </Box>
+                  </Grid>
+                )}
               </Grid>
             </Box>
           ))}

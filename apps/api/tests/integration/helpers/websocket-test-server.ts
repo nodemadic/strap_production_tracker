@@ -8,6 +8,7 @@ import { Server as HTTPServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import { createServer } from 'http';
 import { initializeWebSocketServer } from '../../../src/websocket/server';
+import { setWebSocketServer } from '../../../src/services/strap.service';
 
 export interface WebSocketTestServer {
   httpServer: HTTPServer;
@@ -42,6 +43,9 @@ export async function initializeWebSocketTestServer(): Promise<WebSocketTestServ
   // Initialize WebSocket server
   const io = initializeWebSocketServer(httpServer);
 
+  // Register WebSocket server with strap service so controllers can emit events during tests
+  setWebSocketServer(io);
+
   // Start server on random available port
   await new Promise<void>((resolve) => {
     httpServer.listen(0, resolve);
@@ -61,18 +65,14 @@ export async function initializeWebSocketTestServer(): Promise<WebSocketTestServ
     port,
     close: async () => {
       return new Promise<void>((resolve, reject) => {
+        // Socket.IO's close() already closes the underlying HTTP server,
+        // so we only need to call io.close() - not httpServer.close()
         io.close((err) => {
           if (err) {
             reject(err);
             return;
           }
-          httpServer.close((httpErr) => {
-            if (httpErr) {
-              reject(httpErr);
-              return;
-            }
-            resolve();
-          });
+          resolve();
         });
       });
     },

@@ -156,6 +156,7 @@ export async function assignPCBHandler(
         type: 'strap.pcb_assigned',
         strapUid: result.strap.uid,
         pcbSerialNumber: result.pcb.serialNumber,
+        workflowId: result.strap.workflowId,
         pcb: result.pcb, // Include full PCB data for UI update
         userId,
       });
@@ -329,6 +330,7 @@ export async function bulkAssignPCBsHandler(
               type: 'strap.pcb_assigned',
               strapUid: strap.uid,
               pcbSerialNumber,
+              workflowId: strap.workflowId,
               userId,
             });
           }

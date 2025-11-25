@@ -74,15 +74,16 @@ export const PCBAssignmentDialog: React.FC<PCBAssignmentDialogProps> = ({
     if (open) {
       fetchAvailablePCBs();
     }
-  }, [open, strapComponents]);
+  }, [open]);
 
   const fetchAvailablePCBs = async () => {
     setIsLoading(true);
     setError(null);
 
     try {
-      const componentIds = strapComponents.map(c => c.componentId);
-      const response = await pcbService.getAvailable(componentIds);
+      // Don't pass componentIds - we want all available PCBs
+      // Compatibility filtering happens on the backend via the PCB service
+      const response = await pcbService.getAvailable();
       setAvailablePCBs(response.data);
     } catch (err: any) {
       setError(err.message || 'Failed to fetch available PCBs');

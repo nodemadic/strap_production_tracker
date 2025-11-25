@@ -350,4 +350,3 @@ describe.skip('UndoScrapDialog', () => {
     });
   });
 });
-Human: continue

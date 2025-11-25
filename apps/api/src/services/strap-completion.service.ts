@@ -124,13 +124,22 @@ export async function completeStrap(
 
       if (steps.length > 0) {
         const unconsumedComponents: { componentId: string; quantity: number }[] = [];
+        const stepHistory = (strap.stepHistory as any[]) || [];
 
         // Check each step to find unconsumed components
         for (const step of steps) {
           const stepIndex = steps.indexOf(step);
-          // Only deallocate components from steps not yet executed or not consumed
-          if (stepIndex > strap.currentStepIndex) {
-            // This step was never reached, deallocate all its components
+
+          // Find this step in the history to check if it was actually completed
+          const stepHistoryEntry = stepHistory.find((h: any) => h.stepIndex === stepIndex);
+          const stepWasCompleted = stepHistoryEntry && stepHistoryEntry.completedAt && !stepHistoryEntry.skipped;
+
+          // Deallocate components if:
+          // 1. Step was never reached (stepIndex > currentStepIndex), OR
+          // 2. Step was reached but not completed (skipped or bypassed), OR
+          // 3. Step was completed but component set to not consume
+          if (stepIndex > strap.currentStepIndex || !stepWasCompleted) {
+            // Step was never executed or was skipped, deallocate all its components
             for (const req of step.requiredComponents || []) {
               if (req.componentId) {
                 unconsumedComponents.push({
@@ -140,7 +149,7 @@ export async function completeStrap(
               }
             }
           } else {
-            // Step was executed, but check for non-consumed components
+            // Step was completed, but check for non-consumed components
             for (const req of step.requiredComponents || []) {
               if (req.componentId && !req.consumeOnComplete) {
                 // Component was allocated but not consumed
@@ -159,6 +168,7 @@ export async function completeStrap(
           logger.info('Deallocated unconsumed components on strap completion', {
             strapUid: uid,
             componentsCount: unconsumedComponents.length,
+            components: unconsumedComponents,
           });
         }
       }

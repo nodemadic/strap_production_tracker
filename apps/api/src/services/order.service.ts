@@ -29,18 +29,33 @@ export class OrderService {
     let allAvailable = true;
 
     for (const item of items) {
-      // For now, we're checking finished inventory (FinishedStrap table)
-      // Story 5.2 will handle allocation logic
-      // productType should match strap specifications
+      // Build where clause for filtering by specifications
+      const strapWhere: any = {
+        orderId: null, // Only count unallocated straps
+        scrappedAt: null, // Not scrapped
+        completedAt: { not: null }, // Must be completed
+      };
+
+      // Filter by product line (match workflow productLine to item.productType)
+      // const workflowWhere: any = {
+      //   productLine: item.productType,
+      // };
+
+      // Filter by size if specified
+      if (item.specifications?.size) {
+        strapWhere.size = item.specifications.size;
+      }
 
       // Count finished straps that match the product specifications
-      // This is a simplified check - full implementation would match against item.specifications
       const finishedCount = await this.prisma.finishedStrap.count({
         where: {
           isAvailableForOrders: true, // Only count available straps
           strap: {
-            orderId: null, // Only count unallocated straps
-            scrappedAt: null, // Not scrapped
+            ...strapWhere,
+            workflowSnapshot: {
+              path: ['productLine'],
+              equals: item.productType,
+            },
           },
         },
       });

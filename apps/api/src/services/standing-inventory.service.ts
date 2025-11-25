@@ -17,7 +17,8 @@ class StandingInventoryService {
   }
 
   /**
-   * Fetch all active standing inventory items with actual completed counts
+   * Fetch all active standing inventory items
+   * Returns stored currentCount which is maintained by auto-increment and manual adjustments
    */
   async getAll(filters?: { productLine?: string; isActive?: boolean }): Promise<StandingInventory[]> {
     try {
@@ -47,16 +48,7 @@ class StandingInventoryService {
         ]
       });
 
-      // Calculate actual current counts from completed straps
-      const itemsWithActualCounts = await Promise.all(items.map(async (item) => {
-        const actualCount = await this.calculateActualCount(item.productLine, item.size, item.trackingMode);
-        return {
-          ...item,
-          currentCount: actualCount // Override with actual count from database
-        };
-      }));
-
-      return itemsWithActualCounts;
+      return items;
     } catch (error) {
       logger.error('Error fetching standing inventory:', error);
       throw error;
@@ -354,8 +346,10 @@ class StandingInventoryService {
 
   /**
    * Calculate actual count of completed straps from database
-   * This ensures the displayed count matches reality
+   * NOTE: Currently unused. Kept for potential future use in inventory reconciliation/auditing.
+   * The system uses stored currentCount which is maintained by autoIncrementOnCompletion() and manual adjustments.
    */
+  /*
   private async calculateActualCount(productLine: string, size: string | null, trackingMode: TrackingMode): Promise<number> {
     try {
       // Build where clause based on tracking mode
@@ -384,6 +378,7 @@ class StandingInventoryService {
       return 0; // Return 0 on error to avoid breaking the UI
     }
   }
+  */
 }
 
 export default new StandingInventoryService();

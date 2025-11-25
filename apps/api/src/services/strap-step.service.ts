@@ -339,6 +339,7 @@ export async function undoStep(
       const previousStep = steps[strap.currentStepIndex - 1];
 
       // Revert inventory consumption if previous step consumed resources
+      // Note: revertStepConsumption already handles re-allocation (Story 4.5.3 ISSUE 3)
       if (previousStep && previousStep.type === 'ResourceConsumption') {
         const inventoryService = await import('./inventory.service');
         await inventoryService.revertStepConsumption(
@@ -347,19 +348,11 @@ export async function undoStep(
           userId,
           tx
         );
-      }
-
-      // Re-allocate components that were deallocated (Story 4.5.3 ISSUE 3)
-      // When we undo a step, components that were consumed need to be re-allocated
-      if (previousStep) {
-        const componentsToReallocate = previousStep.requiredComponents
-          ?.filter((c: any) => c.consumeOnComplete)
-          .map((c: any) => ({ componentId: c.componentId, quantity: c.quantity || 1 })) || [];
-
-        if (componentsToReallocate.length > 0) {
-          const { allocateComponents } = await import('./helpers/strap-inventory.helper');
-          await allocateComponents(componentsToReallocate, tx);
-        }
+        logger.info('Step consumption reverted and components re-allocated', {
+          strapUid: uid,
+          previousStepIndex: strap.currentStepIndex - 1,
+          previousStepId: previousStep.id,
+        });
       }
 
       // Remove current step from history and reopen previous step

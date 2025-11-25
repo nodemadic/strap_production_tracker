@@ -113,6 +113,15 @@ describe('Inventory Allocation Integration', () => {
       },
     });
 
+    // Delete finished straps (references straps)
+    await prisma.finishedStrap.deleteMany({
+      where: {
+        strap: {
+          workflowId: testWorkflow.id,
+        },
+      },
+    });
+
     // Delete straps
     await prisma.strap.deleteMany({
       where: { workflowId: testWorkflow.id },
@@ -272,15 +281,29 @@ describe('Inventory Allocation Integration', () => {
               consumedAt: null,
             },
           ],
-          stepHistory: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
           startedAt: new Date(),
           createdBy: testUser.id,
         },
       });
 
-      // Simulate allocation
+      // Simulate allocation for both components
       await prisma.component.update({
         where: { id: testComponents[0].id },
+        data: {
+          allocatedQuantity: 1,
+        },
+      });
+      await prisma.component.update({
+        where: { id: testComponents[1].id },
         data: {
           allocatedQuantity: 1,
         },
@@ -294,6 +317,10 @@ describe('Inventory Allocation Integration', () => {
       }).catch(() => {});
       await prisma.component.update({
         where: { id: testComponents[0].id },
+        data: { allocatedQuantity: 0 },
+      });
+      await prisma.component.update({
+        where: { id: testComponents[1].id },
         data: { allocatedQuantity: 0 },
       });
     });

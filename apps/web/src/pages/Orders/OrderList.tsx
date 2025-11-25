@@ -149,12 +149,26 @@ export const OrderList: React.FC = () => {
       ),
     },
     {
-      field: 'itemsCount',
-      headerName: 'Items',
+      field: 'productLine',
+      headerName: 'Product Line',
+      width: 180,
+      sortable: false,
+      valueGetter: (params: any) => {
+        // Display all unique product types
+        const productTypes = params.row.items.map((item: any) => item.productType);
+        return [...new Set(productTypes)].join(', ');
+      },
+    },
+    {
+      field: 'quantity',
+      headerName: 'Quantity',
       width: 100,
       sortable: false,
       align: 'center',
-      valueGetter: (params: any) => params.row.items.length,
+      valueGetter: (params: any) => {
+        // Sum all item quantities
+        return params.row.items.reduce((sum: number, item: any) => sum + item.quantity, 0);
+      },
     },
     {
       field: 'requestedDelivery',

@@ -73,7 +73,7 @@ export const skipStepSchema = z.object({
 
 // Undo Step Schema (AC: 6)
 export const undoStepSchema = z.object({
-  reason: z.string().min(1).max(500, 'Reason must not exceed 500 characters'),
+  reason: z.string().min(1).max(500, 'Reason must not exceed 500 characters').optional().default('Undo step'),
 });
 
 // Step Notes Schema (AC: 3)
@@ -95,7 +95,7 @@ export const completeStrapSchema = z.object({
   qualityCheckConfirmed: z.literal(true, {
     errorMap: () => ({ message: 'Quality check confirmation is required to complete strap' }),
   }),
-  verifiedBy: z.string().uuid('Invalid user ID format'),
+  verifiedBy: z.string().uuid('Invalid user ID format').optional(),
   notes: z.string().max(1000, 'Completion notes must not exceed 1000 characters').optional(),
 });
 

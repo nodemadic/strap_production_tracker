@@ -178,15 +178,15 @@ export const WorkflowBuilder: React.FC = () => {
       setLoading(true);
       // Transform steps back to database format
       const stepsForSave = Array.from(steps.values()).map((step, index) => ({
-        stepNumber: step.order || index + 1,
+        id: step.id,
+        order: step.order !== undefined ? step.order : index,
         name: step.name,
-        description: step.instructions || '',
-        requiredRole: 'Technician', // Default role, should be configurable
-        estimatedDuration: step.estimatedDuration,
+        instructions: step.instructions || '',
+        estimatedDuration: step.estimatedDuration || 0,
         type: step.type,
-        requiredComponents: step.requiredComponents,
-        conditionalComponents: step.conditionalComponents,
-        validationRules: step.validationRules,
+        requiredComponents: step.requiredComponents || [],
+        conditionalComponents: step.conditionalComponents || [],
+        validationRules: step.validationRules || {},
       }));
 
       // Check if this is a new workflow (no ID or ID is 'new')
@@ -463,10 +463,6 @@ export const WorkflowBuilder: React.FC = () => {
       handleRefreshHistory();
     }
   }, [currentWorkflow?.id]);
-
-
-  // Debug logging
-  console.log('WorkflowBuilder render:', { id, loading, currentWorkflow: !!currentWorkflow, error });
 
   // Show loading state
   if (loading && !currentWorkflow) {

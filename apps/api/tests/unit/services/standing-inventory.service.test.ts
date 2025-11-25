@@ -26,9 +26,6 @@ jest.mock('../../../src/utils/prisma', () => ({
     workflow: {
       findUnique: jest.fn(),
     },
-    strap: {
-      count: jest.fn(),
-    },
     $transaction: jest.fn(),
   },
 }));
@@ -45,8 +42,6 @@ jest.mock('../../../src/utils/logger', () => ({
 describe('StandingInventoryService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    // Reset the strap.count mock to return 0 by default
-    (prisma.strap.count as jest.Mock).mockResolvedValue(0);
   });
 
   describe('getAll', () => {
@@ -65,8 +60,6 @@ describe('StandingInventoryService', () => {
       ];
 
       (prisma.standingInventory.findMany as jest.Mock).mockResolvedValue(mockItems);
-      // Mock the strap.count call for calculateActualCount
-      (prisma.strap.count as jest.Mock).mockResolvedValue(5);
 
       const result = await standingInventoryService.getAll();
 
@@ -81,19 +74,10 @@ describe('StandingInventoryService', () => {
         orderBy: [{ productLine: 'asc' }, { size: 'asc' }],
       });
 
-      // Verify strap.count was called to calculate actual count
-      expect(prisma.strap.count).toHaveBeenCalledWith({
-        where: {
-          status: 'Complete',
-          workflow: {
-            productLine: 'Respiration',
-            status: 'Published'
-          }
-        }
-      });
-
-      // Verify currentCount is calculated from database, not from mockItems
+      // Verify currentCount is returned from stored value (maintained by auto-increment and manual adjustments)
+      // The service no longer calculates currentCount from completed straps - it uses the stored value
       expect(result[0].currentCount).toEqual(5);
+      expect(result).toEqual(mockItems);
     });
 
     it('should filter by productLine when provided', async () => {

@@ -95,7 +95,7 @@ export const orderService = {
    * @returns Availability status with missing items
    */
   async checkInventoryAvailability(
-    items: Array<{ productType: string; quantity: number }>
+    items: Array<{ productType: string; specifications?: Record<string, any>; quantity: number }>
   ): Promise<InventoryAvailability> {
     const response = await apiClient.post<{ data: InventoryAvailability }>(
       '/orders/check-availability',

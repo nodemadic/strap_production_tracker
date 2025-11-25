@@ -1322,12 +1322,41 @@ describe('Strap/Kanban API', () => {
         .expect(401);
     });
 
-    it('should validate reason is required', async () => {
-      await request(app)
+    it('should accept empty body with default reason', async () => {
+      // reason is optional with default 'Undo step' per undoStepSchema
+      // Reset testStrap to be undoable (within time window with a completed step)
+      await prisma.strap.update({
+        where: { uid: testStrap.uid },
+        data: {
+          currentStepIndex: 1,
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(Date.now() - 60000), // 1 minute ago
+              completedAt: new Date(Date.now() - 30000), // 30 seconds ago (within window)
+              completedBy: technicianUser.id,
+              notes: 'Step completed',
+              duration: 30000,
+            },
+            {
+              stepIndex: 1,
+              startedAt: new Date(Date.now() - 30000),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+        },
+      });
+
+      const response = await request(app)
         .post(`/api/v1/straps/${testStrap.uid}/undo-step`)
         .set('Authorization', `Bearer ${engineerToken}`)
-        .send({})
-        .expect(400);
+        .send({}) // Empty body - reason should default to 'Undo step'
+        .expect(200);
+
+      expect(response.body.uid).toBe(testStrap.uid);
+      expect(response.body.currentStepIndex).toBe(0);
     });
   });
 

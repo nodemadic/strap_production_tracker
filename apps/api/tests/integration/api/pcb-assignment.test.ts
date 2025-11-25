@@ -164,9 +164,6 @@ describe('PCB Assignment Integration Tests', () => {
     if (wsClient) {
       wsClient.disconnect();
     }
-    if (wsServer) {
-      await wsServer.close();
-    }
     await cleanupDatabase();
     await prisma.$disconnect();
   });
@@ -579,6 +576,12 @@ describe('PCB Assignment Integration Tests', () => {
     afterEach(() => {
       if (wsClient) {
         wsClient.disconnect();
+      }
+    });
+
+    afterAll(async () => {
+      if (wsServer) {
+        await wsServer.close();
       }
     });
 

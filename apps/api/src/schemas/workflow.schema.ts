@@ -193,17 +193,10 @@ export const ValidateWorkflowRequestSchema = z.object({
 });
 
 // Validation History Query Schema (AC #7)
+// Uses coerce to handle both undefined and string query parameters
 export const ValidationHistoryQuerySchema = z.object({
-  limit: z
-    .string()
-    .transform((val) => parseInt(val, 10))
-    .pipe(z.number().int().positive().max(100))
-    .optional(),
-  offset: z
-    .string()
-    .transform((val) => parseInt(val, 10))
-    .pipe(z.number().int().nonnegative())
-    .optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  offset: z.coerce.number().int().nonnegative().optional(),
   status: z.enum(['passed', 'failed', 'warning']).optional(),
   validationType: z.string().optional(),
 });
