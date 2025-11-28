@@ -17,10 +17,9 @@
 - ✅ AC #1: Order entry form - Backend API implemented and tested
 - ✅ AC #2: Order detail view - Backend API implemented and tested
 - ✅ AC #3: Inventory availability check - Service method and API endpoint tested
-- ✅ AC #4: Lead time calculation - Service method and API endpoint tested
-- ✅ AC #5: Order modification with change history - Full implementation and tests
-- ✅ AC #6: Order cancellation with inventory release - Full implementation and tests
-- ✅ AC #7: Order list with filtering - Backend API with pagination tested
+- ✅ AC #4: Order modification with change history - Full implementation and tests
+- ✅ AC #5: Order cancellation with inventory release - Full implementation and tests
+- ✅ AC #6: Order list with filtering - Backend API with pagination tested
 
 ### Debug Log References
 
@@ -36,20 +35,19 @@
 
 #### ✅ Completed Tasks:
 1. **Database Schema Updates**
-   - Updated Order model with new fields: estimatedDelivery, shippingInfo, changeHistory
+   - Updated Order model with new fields: shippingInfo, changeHistory
    - Enhanced OrderStatus enum: Added Allocated, Fulfilled states
    - Migration created and applied successfully
 
 2. **Backend Service Layer**
-   - Implemented OrderService class with 8 methods:
+   - Implemented OrderService class with 7 methods:
      - `checkOrderInventoryAvailability()` - AC #3
-     - `calculateLeadTime()` - AC #4
      - `generateOrderNumber()` - Unique ORD-YYYY-### format
      - `createOrder()` - AC #1
-     - `updateOrder()` - AC #5 with change tracking
-     - `cancelOrder()` - AC #6 with inventory release
-     - `getOrderById()` - AC #2, #5
-     - `getOrders()` - AC #7 with filtering and pagination
+     - `updateOrder()` - AC #4 with change tracking
+     - `cancelOrder()` - AC #5 with inventory release
+     - `getOrderById()` - AC #2, #4
+     - `getOrders()` - AC #6 with filtering and pagination
 
 3. **Backend API Controllers**
    - Created OrderController with 7 HTTP handlers
@@ -64,7 +62,6 @@
    - DELETE /api/v1/orders/:id - Cancel order
    - GET /api/v1/orders - List orders with filters
    - POST /api/v1/orders/check-availability - Check inventory
-   - POST /api/v1/orders/calculate-lead-time - Calculate lead time
 
 5. **Automated Tests**
    - **Unit Tests** (apps/api/tests/unit/services/order.service.test.ts)
@@ -128,7 +125,7 @@
 
 #### Shared Types Already Defined:
 - Order, OrderStatus, OrderItem, Customer, ShippingInfo (in @shared/types)
-- InventoryAvailability, LeadTimeCalculation, ChangeHistoryEntry (in @shared/types)
+- InventoryAvailability, ChangeHistoryEntry (in @shared/types)
 - CreateOrderSchema, UpdateOrderSchema, CancelOrderSchema, OrderFilterSchema (in @shared/schemas)
 
 ### Notes for QA/Testing Agent
@@ -137,17 +134,17 @@
 
 **Backend Status**: ✅ **COMPLETE AND TESTED**
 - All 35 tests passing (17 unit + 18 integration)
-- All 7 acceptance criteria have backend implementation
+- All 6 acceptance criteria have backend implementation
 - API endpoints documented and working
 - Role-based authorization implemented and tested
 
 **Frontend Status**: ✅ **IMPLEMENTATION COMPLETE**
 - All UI components implemented per spec
-- Order entry form with real-time inventory checks (AC #1, #3, #4)
-- Order list page with filtering and pagination (AC #7)
-- Order detail view with change history display (AC #2, #5)
-- Order modification dialogs (AC #5)
-- Order cancellation confirmation (AC #6)
+- Order entry form with real-time inventory checks (AC #1, #3)
+- Order list page with filtering and pagination (AC #6)
+- Order detail view with change history display (AC #2, #4)
+- Order modification dialogs (AC #4)
+- Order cancellation confirmation (AC #5)
 - State management (Zustand) and API service layer complete
 - Routing configured with role-based authorization
 
@@ -165,7 +162,6 @@
 **Key Features to Validate**:
 - Order CRUD operations with role-based access control
 - Real-time inventory availability checks during order creation
-- Lead time calculation and display
 - Order status workflow visualization (OrderStatusStepper)
 - Change history tracking for order modifications
 - Order cancellation with inventory release
@@ -179,4 +175,3 @@
 - Order numbers: ORD-YYYY-### format (e.g., ORD-2025-001)
 - Change history: Tracks userId, userName, timestamp, changed fields, reason
 - Inventory allocation: Via allocatedStraps array (strap UIDs)
-- Lead time: Considers finished inventory, in-production, production metrics

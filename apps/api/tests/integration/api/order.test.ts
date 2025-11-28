@@ -147,7 +147,6 @@ describe('Order Management API', () => {
       expect(response.body.data.status).toBe('Draft');
       expect(response.body.data.customer.name).toBe('Test Customer');
       expect(response.body.data.items).toHaveLength(1);
-      expect(response.body.data).toHaveProperty('estimatedDelivery');
     });
 
     it('should create order with Admin role', async () => {
@@ -242,38 +241,10 @@ describe('Order Management API', () => {
       expect(response.status).toBe(200);
       expect(response.body.data.available).toBe(false);
       expect(response.body.data.missingItems.length).toBeGreaterThan(0);
-      expect(response.body.data).toHaveProperty('estimatedLeadTime');
     });
   });
 
-  describe('POST /api/v1/orders/calculate-lead-time - Lead Time Calculation (AC #4)', () => {
-    it('should calculate lead time for order items', async () => {
-      const response = await request(app)
-        .post('/api/v1/orders/calculate-lead-time')
-        .set('Authorization', `Bearer ${orderMgmtToken}`)
-        .send({
-          items: [
-            {
-              productType: 'Standard Strap',
-              specifications: {},
-              quantity: 50,
-              allocatedQuantity: 0,
-            },
-          ],
-        });
-
-      expect(response.status).toBe(200);
-      expect(response.body.success).toBe(true);
-      expect(response.body.data).toHaveProperty('estimatedDeliveryDate');
-      expect(response.body.data).toHaveProperty('productionTimeline');
-      expect(response.body.data.productionTimeline).toHaveProperty('finishedInventory');
-      expect(response.body.data.productionTimeline).toHaveProperty('inProduction');
-      expect(response.body.data.productionTimeline).toHaveProperty('needsProduction');
-      expect(response.body.data.productionTimeline).toHaveProperty('estimatedProductionDays');
-    });
-  });
-
-  describe('GET /api/v1/orders/:id - Get Order Details (AC #2, #5)', () => {
+  describe('GET /api/v1/orders/:id - Get Order Details (AC #2, #4)', () => {
     let testOrder: any;
 
     beforeEach(async () => {
@@ -295,7 +266,6 @@ describe('Order Management API', () => {
           allocatedStraps: [],
           status: OrderStatus.Draft,
           requestedDelivery: new Date('2025-12-31'),
-          estimatedDelivery: new Date('2025-12-15'),
           changeHistory: [],
           createdBy: orderMgmtUser.id,
           updatedBy: orderMgmtUser.id,
@@ -325,7 +295,7 @@ describe('Order Management API', () => {
     });
   });
 
-  describe('PUT /api/v1/orders/:id - Update Order (AC #5)', () => {
+  describe('PUT /api/v1/orders/:id - Update Order (AC #4)', () => {
     let testOrder: any;
 
     beforeEach(async () => {
@@ -393,7 +363,7 @@ describe('Order Management API', () => {
     });
   });
 
-  describe('DELETE /api/v1/orders/:id - Cancel Order (AC #6)', () => {
+  describe('DELETE /api/v1/orders/:id - Cancel Order (AC #5)', () => {
     let testOrder: any;
     let allocatedStrap: any;
 
@@ -487,7 +457,7 @@ describe('Order Management API', () => {
     });
   });
 
-  describe('GET /api/v1/orders - List Orders with Filtering (AC #7)', () => {
+  describe('GET /api/v1/orders - List Orders with Filtering (AC #6)', () => {
     beforeEach(async () => {
       // Create multiple test orders
       await prisma.order.createMany({

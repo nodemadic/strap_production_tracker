@@ -179,14 +179,6 @@ export const OrderList: React.FC = () => {
         formatDateOnly(params.row.requestedDelivery),
     },
     {
-      field: 'estimatedDelivery',
-      headerName: 'Estimated Delivery',
-      width: 150,
-      sortable: true,
-      valueGetter: (params: any) =>
-        formatDateOnly(params.row.estimatedDelivery),
-    },
-    {
       field: 'createdAt',
       headerName: 'Created',
       width: 150,

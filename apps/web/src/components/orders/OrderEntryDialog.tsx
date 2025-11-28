@@ -1,6 +1,6 @@
 /**
  * Order Entry Dialog Component
- * Story 5.1: Order Entry and Management - AC #1, #3, #4
+ * Story 5.1: Order Entry and Management - AC #1, #3
  */
 
 import React, { useState, useEffect } from 'react';
@@ -51,7 +51,6 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [availabilityWarning, setAvailabilityWarning] = useState<string | null>(null);
-  const [leadTimeInfo, setLeadTimeInfo] = useState<string | null>(null);
   const [checkingAvailability, setCheckingAvailability] = useState(false);
   const [productLines, setProductLines] = useState<string[]>([]);
   const [loadingProductLines, setLoadingProductLines] = useState(false);
@@ -193,7 +192,6 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
 
       if (validItems.length === 0) {
         setAvailabilityWarning(null);
-        setLeadTimeInfo(null);
         setItemAvailability(new Map());
         return;
       }
@@ -289,24 +287,9 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
         } else {
           setAvailabilityWarning(null);
         }
-
-        // Calculate lead time (AC #4)
-        const leadTime = await orderService.calculateLeadTime(
-          validItems.map((item) => ({
-            productType: item.productType,
-            quantity: item.quantity,
-          }))
-        );
-
-        const deliveryDate = new Date(leadTime.estimatedDeliveryDate);
-        const formattedDate = deliveryDate.toLocaleDateString();
-        setLeadTimeInfo(
-          `Estimated delivery: ${formattedDate} (${leadTime.productionTimeline.estimatedProductionDays} production days)`
-        );
       } catch (err: any) {
         console.error('Failed to check availability:', err);
         setAvailabilityWarning(null);
-        setLeadTimeInfo(null);
       } finally {
         setCheckingAvailability(false);
       }
@@ -315,7 +298,8 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
     // Debounce the availability check
     const timeoutId = setTimeout(checkAvailability, 500);
     return () => clearTimeout(timeoutId);
-  }, [watchItems]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(watchItems)]);
 
   const onSubmit = async (data: CreateOrderDTO) => {
     setIsCreating(true);
@@ -340,7 +324,6 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
     reset();
     setError(null);
     setAvailabilityWarning(null);
-    setLeadTimeInfo(null);
     onClose();
   };
 
@@ -635,13 +618,6 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
           {availabilityWarning && (
             <Alert severity="warning" sx={{ mb: 2 }}>
               {availabilityWarning}
-            </Alert>
-          )}
-
-          {/* Lead Time Information (AC #4) */}
-          {leadTimeInfo && (
-            <Alert severity="info" sx={{ mb: 2 }}>
-              {leadTimeInfo}
             </Alert>
           )}
 

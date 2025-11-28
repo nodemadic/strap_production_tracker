@@ -340,7 +340,6 @@ model Order {
   allocatedStraps   String[]    @map("allocated_straps")
   status            OrderStatus @default(Draft)
   requestedDelivery DateTime?   @map("requested_delivery")
-  estimatedDelivery DateTime?   @map("estimated_delivery")
   shippingInfo      Json?       @map("shipping_info")
   changeHistory     Json        @default("[]") @map("change_history")
   notes             String?

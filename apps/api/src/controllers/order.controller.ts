@@ -59,7 +59,7 @@ export async function createOrder(
 /**
  * PUT /api/v1/orders/:id
  * Update existing order
- * AC #5: Order modification with change history
+ * AC #4: Order modification with change history
  */
 export async function updateOrder(
   req: Request,
@@ -100,7 +100,7 @@ export async function updateOrder(
 /**
  * DELETE /api/v1/orders/:id
  * Cancel order
- * AC #6: Order cancellation with inventory release
+ * AC #5: Order cancellation with inventory release
  */
 export async function cancelOrder(
   req: Request,
@@ -133,7 +133,7 @@ export async function cancelOrder(
 /**
  * GET /api/v1/orders/:id
  * Get order details
- * AC #2, #5: Order detail view with change history
+ * AC #2, #4: Order detail view with change history
  */
 export async function getOrderById(
   req: Request,
@@ -161,7 +161,7 @@ export async function getOrderById(
 /**
  * GET /api/v1/orders
  * List orders with filtering
- * AC #7: Order list with filtering and search capabilities
+ * AC #6: Order list with filtering and search capabilities
  */
 export async function getOrders(
   req: Request,
@@ -206,34 +206,6 @@ export async function checkAvailability(
     res.status(200).json({
       success: true,
       data: availability,
-    });
-  } catch (error) {
-    next(error);
-  }
-}
-
-/**
- * POST /api/v1/orders/calculate-lead-time
- * Calculate lead time for order items
- * AC #4: Lead time calculation based on current inventory and production
- */
-export async function calculateLeadTime(
-  req: Request,
-  res: Response,
-  next: NextFunction
-): Promise<void> {
-  try {
-    const { items } = req.body;
-
-    if (!items || !Array.isArray(items)) {
-      throw new AppError('Items array is required', 400);
-    }
-
-    const leadTime = await orderService.calculateLeadTime(items);
-
-    res.status(200).json({
-      success: true,
-      data: leadTime,
     });
   } catch (error) {
     next(error);

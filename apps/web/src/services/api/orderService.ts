@@ -6,7 +6,6 @@ import type {
   CancelOrderDTO,
   OrderFilterParams,
   InventoryAvailability,
-  LeadTimeCalculation,
 } from '@shared/types';
 
 /**
@@ -25,7 +24,7 @@ export const orderService = {
   },
 
   /**
-   * Update an existing order (AC #5)
+   * Update an existing order (AC #4)
    * @param id - Order ID
    * @param payload - Updated order data
    * @returns Updated order
@@ -36,7 +35,7 @@ export const orderService = {
   },
 
   /**
-   * Cancel an order (AC #6)
+   * Cancel an order (AC #5)
    * @param id - Order ID
    * @param reason - Cancellation reason
    */
@@ -46,7 +45,7 @@ export const orderService = {
   },
 
   /**
-   * Get order by ID (AC #2, #5)
+   * Get order by ID (AC #2, #4)
    * @param id - Order ID
    * @returns Order details
    */
@@ -56,7 +55,7 @@ export const orderService = {
   },
 
   /**
-   * Get orders with filtering (AC #7)
+   * Get orders with filtering (AC #6)
    * @param filters - Filter parameters
    * @returns Paginated list of orders
    */
@@ -99,21 +98,6 @@ export const orderService = {
   ): Promise<InventoryAvailability> {
     const response = await apiClient.post<{ data: InventoryAvailability }>(
       '/orders/check-availability',
-      { items }
-    );
-    return response.data.data;
-  },
-
-  /**
-   * Calculate lead time for order items (AC #4)
-   * @param items - Order items for lead time calculation
-   * @returns Lead time calculation with production timeline
-   */
-  async calculateLeadTime(
-    items: Array<{ productType: string; quantity: number }>
-  ): Promise<LeadTimeCalculation> {
-    const response = await apiClient.post<{ data: LeadTimeCalculation }>(
-      '/orders/calculate-lead-time',
       { items }
     );
     return response.data.data;

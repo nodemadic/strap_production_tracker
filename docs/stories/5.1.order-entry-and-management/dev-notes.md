@@ -85,9 +85,8 @@ interface ShippingInfo {
 ### Required Database Schema Changes
 
 **New Fields to Add to Order Model**:
-- `estimatedDelivery` (DateTime, nullable) - Calculated lead time delivery date
 - `shippingInfo` (Json, nullable) - Shipping details for AC #2 (shipped status)
-- `changeHistory` (Json, default "[]") - Audit trail for modifications (AC #5)
+- `changeHistory` (Json, default "[]") - Audit trail for modifications (AC #4)
 
 **Migration Task**: Create Prisma migration to add these fields to existing orders table.
 
@@ -100,7 +99,7 @@ interface ShippingInfo {
    - Request body: `{ customer, items, requestedDelivery, notes }`
    - Response: Created order object with ID and orderNumber
    - Authorization: OrderManagement, Admin
-   - Validation: Check inventory availability, calculate lead time
+   - Validation: Check inventory availability
 
 2. **PUT /api/v1/orders/:id** - Update existing order
    - Request body: Partial order object with changes
@@ -160,7 +159,6 @@ interface ShippingInfo {
 - Use Zod for client-side validation
 - Dynamic order items section with Add/Remove buttons
 - Real-time inventory availability feedback via useInventoryCheck hook
-- Lead time display calculated from backend
 
 **OrderList Page**:
 [Source: docs/architecture/frontend-architecture.md:47-107]
@@ -226,10 +224,9 @@ interface ShippingInfo {
 
 ### Important Considerations
 
-- **Inventory Availability**: Check both finished inventory (FinishedStrap table) and component availability for lead time calculation
-- **Lead Time Calculation**: Consider finished inventory, in-production straps, and average production rate from metrics
-- **Change History**: Track all order modifications with timestamp, user, and changed fields for audit trail (AC #5)
-- **Inventory Release on Cancellation**: When order is cancelled, set `orderId` to null for all allocated straps and update FinishedStrap allocation status (AC #6)
+- **Inventory Availability**: Check finished inventory (FinishedStrap table) for available completed straps
+- **Change History**: Track all order modifications with timestamp, user, and changed fields for audit trail (AC #4)
+- **Inventory Release on Cancellation**: When order is cancelled, set `orderId` to null for all allocated straps and update FinishedStrap allocation status (AC #5)
 - **Status Transitions**: Validate allowed status transitions (e.g., Draft → Confirmed → InProduction → ReadyToShip → Shipped)
 - **Role-Based Access**: Only OrderManagement and Admin roles can create, modify, or cancel orders
 - **WebSocket Updates**: Broadcast order changes to all connected OrderManagement users for real-time updates

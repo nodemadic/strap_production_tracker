@@ -14,7 +14,6 @@ import {
   getOrderById,
   getOrders,
   checkAvailability,
-  calculateLeadTime,
 } from '../../controllers/order.controller';
 
 const router = Router();
@@ -33,19 +32,6 @@ router.post(
 );
 
 /**
- * POST /v1/orders/calculate-lead-time
- * Calculate lead time for order items
- * AC #4: Lead time calculation based on current inventory and production
- * Authorization: OrderManagement and Admin roles
- */
-router.post(
-  '/calculate-lead-time',
-  authenticate,
-  authorize(['OrderManagement', 'Admin']),
-  calculateLeadTime
-);
-
-/**
  * POST /v1/orders
  * Create new order
  * AC #1: Order entry form captures customer, products, quantities, delivery date
@@ -61,7 +47,7 @@ router.post(
 /**
  * GET /v1/orders/:id
  * Get order details
- * AC #2, #5: Order detail view with change history
+ * AC #2, #4: Order detail view with change history
  * Authorization: OrderManagement and Admin roles
  */
 router.get(
@@ -74,7 +60,7 @@ router.get(
 /**
  * PUT /v1/orders/:id
  * Update existing order
- * AC #5: Order modification with change history
+ * AC #4: Order modification with change history
  * Authorization: OrderManagement and Admin roles
  */
 router.put(
@@ -87,7 +73,7 @@ router.put(
 /**
  * DELETE /v1/orders/:id
  * Cancel order
- * AC #6: Order cancellation with inventory release
+ * AC #5: Order cancellation with inventory release
  * Authorization: OrderManagement and Admin roles
  */
 router.delete(
@@ -100,7 +86,7 @@ router.delete(
 /**
  * GET /v1/orders
  * List orders with filtering
- * AC #7: Order list with filtering and search capabilities
+ * AC #6: Order list with filtering and search capabilities
  * Authorization: OrderManagement and Admin roles
  */
 router.get(

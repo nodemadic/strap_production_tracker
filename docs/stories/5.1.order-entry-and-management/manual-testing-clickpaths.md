@@ -29,7 +29,6 @@
    - Enter Specifications (optional): `"Red color, 5mm width"`
 7. Review Inventory Availability:
    - Verify availability status appears (green check or yellow warning)
-   - Verify estimated lead time displays
 8. Click **"Create Order"** button
 9. **Expected Result:**
    - Dialog closes
@@ -95,13 +94,10 @@
 5. Add Multiple Items:
    - Add second item
    - **Expected:** Availability checks for both items independently
-6. Review Lead Time Calculation:
-   - **Expected:** "Estimated delivery: [date]" displays below items
-   - **Expected:** Lead time accounts for current inventory + production rate
 
 ---
 
-## Feature 3: Order List with Filtering (AC #7)
+## Feature 3: Order List with Filtering (AC #6)
 
 ### Clickpath 3.1: View Order List
 1. Navigate to `/orders`
@@ -171,7 +167,7 @@
 
 ---
 
-## Feature 4: Order Detail View (AC #2, #5)
+## Feature 4: Order Detail View (AC #2, #4)
 
 ### Clickpath 4.1: View Order Details
 1. Navigate to `/orders`
@@ -215,7 +211,7 @@
 
 ---
 
-## Feature 5: Order Modification (AC #5)
+## Feature 5: Order Modification (AC #4)
 
 ### Clickpath 5.1: Edit Order - Update Customer Info
 1. Navigate to Order Detail page
@@ -258,7 +254,6 @@
 3. Click **"Save Changes"**
 4. **Expected Results:**
    - New date saved
-   - Lead time recalculated (if displayed)
    - Change History shows: "Delivery date changed from [old] to [new]"
 
 ### Clickpath 5.4: Edit Order - Validation Errors
@@ -311,7 +306,7 @@
 
 ---
 
-## Feature 7: Order Cancellation (AC #6)
+## Feature 7: Order Cancellation (AC #5)
 
 ### Clickpath 7.1: Cancel Order - With Allocated Inventory
 1. Navigate to Order Detail page for order with allocated straps
@@ -571,10 +566,9 @@
 
 After completing all clickpaths above, verify:
 
-- [ ] All 7 Acceptance Criteria validated
+- [ ] All 6 Acceptance Criteria validated
 - [ ] Order creation works with validation
 - [ ] Inventory availability checks accurately
-- [ ] Lead time calculations display correctly
 - [ ] Order list filters and pagination work
 - [ ] Order detail view shows all information
 - [ ] Order editing tracks change history

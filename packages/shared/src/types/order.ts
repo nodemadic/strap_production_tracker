@@ -40,7 +40,7 @@ export interface ShippingInfo {
   estimatedArrival: Date;
 }
 
-// Change History Entry for Audit Trail (AC #5)
+// Change History Entry for Audit Trail (AC #4)
 export interface ChangeHistoryEntry {
   timestamp: Date;
   userId: string;
@@ -51,7 +51,7 @@ export interface ChangeHistoryEntry {
   reason?: string;
 }
 
-// Main Order Interface (AC: 1, 2, 5)
+// Main Order Interface (AC: 1, 2, 4)
 export interface Order {
   id: string;
   orderNumber: string;
@@ -60,9 +60,8 @@ export interface Order {
   allocatedStraps: string[];
   status: OrderStatus;
   requestedDelivery: Date | null;
-  estimatedDelivery: Date | null;  // Calculated lead time delivery date
   shippingInfo: ShippingInfo | null; // Shipping details for shipped status
-  changeHistory: ChangeHistoryEntry[]; // Audit trail for modifications (AC #5)
+  changeHistory: ChangeHistoryEntry[]; // Audit trail for modifications (AC #4)
   notes: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -88,12 +87,12 @@ export interface UpdateOrderDTO {
   notes?: string;
 }
 
-// Cancel Order DTO (AC #6)
+// Cancel Order DTO (AC #5)
 export interface CancelOrderDTO {
   reason: string;
 }
 
-// Order List Filter Parameters (AC #7)
+// Order List Filter Parameters (AC #6)
 export interface OrderFilterParams {
   status?: OrderStatus;
   customer?: string;      // Search by customer name or email
@@ -112,16 +111,4 @@ export interface InventoryAvailability {
     available: number;
     shortfall: number;
   }[];
-  estimatedLeadTime?: number; // Days until fulfillment possible
-}
-
-// Lead Time Calculation Response (AC #4)
-export interface LeadTimeCalculation {
-  estimatedDeliveryDate: Date;
-  productionTimeline: {
-    finishedInventory: number;
-    inProduction: number;
-    needsProduction: number;
-    estimatedProductionDays: number;
-  };
 }

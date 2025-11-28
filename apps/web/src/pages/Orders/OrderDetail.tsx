@@ -223,16 +223,6 @@ export const OrderDetail: React.FC = () => {
                   {formatDateOnly(order.requestedDelivery)}
                 </Typography>
               </Box>
-              {order.estimatedDelivery && (
-                <Box sx={{ mb: 1 }}>
-                  <Typography variant="body2" color="text.secondary">
-                    Estimated Delivery
-                  </Typography>
-                  <Typography variant="body1">
-                    {formatDateOnly(order.estimatedDelivery)}
-                  </Typography>
-                </Box>
-              )}
               <Box sx={{ mb: 1 }}>
                 <Typography variant="body2" color="text.secondary">
                   Created

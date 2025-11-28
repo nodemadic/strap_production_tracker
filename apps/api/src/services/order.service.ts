@@ -2,15 +2,13 @@
  * Order Service
  * Story 5.1: Order Entry and Management
  *
- * Business logic for order management, inventory availability checks,
- * and lead time calculations
+ * Business logic for order management and inventory availability checks
  */
 
 import { PrismaClient, Order, OrderStatus } from '@prisma/client';
 import {
   OrderItem,
   InventoryAvailability,
-  LeadTimeCalculation,
   ChangeHistoryEntry,
   Customer,
   ShippingInfo
@@ -74,88 +72,9 @@ export class OrderService {
       }
     }
 
-    // Calculate estimated lead time if items are missing
-    let estimatedLeadTime: number | undefined;
-    if (!allAvailable) {
-      const leadTimeCalc = await this.calculateLeadTime(items);
-      estimatedLeadTime = leadTimeCalc.productionTimeline.estimatedProductionDays;
-    }
-
     return {
       available: allAvailable,
       missingItems,
-      estimatedLeadTime,
-    };
-  }
-
-  /**
-   * Calculate lead time for order fulfillment
-   * AC #4: Lead time calculation based on current inventory and production
-   */
-  async calculateLeadTime(items: OrderItem[]): Promise<LeadTimeCalculation> {
-    // Calculate total quantity needed
-    const totalNeeded = items.reduce((sum, item) => sum + item.quantity, 0);
-
-    // Count finished inventory (unallocated)
-    const finishedInventory = await this.prisma.finishedStrap.count({
-      where: {
-        isAvailableForOrders: true,
-        strap: {
-          orderId: null,
-          scrappedAt: null,
-        },
-      },
-    });
-
-    // Count in-production straps (not completed)
-    const inProduction = await this.prisma.strap.count({
-      where: {
-        completedAt: null, // Not completed
-        scrappedAt: null, // Not scrapped
-        orderId: null, // Not allocated
-      },
-    });
-
-    // Calculate how many need to be produced
-    const needsProduction = Math.max(0, totalNeeded - finishedInventory - inProduction);
-
-    // Estimate production time
-    // Get average production rate from recent metrics (last 30 days)
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-    const recentCompletions = await this.prisma.strap.count({
-      where: {
-        completedAt: {
-          gte: thirtyDaysAgo,
-        },
-      },
-    });
-
-    // Calculate straps per day (default to 10 if no data)
-    const strapsPerDay = recentCompletions > 0 ? recentCompletions / 30 : 10;
-
-    // Calculate production days needed
-    const estimatedProductionDays = needsProduction > 0
-      ? Math.ceil(needsProduction / strapsPerDay)
-      : 0;
-
-    // Add buffer days (e.g., 2 days for quality checks and shipping prep)
-    const bufferDays = 2;
-    const totalDays = estimatedProductionDays + bufferDays;
-
-    // Calculate estimated delivery date
-    const estimatedDeliveryDate = new Date();
-    estimatedDeliveryDate.setDate(estimatedDeliveryDate.getDate() + totalDays);
-
-    return {
-      estimatedDeliveryDate,
-      productionTimeline: {
-        finishedInventory,
-        inProduction,
-        needsProduction,
-        estimatedProductionDays,
-      },
     };
   }
 
@@ -205,9 +124,6 @@ export class OrderService {
     notes: string | undefined,
     userId: string
   ): Promise<Order> {
-    // Calculate lead time
-    const leadTimeCalc = await this.calculateLeadTime(items);
-
     // Generate unique order number
     const orderNumber = await this.generateOrderNumber();
 
@@ -220,7 +136,6 @@ export class OrderService {
         allocatedStraps: [],
         status: OrderStatus.Draft,
         requestedDelivery,
-        estimatedDelivery: leadTimeCalc.estimatedDeliveryDate,
         changeHistory: [], // Empty array initially
         notes: notes || null,
         createdBy: userId,
@@ -233,7 +148,7 @@ export class OrderService {
 
   /**
    * Update existing order
-   * AC #5: Order modification with change history
+   * AC #4: Order modification with change history
    */
   async updateOrder(
     orderId: string,
@@ -316,13 +231,6 @@ export class OrderService {
         updatedHistory = [...(Array.isArray(existing.changeHistory) ? existing.changeHistory : []), changeEntry];
       }
 
-      // Recalculate estimated delivery if items changed
-      let estimatedDelivery = existing.estimatedDelivery;
-      if (updates.items) {
-        const leadTimeCalc = await this.calculateLeadTime(updates.items);
-        estimatedDelivery = leadTimeCalc.estimatedDeliveryDate;
-      }
-
       // Update order
       const updated = await tx.order.update({
         where: { id: orderId },
@@ -333,7 +241,6 @@ export class OrderService {
           ...(updates.notes !== undefined && { notes: updates.notes }),
           ...(updates.status && { status: updates.status }),
           ...(updates.shippingInfo && { shippingInfo: updates.shippingInfo as any }),
-          estimatedDelivery,
           changeHistory: updatedHistory as any,
           updatedBy: userId,
         },
@@ -345,7 +252,7 @@ export class OrderService {
 
   /**
    * Cancel order and release allocated inventory
-   * AC #6: Order cancellation with inventory release
+   * AC #5: Order cancellation with inventory release
    */
   async cancelOrder(
     orderId: string,
@@ -409,7 +316,7 @@ export class OrderService {
 
   /**
    * Get order by ID
-   * AC #2, #5: Order detail view with change history
+   * AC #2, #4: Order detail view with change history
    */
   async getOrderById(orderId: string): Promise<Order | null> {
     return await this.prisma.order.findUnique({
@@ -442,7 +349,7 @@ export class OrderService {
 
   /**
    * Get orders with filtering and pagination
-   * AC #7: Order list with filtering and search capabilities
+   * AC #6: Order list with filtering and search capabilities
    */
   async getOrders(filters: {
     status?: OrderStatus;

@@ -60,18 +60,15 @@ describe('OrderService', () => {
 
     it('should return available true when sufficient inventory exists', async () => {
       mockPrisma.finishedStrap.count.mockResolvedValue(100);
-      mockPrisma.strap.count.mockResolvedValue(0);
 
       const result = await orderService.checkOrderInventoryAvailability(testItems);
 
       expect(result.available).toBe(true);
       expect(result.missingItems).toHaveLength(0);
-      expect(result.estimatedLeadTime).toBeUndefined();
     });
 
     it('should return available false with missing items when insufficient inventory', async () => {
       mockPrisma.finishedStrap.count.mockResolvedValue(20);
-      mockPrisma.strap.count.mockResolvedValue(10);
 
       const result = await orderService.checkOrderInventoryAvailability(testItems);
 
@@ -83,45 +80,6 @@ describe('OrderService', () => {
         available: 20,
         shortfall: 30,
       });
-      expect(result.estimatedLeadTime).toBeDefined();
-    });
-  });
-
-  describe('calculateLeadTime', () => {
-    const testItems: OrderItem[] = [
-      {
-        productType: 'Standard Strap',
-        specifications: {},
-        quantity: 100,
-        allocatedQuantity: 0,
-      },
-    ];
-
-    it('should calculate lead time correctly with finished inventory', async () => {
-      mockPrisma.finishedStrap.count.mockResolvedValue(50);
-      mockPrisma.strap.count
-        .mockResolvedValueOnce(30) // in-production
-        .mockResolvedValueOnce(100); // recent completions
-
-      const result = await orderService.calculateLeadTime(testItems);
-
-      expect(result.productionTimeline.finishedInventory).toBe(50);
-      expect(result.productionTimeline.inProduction).toBe(30);
-      expect(result.productionTimeline.needsProduction).toBe(20); // 100 - 50 - 30
-      expect(result.productionTimeline.estimatedProductionDays).toBeGreaterThan(0);
-      expect(result.estimatedDeliveryDate).toBeInstanceOf(Date);
-    });
-
-    it('should handle zero production needs when inventory is sufficient', async () => {
-      mockPrisma.finishedStrap.count.mockResolvedValue(100);
-      mockPrisma.strap.count
-        .mockResolvedValueOnce(0)
-        .mockResolvedValueOnce(50);
-
-      const result = await orderService.calculateLeadTime(testItems);
-
-      expect(result.productionTimeline.needsProduction).toBe(0);
-      expect(result.productionTimeline.estimatedProductionDays).toBe(0);
     });
   });
 
@@ -179,10 +137,6 @@ describe('OrderService', () => {
     it('should create order with correct data', async () => {
       const year = new Date().getFullYear();
       mockPrisma.order.findFirst.mockResolvedValue(null);
-      mockPrisma.finishedStrap.count.mockResolvedValue(100);
-      mockPrisma.strap.count
-        .mockResolvedValueOnce(0)
-        .mockResolvedValueOnce(50);
 
       const mockCreatedOrder = {
         id: 'order-123',
@@ -191,7 +145,6 @@ describe('OrderService', () => {
         items,
         status: OrderStatus.Draft,
         requestedDelivery,
-        estimatedDelivery: new Date(),
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -238,7 +191,6 @@ describe('OrderService', () => {
         items: [],
         status: OrderStatus.Draft,
         requestedDelivery: new Date('2025-11-30'),
-        estimatedDelivery: null,
         shippingInfo: null,
         changeHistory: [],
         notes: null,
