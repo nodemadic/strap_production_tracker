@@ -1,8 +1,9 @@
 /**
  * Order Routes
  * Story 5.1: Order Entry and Management
+ * Story 5.2: Inventory Allocation to Orders
  *
- * RESTful API endpoints for order management
+ * RESTful API endpoints for order management and allocation
  */
 
 import { Router } from 'express';
@@ -15,6 +16,13 @@ import {
   getOrders,
   checkAvailability,
 } from '../../controllers/order.controller';
+import {
+  getAvailableStraps,
+  allocateStraps,
+  deallocateStraps,
+  autoAllocate,
+  getAllocationHistory,
+} from '../../controllers/order-allocation.controller';
 
 const router = Router();
 
@@ -43,6 +51,79 @@ router.post(
   authorize(['OrderManagement', 'Admin']),
   createOrder
 );
+
+// ============================================================================
+// Story 5.2: Inventory Allocation Routes
+// ============================================================================
+
+/**
+ * GET /v1/orders/:id/available-straps
+ * Get available straps matching order item requirements
+ * Story 5.2 AC #1: Allocation interface shows available straps matching order requirements
+ * Authorization: OrderManagement and Admin roles
+ */
+router.get(
+  '/:id/available-straps',
+  authenticate,
+  authorize(['OrderManagement', 'Admin']),
+  getAvailableStraps
+);
+
+/**
+ * POST /v1/orders/:id/allocate
+ * Manually allocate straps to order
+ * Story 5.2 AC #1, #2, #4: Manual allocation with locking
+ * Authorization: OrderManagement and Admin roles
+ */
+router.post(
+  '/:id/allocate',
+  authenticate,
+  authorize(['OrderManagement', 'Admin']),
+  allocateStraps
+);
+
+/**
+ * POST /v1/orders/:id/deallocate
+ * De-allocate straps from order
+ * Story 5.2 AC #5, #6: De-allocation with audit trail
+ * Authorization: OrderManagement and Admin roles
+ */
+router.post(
+  '/:id/deallocate',
+  authenticate,
+  authorize(['OrderManagement', 'Admin']),
+  deallocateStraps
+);
+
+/**
+ * POST /v1/orders/:id/auto-allocate
+ * Automatic allocation using FIFO or priority strategy
+ * Story 5.2 AC #2: Automatic allocation based on FIFO or priorities
+ * Authorization: OrderManagement and Admin roles
+ */
+router.post(
+  '/:id/auto-allocate',
+  authenticate,
+  authorize(['OrderManagement', 'Admin']),
+  autoAllocate
+);
+
+/**
+ * GET /v1/orders/:id/allocation-history
+ * Get allocation audit trail for an order
+ * Story 5.2 AC #6: Allocation history and audit trail
+ * Authorization: OrderManagement and Admin roles
+ */
+router.get(
+  '/:id/allocation-history',
+  authenticate,
+  authorize(['OrderManagement', 'Admin']),
+  getAllocationHistory
+);
+
+// ============================================================================
+// Story 5.1: Order Management Routes (continued)
+// ============================================================================
 
 /**
  * GET /v1/orders/:id

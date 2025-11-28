@@ -24,9 +24,7 @@ interface OrderStatusStepperProps {
 const WORKFLOW_STEPS: OrderStatus[] = [
   OrderStatus.Draft,
   OrderStatus.Confirmed,
-  OrderStatus.Allocated,
-  OrderStatus.InProduction,
-  OrderStatus.Fulfilled,
+  OrderStatus.PartiallyAllocated,
   OrderStatus.ReadyToShip,
   OrderStatus.Shipped,
   OrderStatus.Delivered,
@@ -36,9 +34,7 @@ const WORKFLOW_STEPS: OrderStatus[] = [
 const STATUS_LABELS: Record<OrderStatus, string> = {
   [OrderStatus.Draft]: 'Draft',
   [OrderStatus.Confirmed]: 'Confirmed',
-  [OrderStatus.Allocated]: 'Allocated',
-  [OrderStatus.InProduction]: 'In Production',
-  [OrderStatus.Fulfilled]: 'Fulfilled',
+  [OrderStatus.PartiallyAllocated]: 'Partially Allocated',
   [OrderStatus.ReadyToShip]: 'Ready to Ship',
   [OrderStatus.Shipped]: 'Shipped',
   [OrderStatus.Delivered]: 'Delivered',

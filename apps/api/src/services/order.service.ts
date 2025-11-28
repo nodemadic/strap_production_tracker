@@ -5,7 +5,7 @@
  * Business logic for order management and inventory availability checks
  */
 
-import { PrismaClient, Order, OrderStatus } from '@prisma/client';
+import { PrismaClient, Order, OrderStatus, StrapStatus } from '@prisma/client';
 import {
   OrderItem,
   InventoryAvailability,
@@ -185,10 +185,13 @@ export class OrderService {
         newValues.customer = updates.customer;
       }
 
+      // Track if items changed for status recalculation
+      let itemsChanged = false;
       if (updates.items && JSON.stringify(updates.items) !== JSON.stringify(existing.items)) {
         changedFields.push('items');
         oldValues.items = existing.items;
         newValues.items = updates.items;
+        itemsChanged = true;
       }
 
       if (updates.requestedDelivery && updates.requestedDelivery.getTime() !== existing.requestedDelivery?.getTime()) {
@@ -215,6 +218,39 @@ export class OrderService {
         newValues.shippingInfo = updates.shippingInfo;
       }
 
+      // Recalculate status if items changed (quantities may affect allocation status)
+      let calculatedStatus: OrderStatus | undefined;
+      if (itemsChanged && !updates.status) {
+        const itemsToUse = updates.items || (existing.items as unknown as OrderItem[]);
+        const totalRequested = itemsToUse.reduce((sum, item) => sum + item.quantity, 0);
+        const totalAllocated = existing.allocatedStraps?.length || 0;
+
+        // Only recalculate for statuses that are allocation-dependent
+        const currentStatus = existing.status;
+        if (
+          currentStatus !== OrderStatus.Cancelled &&
+          currentStatus !== OrderStatus.Shipped &&
+          currentStatus !== OrderStatus.Delivered
+        ) {
+          if (totalAllocated >= totalRequested && totalRequested > 0) {
+            calculatedStatus = OrderStatus.ReadyToShip;
+          } else if (totalAllocated > 0) {
+            calculatedStatus = OrderStatus.PartiallyAllocated;
+          } else if (currentStatus === OrderStatus.Draft) {
+            calculatedStatus = OrderStatus.Draft;
+          } else {
+            calculatedStatus = OrderStatus.Confirmed;
+          }
+
+          // Track status change if it differs
+          if (calculatedStatus !== currentStatus) {
+            changedFields.push('status');
+            oldValues.status = currentStatus;
+            newValues.status = calculatedStatus;
+          }
+        }
+      }
+
       // Create change history entry if there are changes
       let updatedHistory = existing.changeHistory as any;
       if (changedFields.length > 0) {
@@ -231,6 +267,9 @@ export class OrderService {
         updatedHistory = [...(Array.isArray(existing.changeHistory) ? existing.changeHistory : []), changeEntry];
       }
 
+      // Determine the final status being set
+      const finalStatus = updates.status || calculatedStatus || existing.status;
+
       // Update order
       const updated = await tx.order.update({
         where: { id: orderId },
@@ -240,11 +279,27 @@ export class OrderService {
           ...(updates.requestedDelivery && { requestedDelivery: updates.requestedDelivery }),
           ...(updates.notes !== undefined && { notes: updates.notes }),
           ...(updates.status && { status: updates.status }),
+          ...(calculatedStatus && !updates.status && { status: calculatedStatus }),
           ...(updates.shippingInfo && { shippingInfo: updates.shippingInfo as any }),
           changeHistory: updatedHistory as any,
           updatedBy: userId,
         },
       });
+
+      // When order is marked as Shipped, update all allocated straps to Shipped status
+      if (finalStatus === OrderStatus.Shipped && existing.status !== OrderStatus.Shipped) {
+        const allocatedStrapUids = existing.allocatedStraps as string[];
+        if (allocatedStrapUids && allocatedStrapUids.length > 0) {
+          await tx.strap.updateMany({
+            where: {
+              uid: { in: allocatedStrapUids },
+            },
+            data: {
+              status: StrapStatus.Shipped,
+            },
+          });
+        }
+      }
 
       return updated;
     });

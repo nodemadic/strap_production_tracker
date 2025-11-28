@@ -109,6 +109,8 @@ export async function getProductionMetrics(): Promise<ProductionMetricsResponse>
  * - Completion date
  * - Components
  * - Size (if available)
+ *
+ * Note: Excludes straps with Shipped status (shipped straps are no longer in completed inventory)
  */
 export async function getCompletedInventory(
   filters?: CompletedInventoryFilters
@@ -131,8 +133,9 @@ export async function getCompletedInventory(
     });
 
     // Build where clause - query straps directly with status = Complete
+    // Exclude Shipped straps as they are no longer in completed inventory
     const whereClause: any = {
-      status: 'Complete', // Always filter for completed straps
+      status: 'Complete', // Only Complete, not Shipped
     };
 
     // Filter by product type (workflow product line)

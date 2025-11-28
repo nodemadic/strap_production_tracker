@@ -11,18 +11,25 @@ From Story 5.1 (Order Entry and Management):
 
 ### Data Models
 
-**Order Model** (Existing in database)
-[Source: apps/api/src/prisma/schema.prisma:333-358]
+**Order Model** (Updated in database for Story 5.2)
+[Source: apps/api/src/prisma/schema.prisma:335-365]
 ```prisma
 model Order {
-  id                String      @id @default(uuid())
-  orderNumber       String      @unique @map("order_number")
-  customer          Json
-  items             Json
-  allocatedStraps   String[]    @map("allocated_straps")  # <-- This story populates this field
-  status            OrderStatus @default(Draft)
-  requestedDelivery DateTime?   @map("requested_delivery")
-  notes             String?
+  id                     String      @id @default(uuid())
+  orderNumber            String      @unique @map("order_number")
+  customer               Json
+  items                  Json
+  allocatedStraps        String[]    @map("allocated_straps")  # <-- This story populates this field
+  status                 OrderStatus @default(Draft)
+  requestedDelivery      DateTime?   @map("requested_delivery")
+  shippingInfo           Json?       @map("shipping_info")
+  changeHistory          Json        @default("[]") @map("change_history")
+  notes                  String?
+
+  // Story 5.2: Workflow version constraint for allocation
+  workflowVersionDefault String?     @map("workflow_version_default")  # <-- NEW field added
+
+  // Audit fields
   createdAt         DateTime    @default(now()) @map("created_at")
   updatedAt         DateTime    @updatedAt @map("updated_at")
   createdBy         String?     @map("created_by")
@@ -36,15 +43,20 @@ model Order {
 ```
 
 **Strap Model** (Existing - finished straps available for allocation)
-[Source: docs/architecture/data-models.md:158-212]
+[Source: docs/architecture/data-models.md:199-245, apps/api/src/prisma/schema.prisma:281-332]
 ```typescript
 interface Strap {
   uid: string;  // Primary key
   workflowId: string;
   workflowVersion: number;
+  workflowSnapshot: {  // <-- Contains productLine for matching
+    productLine: 'Respiration' | 'Blast' | 'Internal';
+    // ... other workflow data
+  };
   currentStepIndex: number;
   status: 'Queued' | 'InProgress' | 'Blocked' | 'Testing' | 'Complete' | 'Scrapped';
   priority: 'Normal' | 'High' | 'Urgent';
+  size: string | null;  // "S", "M", "L", "XL" - for matching against order requirements
   components: StrapComponent[];
   pcbId: string | null;
   startedAt: Date;
@@ -59,14 +71,27 @@ interface Strap {
 }
 ```
 
-**OrderItem Structure**
+**Important**: The strap's product type (e.g., "Respiration") is accessed via `workflowSnapshot.productLine`, NOT a direct `type` field.
+
+**OrderItem Structure** (Updated with workflow version constraints)
 [Source: docs/architecture/data-models.md:246-251]
 ```typescript
 interface OrderItem {
   productType: string;  // e.g., "Respiration", "Blast", "Internal"
-  specifications: Record<string, any>;  // Size, components, etc.
+  strapSize: string;    // e.g., "Small", "Medium", "Large", "XL"
+  specifications: Record<string, any>;  // Additional component specifications
   quantity: number;  // Total quantity ordered
   allocatedQuantity: number;  // How many have been allocated so far
+  workflowVersionMode: 'inherit' | 'specific' | 'any';  // How to resolve workflow version constraint
+  workflowVersionRequired: string | null;  // Only used when mode = 'specific'
+}
+```
+
+**Order Model Updates** (New fields for workflow version constraint)
+```typescript
+interface Order {
+  // ... existing fields ...
+  workflowVersionDefault: string | null;  // Optional order-wide workflow version constraint
 }
 ```
 
@@ -84,7 +109,12 @@ interface AllocationHistoryEntry {
 
 ### Database Schema Considerations
 
-**No New Tables Required** - Use existing Order and Strap models:
+**Schema Changes Required** (Story 5.2):
+- **Order.workflowVersionDefault** (String?) - NEW field added to Prisma schema
+  - Optional order-wide workflow version constraint for allocation
+  - Line items can inherit, override, or ignore this default
+
+**Existing Fields Used**:
 - Order.allocatedStraps (String[]) - stores allocated strap UIDs
 - Strap.orderId (String?) - references the order this strap is allocated to
 - Order.items (JSON) - contains OrderItem[] with `allocatedQuantity` tracking
@@ -92,9 +122,46 @@ interface AllocationHistoryEntry {
 **Audit Trail**: Use existing AuditLog table for allocation/de-allocation actions
 [Source: docs/architecture/database-schema.md:210-224]
 
+### Migration Strategy for Existing Data
+
+**Prisma Migration Required**:
+Run `npx prisma migrate dev --name add_workflow_version_default` to add the new field.
+
+**OrderItem JSON Migration**:
+Existing orders have `items` JSON that may not include the new fields. The service layer must handle backward compatibility:
+
+```typescript
+// Default values for existing OrderItem records missing new fields
+function normalizeOrderItem(item: Partial<OrderItem>): OrderItem {
+  return {
+    productType: item.productType!,
+    strapSize: item.strapSize!,
+    specifications: item.specifications ?? {},
+    quantity: item.quantity!,
+    allocatedQuantity: item.allocatedQuantity ?? 0,  // Default: none allocated
+    workflowVersionMode: item.workflowVersionMode ?? 'inherit',  // Default: inherit from order
+    workflowVersionRequired: item.workflowVersionRequired ?? null,  // Default: no specific requirement
+  };
+}
+
+// Apply normalization when reading orders
+function normalizeOrder(order: Order): Order {
+  return {
+    ...order,
+    workflowVersionDefault: order.workflowVersionDefault ?? null,
+    items: (order.items as Partial<OrderItem>[]).map(normalizeOrderItem),
+  };
+}
+```
+
+**Migration Notes**:
+1. **No data migration required** - new fields have sensible defaults (null/inherit)
+2. **Backward compatible** - existing orders without workflow version constraints work as before
+3. **Service layer handles normalization** - missing fields filled with defaults at read time
+
 **Database Queries Needed**:
-1. Find available straps: `SELECT * FROM straps WHERE status='Complete' AND orderId IS NULL`
-2. Filter by specifications: Match strap.components against order item specifications
+1. Find available straps: `SELECT * FROM straps WHERE status='Complete' AND order_id IS NULL`
+2. Filter by productLine: Use JSON path query on `workflow_snapshot->>'productLine'`
 3. Allocation locking: Use database transactions with row-level locks (`FOR UPDATE`)
 
 ### API Specifications
@@ -248,6 +315,108 @@ interface AllocationHistoryEntry {
 - TanStack Query 5.17+ for data fetching
 - Zustand 4.4+ for state management
 - Zod 3.22+ for validation
+
+### Allocation Eligibility Logic
+
+**Core Eligibility Rules**:
+A strap is eligible for allocation to an order line item if ALL conditions are met:
+1. `strap.status === 'Complete'` (passed all QC checks)
+2. `strap.workflowSnapshot.productLine === lineItem.productType` (type match via workflow snapshot)
+3. `strap.size === lineItem.strapSize` (size match)
+4. `strap.orderId === null` (not already allocated)
+5. Workflow version matches (if constrained) - see resolution logic below
+
+**Important**: The strap's product type is derived from `workflowSnapshot.productLine`, NOT a direct `type` field.
+
+**Workflow Version Resolution**:
+```typescript
+function getRequiredWorkflowVersion(order: Order, lineItem: OrderItem): string | null {
+  // Priority 1: Line item explicitly says "any version"
+  if (lineItem.workflowVersionMode === 'any') {
+    return null;  // No constraint
+  }
+
+  // Priority 2: Line item specifies a specific version
+  if (lineItem.workflowVersionMode === 'specific') {
+    return lineItem.workflowVersionRequired;
+  }
+
+  // Priority 3: Inherit from order default (may be null)
+  // mode === 'inherit'
+  return order.workflowVersionDefault;
+}
+
+function isStrapEligibleForAllocation(
+  strap: Strap,
+  order: Order,
+  lineItem: OrderItem
+): boolean {
+  // Rule 1: Must be Complete
+  if (strap.status !== 'Complete') return false;
+
+  // Rule 2: Type must match (via workflow snapshot)
+  // Product type is stored in workflowSnapshot.productLine, NOT as a direct field
+  const strapProductType = (strap.workflowSnapshot as { productLine: string }).productLine;
+  if (strapProductType !== lineItem.productType) return false;
+
+  // Rule 3: Size must match
+  if (strap.size !== lineItem.strapSize) return false;
+
+  // Rule 4: Must not be already allocated
+  if (strap.orderId !== null) return false;
+
+  // Rule 5: Workflow version (if constrained)
+  const requiredVersion = getRequiredWorkflowVersion(order, lineItem);
+  if (requiredVersion !== null) {
+    // Get workflow identifier - could be workflow ID or workflow name+version
+    if (strap.workflowId !== requiredVersion) return false;
+  }
+
+  return true;
+}
+```
+
+**Database Query for Eligible Straps**:
+```sql
+-- Base query: Get all eligible straps for an order line item
+-- Note: Product type is extracted from workflow_snapshot JSON field
+SELECT s.*
+FROM straps s
+WHERE s.status = 'Complete'
+  AND s.order_id IS NULL
+  AND s.workflow_snapshot->>'productLine' = :productType
+  AND s.size = :strapSize
+  -- Workflow version constraint (conditional)
+  AND (
+    :requiredWorkflowVersion IS NULL
+    OR s.workflow_id = :requiredWorkflowVersion
+  )
+ORDER BY s.completed_at ASC;  -- FIFO ordering
+```
+
+**Prisma Query Equivalent**:
+```typescript
+const eligibleStraps = await prisma.strap.findMany({
+  where: {
+    status: 'Complete',
+    orderId: null,
+    size: strapSize,
+    // Filter by productLine from workflowSnapshot JSON
+    workflowSnapshot: {
+      path: ['productLine'],
+      equals: productType,
+    },
+    // Workflow version constraint (if applicable)
+    ...(requiredWorkflowVersion && { workflowId: requiredWorkflowVersion }),
+  },
+  orderBy: { completedAt: 'asc' }, // FIFO
+});
+```
+
+**Key Business Rules**:
+1. **Archived workflows**: Straps from archived workflows remain allocatable. Archiving only prevents new production runs.
+2. **Workflow version is provenance**: It tracks "how it was made" not "what it is". Default behavior is to match on type+size only.
+3. **Version constraint is order-driven**: The order/line item specifies constraints, not the strap.
 
 ### Allocation Business Logic
 

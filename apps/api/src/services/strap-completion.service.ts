@@ -326,6 +326,7 @@ export async function quarantineStrap(
 
 /**
  * Story 4.5: Get finished inventory (AC #3, #5)
+ * Note: Excludes straps with Shipped status (shipped straps are no longer in completed inventory)
  */
 export async function getFinishedInventory(filters?: {
   startDate?: Date;
@@ -346,7 +347,12 @@ export async function getFinishedInventory(filters?: {
     const skip = (page - 1) * limit;
 
     // Build where clause
-    const whereClause: any = {};
+    const whereClause: any = {
+      // Always exclude shipped straps from finished inventory
+      strap: {
+        status: { not: 'Shipped' },
+      },
+    };
 
     if (filters?.startDate || filters?.endDate) {
       whereClause.completedAt = {};
@@ -359,7 +365,9 @@ export async function getFinishedInventory(filters?: {
     }
 
     if (filters?.productLine) {
+      // Merge with existing strap filter
       whereClause.strap = {
+        ...whereClause.strap,
         workflow: {
           productLine: filters.productLine,
         },

@@ -6,6 +6,7 @@
 import { Workflow } from './workflow';
 
 // Strap Status Enum (AC #4)
+// Note: Shipped status is set automatically when order ships, not selectable during production
 export enum StrapStatus {
   Queued = 'Queued',
   InProgress = 'InProgress',
@@ -13,6 +14,7 @@ export enum StrapStatus {
   Testing = 'Testing',
   Complete = 'Complete',
   Scrapped = 'Scrapped',
+  Shipped = 'Shipped', // Set when allocated straps are shipped with an order
 }
 
 // Strap Priority Enum

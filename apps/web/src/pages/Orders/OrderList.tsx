@@ -39,9 +39,7 @@ const formatDateOnly = (dateString: string | Date | null): string => {
 const ORDER_STATUS_COLORS: Record<OrderStatus, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
   [OrderStatus.Draft]: 'default',
   [OrderStatus.Confirmed]: 'primary',
-  [OrderStatus.Allocated]: 'info',
-  [OrderStatus.InProduction]: 'secondary',
-  [OrderStatus.Fulfilled]: 'success',
+  [OrderStatus.PartiallyAllocated]: 'secondary',
   [OrderStatus.ReadyToShip]: 'warning',
   [OrderStatus.Shipped]: 'info',
   [OrderStatus.Delivered]: 'success',

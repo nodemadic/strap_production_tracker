@@ -1,6 +1,7 @@
 /**
  * Order Detail Page
  * Story 5.1: Order Entry and Management - AC #2, #5
+ * Story 5.2: Inventory Allocation to Orders - AC #1, #7
  */
 
 import React, { useEffect, useState } from 'react';
@@ -27,14 +28,25 @@ import {
   Edit as EditIcon,
   Cancel as CancelIcon,
   ArrowBack as ArrowBackIcon,
+  CheckCircle as CheckCircleIcon,
+  LocalShipping as ShippingIcon,
+  Done as DoneIcon,
 } from '@mui/icons-material';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useOrderStore } from '@/stores/orderStore';
 import { OrderEditDialog } from '@/components/orders/OrderEditDialog';
 import { CancelOrderDialog } from '@/components/orders/CancelOrderDialog';
 import { OrderStatusStepper } from '@/components/orders/OrderStatusStepper';
+import { AllocationPanel } from '@/components/orders/AllocationPanel';
 import { OrderStatus } from '@shared/types';
-import type { ChangeHistoryEntry } from '@shared/types';
+import type { ChangeHistoryEntry, Order, AllocationHistoryEntry } from '@shared/types';
+
+/**
+ * Type guard to check if entry is a ChangeHistoryEntry (not AllocationHistoryEntry)
+ */
+const isChangeHistoryEntry = (entry: ChangeHistoryEntry | AllocationHistoryEntry): entry is ChangeHistoryEntry => {
+  return 'changedFields' in entry && Array.isArray((entry as ChangeHistoryEntry).changedFields);
+};
 
 /**
  * Format date string to local date only (no time, no timezone shift)
@@ -53,19 +65,54 @@ const formatDateOnly = (dateString: string | Date | null): string => {
 const ORDER_STATUS_COLORS: Record<OrderStatus, 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning'> = {
   [OrderStatus.Draft]: 'default',
   [OrderStatus.Confirmed]: 'primary',
-  [OrderStatus.Allocated]: 'info',
-  [OrderStatus.InProduction]: 'secondary',
-  [OrderStatus.Fulfilled]: 'success',
+  [OrderStatus.PartiallyAllocated]: 'secondary',
   [OrderStatus.ReadyToShip]: 'warning',
   [OrderStatus.Shipped]: 'info',
   [OrderStatus.Delivered]: 'success',
   [OrderStatus.Cancelled]: 'error',
 };
 
+/**
+ * Get the next status action based on current status
+ * Returns null if no progression action is available
+ */
+const getStatusProgressionAction = (status: OrderStatus): {
+  nextStatus: OrderStatus;
+  label: string;
+  icon: React.ReactNode;
+  color: 'primary' | 'success' | 'info';
+} | null => {
+  switch (status) {
+    case OrderStatus.Draft:
+      return {
+        nextStatus: OrderStatus.Confirmed,
+        label: 'Confirm Order',
+        icon: <CheckCircleIcon />,
+        color: 'primary',
+      };
+    case OrderStatus.ReadyToShip:
+      return {
+        nextStatus: OrderStatus.Shipped,
+        label: 'Mark as Shipped',
+        icon: <ShippingIcon />,
+        color: 'info',
+      };
+    case OrderStatus.Shipped:
+      return {
+        nextStatus: OrderStatus.Delivered,
+        label: 'Mark as Delivered',
+        icon: <DoneIcon />,
+        color: 'success',
+      };
+    default:
+      return null;
+  }
+};
+
 export const OrderDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { selectedOrder, isLoading, error, fetchOrderById } = useOrderStore();
+  const { selectedOrder, isLoading, isUpdating, error, fetchOrderById, updateOrder } = useOrderStore();
 
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -75,6 +122,23 @@ export const OrderDetail: React.FC = () => {
       fetchOrderById(id);
     }
   }, [id]);
+
+  /**
+   * Handle status progression (Draft→Confirmed, ReadyToShip→Shipped, Shipped→Delivered)
+   */
+  const handleStatusProgression = async () => {
+    if (!id || !selectedOrder) return;
+
+    const action = getStatusProgressionAction(selectedOrder.status);
+    if (!action) return;
+
+    try {
+      await updateOrder(id, { status: action.nextStatus });
+      fetchOrderById(id); // Refresh order data
+    } catch (err) {
+      console.error('Failed to update order status:', err);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -135,12 +199,30 @@ export const OrderDetail: React.FC = () => {
           color={ORDER_STATUS_COLORS[order.status]}
           sx={{ mr: 2 }}
         />
-        {order.status !== OrderStatus.Cancelled && (
+        {order.status !== OrderStatus.Cancelled && order.status !== OrderStatus.Delivered && (
           <>
+            {/* Status Progression Button - only one visible at a time */}
+            {(() => {
+              const action = getStatusProgressionAction(order.status);
+              if (!action) return null;
+              return (
+                <Button
+                  startIcon={action.icon}
+                  variant="contained"
+                  color={action.color}
+                  onClick={handleStatusProgression}
+                  disabled={isUpdating}
+                  sx={{ mr: 1 }}
+                >
+                  {action.label}
+                </Button>
+              );
+            })()}
             <Button
               startIcon={<EditIcon />}
               variant="outlined"
               onClick={() => setEditDialogOpen(true)}
+              disabled={isUpdating}
               sx={{ mr: 1 }}
             >
               Edit
@@ -150,6 +232,7 @@ export const OrderDetail: React.FC = () => {
               variant="outlined"
               color="error"
               onClick={() => setCancelDialogOpen(true)}
+              disabled={isUpdating}
             >
               Cancel Order
             </Button>
@@ -280,21 +363,16 @@ export const OrderDetail: React.FC = () => {
           </Paper>
         </Grid>
 
-        {/* Allocated Straps */}
-        {order.allocatedStraps && order.allocatedStraps.length > 0 && (
-          <Grid item xs={12}>
-            <Paper sx={{ p: 2 }}>
-              <Typography variant="h6" gutterBottom>
-                Allocated Straps
-              </Typography>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                {order.allocatedStraps.map((strapUid) => (
-                  <Chip key={strapUid} label={strapUid} size="small" />
-                ))}
-              </Box>
-            </Paper>
-          </Grid>
-        )}
+        {/* Allocation Panel (Story 5.2) */}
+        <Grid item xs={12}>
+          <AllocationPanel
+            order={order as Order}
+            onOrderUpdated={() => {
+              // Refresh order data when allocation changes
+              if (id) fetchOrderById(id);
+            }}
+          />
+        </Grid>
 
         {/* Notes */}
         {order.notes && (
@@ -326,13 +404,15 @@ export const OrderDetail: React.FC = () => {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {order.changeHistory.map((entry: ChangeHistoryEntry, index: number) => (
+                    {(order.changeHistory as Array<ChangeHistoryEntry | AllocationHistoryEntry>)
+                      .filter(isChangeHistoryEntry)
+                      .map((entry: ChangeHistoryEntry, index: number) => (
                       <TableRow key={index}>
                         <TableCell>
                           {new Date(entry.timestamp).toLocaleString()}
                         </TableCell>
                         <TableCell>{entry.userName}</TableCell>
-                        <TableCell>{entry.changedFields.join(', ')}</TableCell>
+                        <TableCell>{entry.changedFields?.join(', ') || '-'}</TableCell>
                         <TableCell>{entry.reason || '-'}</TableCell>
                       </TableRow>
                     ))}

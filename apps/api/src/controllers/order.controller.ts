@@ -80,12 +80,20 @@ export async function updateOrder(
       throw new AppError('User not authenticated', 401);
     }
 
+    // Extract reason from validated data, generate auto-reason for status changes if not provided
+    const { reason, ...updateData } = validatedData;
+    let changeReason = reason;
+    if (!changeReason && validatedData.status) {
+      changeReason = `Status changed to ${validatedData.status}`;
+    }
+
     // Update order
     const order = await orderService.updateOrder(
       id,
-      validatedData,
+      updateData,
       userId,
-      userName
+      userName,
+      changeReason
     );
 
     res.status(200).json({

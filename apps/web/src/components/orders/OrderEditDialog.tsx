@@ -48,16 +48,23 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [productLines, setProductLines] = useState<string[]>([]);
   const [loadingProductLines, setLoadingProductLines] = useState(false);
+  // Per-product-line workflow metadata (sizes)
+  const [productLineMetadata, setProductLineMetadata] = useState<Map<string, {
+    availableSizes: string[];
+  }>>(new Map());
   const { updateOrder } = useOrderStore();
 
   const {
     control,
     handleSubmit,
     reset,
+    watch,
     formState: { errors },
   } = useForm<UpdateOrderDTO>({
     resolver: zodResolver(UpdateOrderSchema),
   });
+
+  const watchItems = watch('items');
 
   const { fields, append, remove } = useFieldArray({
     control,
@@ -70,16 +77,50 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
       const loadProductLines = async () => {
         setLoadingProductLines(true);
         try {
-          const workflows = await workflowService.getWorkflows({
-            status: 'Published',
-            page: 1,
-            limit: 100
+          const response = await workflowService.getWorkflowLibrary({
+            status: 'Published' as any,
           });
-          // getWorkflows returns Workflow[] directly
+          const workflows = response.workflows;
           const uniqueProductLines = Array.from(
             new Set(workflows.map((w: Workflow) => w.productLine))
           ).sort();
           setProductLines(uniqueProductLines);
+
+          // Extract metadata for each product line (available sizes)
+          const metadata = new Map<string, { availableSizes: string[] }>();
+
+          uniqueProductLines.forEach(productLine => {
+            const productLineWorkflows = workflows.filter(w => w.productLine === productLine);
+
+            // Extract available sizes
+            const sizes = new Set<string>();
+            productLineWorkflows.forEach(workflow => {
+              if (workflow.sizeConfiguration) {
+                const { option, customSizes } = workflow.sizeConfiguration;
+                if (option === 'STANDARD') {
+                  sizes.add('S');
+                  sizes.add('M');
+                  sizes.add('L');
+                } else if (option === 'EXTENDED') {
+                  sizes.add('XS');
+                  sizes.add('S');
+                  sizes.add('M');
+                  sizes.add('L');
+                  sizes.add('XL');
+                } else if (option === 'CUSTOM' && customSizes) {
+                  customSizes.forEach(size => sizes.add(size));
+                } else if (option === 'NO_SIZES') {
+                  sizes.add('N/A');
+                }
+              }
+            });
+
+            metadata.set(productLine, {
+              availableSizes: Array.from(sizes).sort(),
+            });
+          });
+
+          setProductLineMetadata(metadata);
         } catch (err) {
           console.error('Failed to load product lines:', err);
           setProductLines([]);
@@ -135,9 +176,11 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
   const handleAddItem = () => {
     append({
       productType: '',
-      specifications: {},
+      specifications: { size: '' },
       quantity: 1,
       allocatedQuantity: 0,
+      workflowVersionMode: 'inherit',
+      workflowVersionRequired: null,
     });
   };
 
@@ -274,7 +317,7 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
               </Box>
 
               <Grid container spacing={2}>
-                <Grid item xs={12} sm={8}>
+                <Grid item xs={12} sm={4}>
                   <Controller
                     name={`items.${index}.productType`}
                     control={control}
@@ -312,6 +355,43 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
                         )}
                       </FormControl>
                     )}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <Controller
+                    name={`items.${index}.specifications.size`}
+                    control={control}
+                    render={({ field }) => {
+                      const productType = watchItems?.[index]?.productType;
+                      const availableSizes = productType && productLineMetadata.has(productType)
+                        ? productLineMetadata.get(productType)!.availableSizes
+                        : [];
+
+                      return (
+                        <FormControl fullWidth>
+                          <InputLabel id={`edit-size-label-${index}`}>Size</InputLabel>
+                          <Select
+                            {...field}
+                            value={field.value || ''}
+                            labelId={`edit-size-label-${index}`}
+                            label="Size"
+                            disabled={isUpdating || !productType || availableSizes.length === 0}
+                          >
+                            {availableSizes.length === 0 ? (
+                              <MenuItem value="">
+                                <em>Select product line first</em>
+                              </MenuItem>
+                            ) : (
+                              availableSizes.map((size) => (
+                                <MenuItem key={size} value={size}>
+                                  {size}
+                                </MenuItem>
+                              ))
+                            )}
+                          </Select>
+                        </FormControl>
+                      );
+                    }}
                   />
                 </Grid>
                 <Grid item xs={12} sm={4}>

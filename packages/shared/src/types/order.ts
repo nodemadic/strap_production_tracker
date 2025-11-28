@@ -1,20 +1,18 @@
 /**
  * Order Type Definitions
  * Story 5.1: Order Entry and Management
+ * Story 5.2: Inventory Allocation to Orders
  */
 
 // Order Status Enum (AC #2)
-// Updated to include Allocated and Fulfilled states
 export enum OrderStatus {
-  Draft = 'Draft',              // Order created but not confirmed
-  Confirmed = 'Confirmed',      // Order confirmed by customer
-  Allocated = 'Allocated',      // Inventory allocated to order (NEW - AC #2)
-  InProduction = 'InProduction', // Manufacturing in progress
-  Fulfilled = 'Fulfilled',      // Manufacturing complete, ready to ship (NEW - AC #2)
-  ReadyToShip = 'ReadyToShip',  // Packaged and ready for carrier pickup
-  Shipped = 'Shipped',          // Shipped to customer
-  Delivered = 'Delivered',      // Delivered to customer
-  Cancelled = 'Cancelled',      // Order cancelled
+  Draft = 'Draft',                        // Order created but not confirmed
+  Confirmed = 'Confirmed',                // Order confirmed by customer
+  PartiallyAllocated = 'PartiallyAllocated', // Some inventory allocated to order
+  ReadyToShip = 'ReadyToShip',            // Fully allocated, ready for shipping
+  Shipped = 'Shipped',                    // Shipped to customer
+  Delivered = 'Delivered',                // Delivered to customer
+  Cancelled = 'Cancelled',                // Order cancelled
 }
 
 // Customer Information (AC #1)
@@ -24,12 +22,18 @@ export interface Customer {
   company?: string;
 }
 
-// Order Item with Product Specifications (AC #1)
+// Workflow Version Mode for Order Items (Story 5.2)
+export type WorkflowVersionMode = 'inherit' | 'specific' | 'any';
+
+// Order Item with Product Specifications (AC #1, Story 5.2)
 export interface OrderItem {
   productType: string;
   specifications: Record<string, any>;
   quantity: number;
   allocatedQuantity: number; // Tracks how many have been allocated
+  // Story 5.2: Workflow version constraint fields
+  workflowVersionMode: WorkflowVersionMode;
+  workflowVersionRequired: string | null;
 }
 
 // Shipping Information (AC #2 - Shipped status)
@@ -51,7 +55,7 @@ export interface ChangeHistoryEntry {
   reason?: string;
 }
 
-// Main Order Interface (AC: 1, 2, 4)
+// Main Order Interface (AC: 1, 2, 4, Story 5.2)
 export interface Order {
   id: string;
   orderNumber: string;
@@ -63,6 +67,8 @@ export interface Order {
   shippingInfo: ShippingInfo | null; // Shipping details for shipped status
   changeHistory: ChangeHistoryEntry[]; // Audit trail for modifications (AC #4)
   notes: string | null;
+  // Story 5.2: Workflow version constraint at order level
+  workflowVersionDefault: string | null;
   createdAt: Date;
   updatedAt: Date;
   createdBy: string | null;
@@ -85,6 +91,8 @@ export interface UpdateOrderDTO {
   items?: OrderItem[];
   requestedDelivery?: Date;
   notes?: string;
+  status?: OrderStatus;
+  reason?: string; // Optional reason for change history
 }
 
 // Cancel Order DTO (AC #5)
@@ -111,4 +119,70 @@ export interface InventoryAvailability {
     available: number;
     shortfall: number;
   }[];
+}
+
+// ============================================================================
+// Story 5.2: Inventory Allocation Types
+// ============================================================================
+
+// Allocation History Entry for Audit Trail (AC #6)
+export interface AllocationHistoryEntry {
+  id: string;
+  timestamp: Date;
+  action: 'allocate' | 'deallocate';
+  strapUid: string;
+  orderItemIndex: number;
+  performedBy: string;
+  performedByName: string;
+  reason?: string; // Required for de-allocation
+}
+
+// Available Strap (eligible for allocation) (AC #1)
+export interface AvailableStrap {
+  uid: string;
+  size: string | null;
+  productLine: string; // From workflowSnapshot.productLine
+  workflowId: string;
+  workflowVersion: number;
+  completedAt: Date;
+  priority: 'Low' | 'Normal' | 'High' | 'Urgent';
+  pcbSerialNumber: string | null;
+}
+
+// Allocation Request DTO (AC #1, #2)
+export interface AllocationRequest {
+  strapUids: string[];
+  orderItemIndex: number;
+}
+
+// De-allocation Request DTO (AC #5, #6)
+export interface DeallocationRequest {
+  strapUids: string[];
+  reason: string;
+}
+
+// Auto-allocation Strategy (AC #2)
+export type AllocationStrategy = 'fifo' | 'priority';
+
+// Auto-allocation Request DTO (AC #2)
+export interface AutoAllocationRequest {
+  strategy: AllocationStrategy;
+  orderItemIndex?: number; // Optional: allocate for specific item only
+}
+
+// Allocation Result (AC #3)
+export interface AllocationResult {
+  success: boolean;
+  allocatedCount: number;
+  failedUids: string[]; // UIDs that couldn't be allocated (already taken, etc.)
+  order: Order;
+}
+
+// Available Straps Query Params (AC #1)
+export interface AvailableStrapsQuery {
+  orderItemIndex: number;
+  sortBy?: 'completedAt' | 'priority';
+  sortOrder?: 'asc' | 'desc';
+  limit?: number;
+  offset?: number;
 }

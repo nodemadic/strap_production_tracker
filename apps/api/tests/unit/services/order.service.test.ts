@@ -55,6 +55,8 @@ describe('OrderService', () => {
         specifications: { size: 'M' },
         quantity: 50,
         allocatedQuantity: 0,
+        workflowVersionMode: 'inherit',
+        workflowVersionRequired: null,
       },
     ];
 
@@ -129,6 +131,8 @@ describe('OrderService', () => {
         specifications: { size: 'M' },
         quantity: 50,
         allocatedQuantity: 0,
+        workflowVersionMode: 'inherit',
+        workflowVersionRequired: null,
       },
     ];
 

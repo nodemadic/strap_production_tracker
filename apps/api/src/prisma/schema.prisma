@@ -53,6 +53,7 @@ enum StrapStatus {
   Testing
   Complete
   Scrapped
+  Shipped
 }
 
 enum StrapPriority {
@@ -65,9 +66,7 @@ enum StrapPriority {
 enum OrderStatus {
   Draft
   Confirmed
-  Allocated
-  InProduction
-  Fulfilled
+  PartiallyAllocated
   ReadyToShip
   Shipped
   Delivered
@@ -333,16 +332,20 @@ model Strap {
 }
 
 model Order {
-  id                String      @id @default(uuid())
-  orderNumber       String      @unique @map("order_number")
-  customer          Json
-  items             Json
-  allocatedStraps   String[]    @map("allocated_straps")
-  status            OrderStatus @default(Draft)
-  requestedDelivery DateTime?   @map("requested_delivery")
-  shippingInfo      Json?       @map("shipping_info")
-  changeHistory     Json        @default("[]") @map("change_history")
-  notes             String?
+  id                     String      @id @default(uuid())
+  orderNumber            String      @unique @map("order_number")
+  customer               Json
+  items                  Json
+  allocatedStraps        String[]    @map("allocated_straps")
+  status                 OrderStatus @default(Draft)
+  requestedDelivery      DateTime?   @map("requested_delivery")
+  shippingInfo           Json?       @map("shipping_info")
+  changeHistory          Json        @default("[]") @map("change_history")
+  notes                  String?
+
+  // Story 5.2: Workflow version constraint for allocation
+  // Optional order-wide default - line items can inherit, override, or ignore
+  workflowVersionDefault String?     @map("workflow_version_default")
 
   // Audit fields
   createdAt         DateTime    @default(now()) @map("created_at")
