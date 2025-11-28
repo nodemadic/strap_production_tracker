@@ -57,8 +57,8 @@ services:
       DATABASE_POOL_SIZE: 10
       REDIS_URL: redis://redis:6379
       JWT_SECRET: dev-secret-key-change-in-production
-      JWT_EXPIRES_IN: 1d
-      JWT_REFRESH_EXPIRES_IN: 7d
+      JWT_EXPIRY: 1d
+      REFRESH_TOKEN_EXPIRY: 7d
       AUTH_PROVIDER: local
       LOG_LEVEL: debug
       ENABLE_METRICS: "true"

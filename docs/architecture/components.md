@@ -1,30 +1,410 @@
 # Components
 
-## Frontend Components
+## Frontend Component Architecture
 
-**Production Kanban Board**
-- **Responsibility:** Real-time visualization and management of straps moving through production workflows with drag-and-drop functionality
-- **Key Interfaces:** WebSocket subscription to kanban.update events, Drag-and-drop handlers for step progression, API calls to /straps/{uid}/advance endpoint, Quick action menus for scrap/flag operations
-- **Dependencies:** @dnd-kit for drag-and-drop, Socket.io client for real-time updates, Zustand store for kanban state
-- **Technology Stack:** React with TypeScript, @dnd-kit, Material-UI cards, Socket.io-client
+The application contains **68 component files** organized into functional domains. This document provides a comprehensive inventory of all major components.
 
-**Workflow Builder Canvas**
-- **Responsibility:** Visual workflow designer allowing engineers to create and modify production workflows with component consumption rules
-- **Key Interfaces:** Workflow CRUD operations via /workflows endpoints, Step library management and drag-and-drop, Validation API calls before saving, Import/export workflow definitions
-- **Dependencies:** Component catalog service, Validation engine, @dnd-kit for designer
-- **Technology Stack:** React, @dnd-kit, Canvas rendering with SVG connections, Zod for validation
+---
 
-**Component Management Dashboard**
-- **Responsibility:** Real-time inventory tracking, manual adjustments, and compatibility matrix management
-- **Key Interfaces:** Component inventory queries and updates, Compatibility matrix CRUD operations, Real-time stock level subscriptions, CSV import/export for bulk operations
-- **Dependencies:** Inventory service API, WebSocket for live updates
-- **Technology Stack:** React, MUI DataGrid, Recharts for sparklines, TanStack Query for caching
+## Page Components (`apps/web/src/pages/`)
 
-**PCB Lifecycle Manager**
-- **Responsibility:** Track PCBs through testing, assignment, and quarantine states with serial number management
-- **Key Interfaces:** PCB registration during DFU flashing, Status transition API calls, Conflict resolution for PCB reuse, Batch operations for testing results
-- **Dependencies:** PCB service API, Serial number generator, Strap assignment service
-- **Technology Stack:** React, MUI Kanban view, React Hook Form for batch operations
+### Production Pages
+- **KanbanBoard** (`/Production/KanbanBoard.tsx`)
+  - Main production kanban board with drag-and-drop workflow management
+  - Integrates real-time WebSocket updates for strap status changes
+  - Props: workflowId (optional)
+  - Dependencies: KanbanColumn, StrapCard, BoardSettingsMenu, KanbanFilters, PCBAssignmentDialog, PCBConflictDialog, ManualStrapEntryDialog, BatchStrapCreateDialog
+
+- **ProductionPage** (`/Production/ProductionPage.tsx`)
+  - Production dashboard and workflow selection interface
+
+### Workflow Pages
+- **WorkflowBuilder** (`/Workflows/WorkflowBuilder.tsx`)
+  - Visual workflow designer with drag-and-drop step configuration
+  - Dependencies: WorkflowCanvas, StepLibrary, StepConfigPanel, WorkflowValidationPanel
+
+- **WorkflowsPage** (`/Workflows/WorkflowsPage.tsx`)
+  - Workflow listing and management interface
+
+- **WorkflowLibrary** (`/Workflows/WorkflowLibrary.tsx`)
+  - Pre-built workflow templates and sharing
+
+- **WorkflowImport** (`/Workflows/WorkflowImport.tsx`)
+  - Import workflows from JSON definitions
+
+### Inventory Pages
+- **InventoryDashboard** (`/Inventory/InventoryDashboard.tsx`)
+  - Component inventory overview and management
+
+- **FinishedInventory** (`/Inventory/FinishedInventory.tsx`)
+  - Completed strap inventory and shipment tracking
+
+- **CompatibilityMatrix** (`/Inventory/Compatibility/index.tsx`)
+  - Component compatibility rules management interface
+
+- **PCBFlashing** (`/Inventory/PCBFlashing/index.tsx`)
+  - PCB flashing and serial assignment interface
+
+### Order Pages
+- **OrderList** (`/Orders/OrderList.tsx`)
+  - Order listing and status tracking
+
+- **OrderDetail** (`/Orders/OrderDetail.tsx`)
+  - Detailed order view with fulfillment tracking
+
+### Component Management Pages
+- **ComponentListPage** (`/Components/ComponentListPage.tsx`)
+  - Component catalog listing
+
+- **CreateComponentPage** (`/Components/CreateComponentPage.tsx`)
+  - New component entry form
+
+- **EditComponentPage** (`/Components/EditComponentPage.tsx`)
+  - Component editing interface
+
+### Other Pages
+- **DashboardPage** (`/Dashboard/DashboardPage.tsx`)
+  - Main application dashboard with production metrics
+
+- **LoginPage** (`/Login/LoginPage.tsx`)
+  - User authentication interface
+
+---
+
+## Kanban Components (`apps/web/src/components/kanban/`)
+
+**Core Kanban Components (13 files)**
+
+- **StrapCard** (`StrapCard.tsx`)
+  - Individual strap card display with status, priority, and time tracking
+  - Props: strap, workflowStep, productLine, isDragOverlay
+  - Features: Color-coded status, duration warnings, PCB assignment indicators
+  - Dependencies: @dnd-kit/core (draggable), StepActionMenu
+
+- **KanbanColumn** (`KanbanColumn.tsx`)
+  - Workflow step column with droppable area
+  - Props: step, stepIndex, straps, width, onWidthChange, productLine
+  - Features: Resizable columns, strap count, estimated duration display
+  - Dependencies: @dnd-kit/core (droppable), StrapCard
+
+- **KanbanFilters** (`KanbanFilters.tsx`)
+  - Filter controls for kanban board (status, priority, assigned user)
+  - Props: filters, onFiltersChange, onClearFilters
+
+- **BoardSettingsMenu** (`BoardSettingsMenu.tsx`)
+  - Board preferences and display settings menu
+
+**Strap Action Components**
+
+- **StepActionMenu** (`StepActionMenu.tsx`)
+  - Context menu for strap actions (advance, skip, block, quality check, etc.)
+  - Props: strap, stepName, undoTimeWindowMinutes
+
+- **SkipStepDialog** (`SkipStepDialog.tsx`)
+  - Dialog for skipping workflow steps with reason
+
+- **UndoStepDialog** (`UndoStepDialog.tsx`)
+  - Undo recent step progression within time window
+
+- **BlockStrapDialog** (`BlockStrapDialog.tsx`)
+  - Block strap with reason and resolution tracking
+
+- **ChangeStatusDialog** (`ChangeStatusDialog.tsx`)
+  - Manual status override dialog
+
+- **QualityCheckDialog** (`QualityCheckDialog.tsx`)
+  - Quality inspection form with pass/fail results
+
+- **QuarantineDialog** (`QuarantineDialog.tsx`)
+  - Move strap to quarantine with reason
+
+- **StepNotesDialog** (`StepNotesDialog.tsx`)
+  - Add notes to specific workflow step
+
+- **CompletionMetricsDialog** (`CompletionMetricsDialog.tsx`)
+  - Display strap completion statistics and metrics
+
+---
+
+## Workflow Builder Components (`apps/web/src/components/workflow/`)
+
+**Core Workflow Components (20 files)**
+
+- **WorkflowCanvas** (`WorkflowCanvas.tsx`)
+  - Main drag-and-drop canvas for workflow design
+  - Props: workflowId, steps, onStepClick, onStepDelete, validationErrors
+  - Dependencies: @dnd-kit/core, @dnd-kit/sortable, StepBlock, ConnectionLine
+
+- **StepLibrary** (`StepLibrary.tsx`)
+  - Draggable step type library (Manual, PCBAssignment, QualityCheck, etc.)
+
+- **StepBlock** (`StepBlock.tsx`)
+  - Individual workflow step visualization
+  - Props: step, onClick, onDelete, hasError, isSortable
+
+- **ConnectionLine** (`ConnectionLine.tsx`)
+  - Visual connection between workflow steps
+  - Props: fromStepId, toStepId
+
+- **StepConfigPanel** (`StepConfigPanel.tsx`)
+  - Step property editor (name, type, instructions, duration, components)
+  - Props: stepId
+  - Dependencies: ResourceConsumptionConfig
+
+**Resource & Consumption Management**
+
+- **ResourceConsumptionConfig** (`ResourceConsumptionConfig.tsx`)
+  - Component consumption rules editor
+  - Props: stepId, requiredComponents, conditionalComponents
+
+- **ConsumptionPreview** (`ConsumptionPreview.tsx`)
+  - Preview component consumption for workflow execution
+
+- **ConsumptionReport** (`ConsumptionReport.tsx`)
+  - Detailed consumption analysis and reporting
+
+- **ConsumptionOverrideDialog** (`ConsumptionOverrideDialog.tsx`)
+  - Override consumption rules for specific straps
+
+- **ResourceAllocationCheck** (`ResourceAllocationCheck.tsx`)
+  - Validate sufficient inventory for workflow execution
+
+- **SizeConfigurationField** (`SizeConfigurationField.tsx`)
+  - Size-based conditional consumption configuration
+
+**Workflow Validation & Testing**
+
+- **WorkflowValidationPanel** (`WorkflowValidationPanel.tsx`)
+  - Real-time workflow validation results display
+
+- **ValidationHistory** (`ValidationHistory.tsx`)
+  - Historical validation results tracking
+
+- **DryRunDebugger** (`DryRunDebugger.tsx`)
+  - Test workflow execution without consuming resources
+
+- **TestDataGenerator** (`TestDataGenerator.tsx`)
+  - Generate test data for workflow validation
+
+**Workflow Management**
+
+- **WorkflowVersionHistory** (`WorkflowVersionHistory.tsx`)
+  - Version control and rollback interface
+
+- **WorkflowImportDialog** (`WorkflowImportDialog.tsx`)
+  - Import workflows from JSON files
+
+- **WorkflowDocumentationEditor** (`WorkflowDocumentationEditor.tsx`)
+  - Rich text documentation editor for workflows
+
+- **WorkflowAnalytics** (`WorkflowAnalytics.tsx`)
+  - Workflow performance metrics and analytics
+
+- **PerformanceAnalysis** (`PerformanceAnalysis.tsx`)
+  - Detailed performance analysis and bottleneck detection
+
+---
+
+## Inventory Components (`apps/web/src/components/inventory/`)
+
+**Inventory Management (7 files)**
+
+- **AdjustmentDialog** (`AdjustmentDialog.tsx`)
+  - Single component inventory adjustment
+  - Props: componentId, currentQuantity, onSuccess
+
+- **BulkAdjustmentDialog** (`BulkAdjustmentDialog.tsx`)
+  - Batch inventory adjustments via CSV import
+
+- **AdjustmentHistory** (`AdjustmentHistory.tsx`)
+  - Audit trail of inventory changes
+  - Props: componentId
+
+- **SnapshotDialog** (`SnapshotDialog.tsx`)
+  - Create inventory snapshot for reporting
+
+- **CompletedInventoryTable** (`CompletedInventoryTable.tsx`)
+  - Finished goods inventory table with filtering
+
+**Compatibility Matrix (`/inventory/CompatibilityMatrix/`)**
+
+- **CompatibilityMatrixGrid** (`CompatibilityMatrixGrid.tsx`)
+  - Visual compatibility matrix with color-coded cells
+  - Features: Category filtering, search, optimistic updates
+
+- **RuleEditor** (`RuleEditor.tsx`)
+  - Create/edit compatibility rules
+  - Props: componentAId, componentBId, existingRule
+
+- **BulkRuleCreator** (`BulkRuleCreator.tsx`)
+  - Create multiple compatibility rules at once
+
+- **ImportExportPanel** (`ImportExportPanel.tsx`)
+  - CSV import/export for compatibility rules
+
+- **index.ts** - Exports all compatibility matrix components
+
+---
+
+## Production Components (`apps/web/src/components/production/`)
+
+**Production Management (11 files)**
+
+- **StrapCreateForm** (`StrapCreateForm.tsx`)
+  - New strap creation form
+  - Props: workflows, onSuccess, onCancel
+  - Features: Workflow selection, priority, size, order linking
+
+- **BatchStrapCreateDialog** (`BatchStrapCreateDialog.tsx`)
+  - Create multiple straps in batch
+
+- **ManualStrapEntryDialog** (`ManualStrapEntryDialog.tsx`)
+  - Manual strap UID entry for existing straps
+
+**PCB Assignment**
+
+- **PCBAssignmentDialog** (`PCBAssignmentDialog.tsx`)
+  - Assign PCB to strap with serial validation
+  - Props: strapUid, onSuccess, onConflict
+
+- **BulkPCBAssignmentDialog** (`BulkPCBAssignmentDialog.tsx`)
+  - Batch PCB assignments
+
+- **PCBConflictDialog** (`PCBConflictDialog.tsx`)
+  - Resolve PCB reuse conflicts
+  - Props: conflict, pcbSerialNumber, onResolve
+
+**Production Monitoring**
+
+- **WorkflowSelector** (`WorkflowSelector.tsx`)
+  - Workflow selection dropdown
+  - Props: selectedWorkflowId, onChange, workflows
+
+- **WorkflowMetrics** (`WorkflowMetrics.tsx`)
+  - Real-time workflow performance metrics
+
+- **StandingInventorySection** (`StandingInventorySection.tsx`)
+  - Display component inventory status on production page
+
+- **StandingInventoryCard** (`StandingInventoryCard.tsx`)
+  - Individual component inventory card
+  - Props: component, quantity, onAdjust
+
+- **InventoryAdjustmentModal** (`InventoryAdjustmentModal.tsx`)
+  - Quick inventory adjustment from production page
+
+---
+
+## Order Components (`apps/web/src/components/orders/`)
+
+**Order Management (4 files)**
+
+- **OrderEntryDialog** (`OrderEntryDialog.tsx`)
+  - Create new orders with line items
+  - Features: Multi-item orders, size selection, availability checking, lead time calculation
+  - Props: open, onClose, onSuccess
+
+- **OrderEditDialog** (`OrderEditDialog.tsx`)
+  - Edit existing order details
+  - Props: orderId, open, onClose, onSuccess
+
+- **CancelOrderDialog** (`CancelOrderDialog.tsx`)
+  - Cancel order with reason
+  - Props: orderId, open, onClose, onSuccess
+
+- **OrderStatusStepper** (`OrderStatusStepper.tsx`)
+  - Visual order fulfillment progress stepper
+  - Props: status, steps
+
+---
+
+## PCB Components (`apps/web/src/components/pcb/`)
+
+**PCB Management (3 files)**
+
+- **SerialAssignment** (`SerialAssignment.tsx`)
+  - Assign serial numbers to flashed PCBs
+  - Props: pcbId, onSuccess
+
+- **BulkSerialAssignment** (`BulkSerialAssignment.tsx`)
+  - Batch serial number assignment
+  - Props: pcbIds, onSuccess
+
+- **PCBAssignmentHistory** (`PCBAssignmentHistory.tsx`)
+  - Historical PCB assignment tracking
+  - Props: pcbId
+
+---
+
+## Strap Components (`apps/web/src/components/strap/`)
+
+**Strap Lifecycle (2 files)**
+
+- **ScrapStrapDialog** (`ScrapStrapDialog.tsx`)
+  - Scrap strap with reason and salvage options
+  - Props: strapUid, open, onClose, onSuccess
+
+- **UndoScrapDialog** (`UndoScrapDialog.tsx`)
+  - Undo strap scrap within time window
+  - Props: strapUid, open, onClose, onSuccess
+
+---
+
+## Common Components (`apps/web/src/components/common/`)
+
+**Utility Components (2 files)**
+
+- **PlaceholderPage** (`PlaceholderPage.tsx`)
+  - Generic placeholder for unimplemented pages
+  - Props: title, description
+
+- **DevBadge** (`DevBadge.tsx`)
+  - Development environment indicator badge
+
+---
+
+## Root-Level Components
+
+- **ComponentForm** (`ComponentForm.tsx`)
+  - Shared component CRUD form
+  - Props: componentId (for edit), onSuccess, onCancel
+
+- **BulkImportDialog** (`BulkImportDialog.tsx`)
+  - Generic CSV bulk import dialog
+  - Props: entityType, templateUrl, onImport
+
+---
+
+## Component Summary
+
+### By Category
+- **Kanban Components:** 13 files
+- **Workflow Components:** 20 files
+- **Inventory Components:** 5 files + 5 compatibility matrix files = 10 files
+- **Production Components:** 11 files
+- **Order Components:** 4 files
+- **PCB Components:** 3 files
+- **Strap Components:** 2 files
+- **Common Components:** 2 files
+- **Root Components:** 2 files
+- **Page Components:** 18 files
+
+**Total: 68 component files**
+
+### Key Technologies
+- **UI Framework:** React with TypeScript, Material-UI (MUI)
+- **State Management:** Zustand stores, TanStack Query for server state
+- **Forms:** React Hook Form with Zod validation
+- **Drag & Drop:** @dnd-kit/core and @dnd-kit/sortable
+- **Real-time:** Socket.io client for WebSocket connections
+- **Date Handling:** date-fns
+
+### Component Naming Conventions
+- **Dialogs:** Suffix with `Dialog` (e.g., OrderEntryDialog)
+- **Forms:** Suffix with `Form` (e.g., StrapCreateForm)
+- **Cards:** Suffix with `Card` (e.g., StrapCard)
+- **Pages:** Suffix with `Page` (e.g., DashboardPage)
+- **Menus:** Suffix with `Menu` (e.g., StepActionMenu)
 
 ## Backend Components
 

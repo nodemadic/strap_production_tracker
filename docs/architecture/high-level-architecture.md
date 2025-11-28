@@ -10,7 +10,7 @@ The Strap Production Tracker employs a containerized monolithic architecture wit
 
 ## Repository Structure
 - **Structure:** Monorepo with clear package boundaries
-- **Monorepo Tool:** npm workspaces (built into npm 7+, simpler for team adoption)
+- **Monorepo Tool:** pnpm workspaces (fast, efficient disk space, strict dependency management)
 - **Package Organization:** Three main workspaces - apps/web (React frontend), apps/api (Express backend), packages/shared (types, constants, utilities)
 
 ## High Level Architecture Diagram

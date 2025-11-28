@@ -27,7 +27,7 @@ The Strap Production Tracker employs a containerized monolithic architecture wit
 
 ### Repository Structure
 - **Structure:** Monorepo with clear package boundaries
-- **Monorepo Tool:** npm workspaces (built into npm 7+, simpler for team adoption)
+- **Monorepo Tool:** pnpm workspaces (fast, efficient disk space, strict dependency management)
 - **Package Organization:** Three main workspaces - apps/web (React frontend), apps/api (Express backend), packages/shared (types, constants, utilities)
 
 ### High Level Architecture Diagram
@@ -100,14 +100,14 @@ graph TB
 | Authentication | JWT (jsonwebtoken) | 9.0+ | Token-based auth | Stateless, mobile-ready, pluggable provider architecture |
 | Frontend Testing | Vitest | 1.2+ | Unit/integration testing | Fast, ESM-native, Jest-compatible, works great with React |
 | Backend Testing | Jest | 29.7+ | Unit/integration testing | Mature, extensive mocking capabilities, wide adoption |
-| E2E Testing | Playwright | 1.41+ | End-to-end testing | Cross-browser support, reliable, great debugging tools |
+| E2E Testing | *Planned* | - | End-to-end testing | Playwright planned for future implementation |
 | Build Tool | Vite | 5.0+ | Frontend build tool | Lightning fast HMR, ESM-based, excellent DX |
 | Bundler | esbuild (via Vite) | 0.19+ | JavaScript bundler | Extremely fast builds, built into Vite |
-| IaC Tool | AWS CDK | 2.115+ | Infrastructure as Code | TypeScript-native, better than CloudFormation templates |
+| IaC Tool | *Planned* | - | Infrastructure as Code | AWS CDK planned for production deployment |
 | CI/CD | GitHub Actions | - | Continuous integration/deployment | Free for public repos, great AWS integration, Docker support |
 | Monitoring | CloudWatch | - | Application monitoring | Native AWS integration, cost-effective for low volume |
 | Logging | winston + CloudWatch | 3.11+ | Structured logging | Production-grade logging with AWS integration |
-| CSS Framework | Tailwind CSS | 3.4+ | Utility-first CSS | Rapid UI development, small bundle size with purging |
+| CSS-in-JS | Emotion | 11.11+ | Styling solution | Integrated with MUI, CSS-in-JS approach |
 
 ### Additional Key Libraries
 
@@ -115,12 +115,17 @@ graph TB
 |----------|------------|---------|---------|-----------|
 | Drag & Drop | @dnd-kit | 6.1+ | Drag-and-drop library | Modern, accessible, touch-friendly, performant |
 | WebSocket | Socket.io | 4.6+ | Real-time communication | Reliable fallbacks, room support for production areas |
-| ORM/Query Builder | Prisma | 5.7+ | Database toolkit | Type-safe queries, migrations, excellent DX |
+| ORM/Query Builder | Prisma | 6.17+ | Database toolkit | Type-safe queries, migrations, excellent DX |
 | API Documentation | Swagger UI Express | 5.0+ | API documentation UI | Interactive API testing, auto-generated from OpenAPI |
 | Form Handling | React Hook Form | 7.48+ | Form state management | Performant, minimal re-renders, built-in validation |
 | Data Fetching | TanStack Query | 5.17+ | Server state management | Caching, synchronization, optimistic updates |
-| Date Handling | date-fns | 3.0+ | Date manipulation | Tree-shakeable, immutable, no moment.js bloat |
+| Date Handling | date-fns | 2.30+ | Date manipulation | Tree-shakeable, immutable, no moment.js bloat |
 | Validation | Zod | 3.22+ | Schema validation | TypeScript-first, works frontend and backend |
+| Immutable State | Immer | 10.0+ | Immutable updates | Mutable syntax for immutable state |
+| HTTP Client | Axios | 1.6+ | API requests | Interceptors, request/response transformation |
+| Charting | Recharts | 2.10+ | Data visualization | React-based charts for metrics |
+| Security | Helmet | 7.1+ | HTTP headers | Security headers middleware |
+| Rate Limiting | express-rate-limit | 7.1+ | API protection | Request rate limiting |
 
 ## Data Models
 
@@ -683,11 +688,38 @@ paths:
       tags: [WebSocket]
       summary: WebSocket connection for real-time updates
       description: |
-        WebSocket events:
-        - kanban.update: Strap status changes
-        - inventory.update: Component stock changes
-        - pcb.status: PCB status changes
-        - workflow.step: Workflow step completions
+        WebSocket connection provides real-time updates for production events.
+
+        ## Connection Events
+        - join-workflow: Join a workflow room to receive updates
+        - leave-workflow: Leave a workflow room
+        - joined-workflow: Confirmation of room join
+        - left-workflow: Confirmation of room leave
+        - error: Error notification
+
+        ## Strap Movement & Updates
+        - strap.moved: Strap moved between workflow steps
+        - strap.updated: Strap properties updated (status, priority, etc.)
+        - strap.created: New strap created
+        - strap.scrapped: Strap scrapped/removed from production
+        - strap.unscrapped: Strap restored from scrapped status
+        - strap.batch.created: Multiple straps created in batch
+        - strap.bulk-scrapped: Multiple straps scrapped in bulk
+
+        ## PCB Operations
+        - strap.pcb_assigned: PCB assigned to strap
+
+        ## Step Execution Events
+        - strap.step.completed: Production step completed
+        - strap.step.skipped: Production step skipped
+        - strap.step.undone: Production step undone/rolled back
+        - strap.blocked: Strap blocked due to issue
+        - strap.unblocked: Strap unblocked and ready to proceed
+
+        ## Completion Events
+        - strap.completed: Strap production completed successfully
+        - strap.quarantined: Strap quarantined due to quality issues
+        - strap.status.changed: Direct status change event
       responses:
         101:
           description: WebSocket connection established
@@ -699,7 +731,7 @@ paths:
 
 **Production Kanban Board**
 - **Responsibility:** Real-time visualization and management of straps moving through production workflows with drag-and-drop functionality
-- **Key Interfaces:** WebSocket subscription to kanban.update events, Drag-and-drop handlers for step progression, API calls to /straps/{uid}/advance endpoint, Quick action menus for scrap/flag operations
+- **Key Interfaces:** WebSocket subscription to strap.moved, strap.updated, and other strap events, Drag-and-drop handlers for step progression, API calls to /straps/{uid}/advance endpoint, Quick action menus for scrap/flag operations
 - **Dependencies:** @dnd-kit for drag-and-drop, Socket.io client for real-time updates, Zustand store for kanban state
 - **Technology Stack:** React with TypeScript, @dnd-kit, Material-UI cards, Socket.io-client
 
@@ -711,8 +743,8 @@ paths:
 
 **Component Management Dashboard**
 - **Responsibility:** Real-time inventory tracking, manual adjustments, and compatibility matrix management
-- **Key Interfaces:** Component inventory queries and updates, Compatibility matrix CRUD operations, Real-time stock level subscriptions, CSV import/export for bulk operations
-- **Dependencies:** Inventory service API, WebSocket for live updates
+- **Key Interfaces:** Component inventory queries and updates, Compatibility matrix CRUD operations, Real-time stock level subscriptions (via component consumption reflected in strap events), CSV import/export for bulk operations
+- **Dependencies:** Inventory service API, WebSocket for live updates (strap events trigger inventory recalculation)
 - **Technology Stack:** React, MUI DataGrid, Recharts for sparklines, TanStack Query for caching
 
 **PCB Lifecycle Manager**
@@ -2184,69 +2216,74 @@ strap-production-tracker/
 ```bash
 # Required software
 node --version  # v20.x or higher
-npm --version   # v10.x or higher
+pnpm --version  # v8.x or higher (install: npm install -g pnpm)
 docker --version # v24.x or higher
 docker-compose --version # v2.x or higher
 ```
 
-#### Initial Setup
+#### Initial Setup (Docker-First)
+
+The project uses a **Docker-first development workflow**. All services run in containers.
+
 ```bash
 # Clone repository
 git clone https://github.com/company/strap-production-tracker.git
 cd strap-production-tracker
 
-# Install dependencies
-npm install
+# Install dependencies (pnpm required)
+pnpm install
 
-# Copy environment files
-cp .env.example .env
-cp apps/web/.env.example apps/web/.env.local
-cp apps/api/.env.example apps/api/.env
+# Start all Docker services (auto-runs migrations)
+npm run dev
 
-# Start Docker services (PostgreSQL, Redis)
-docker-compose -f docker/dev/docker-compose.yml up -d
-
-# Wait for services to be ready
-sleep 10
-
-# Run database migrations
-npm run db:migrate -w apps/api
-
-# Seed development data
-npm run db:seed -w apps/api
-
-# Build shared packages
-npm run build -w packages/shared
-npm run build -w packages/ui
+# Seed database (after services are healthy)
+docker exec -w /app/apps/api strap-tracker-api npm run db:seed
 ```
 
 #### Development Commands
 ```bash
-# Start all services
+# Start all services (Docker)
 npm run dev
 
-# Start frontend only
-npm run dev:web
+# Start with fresh build
+npm run dev:build
 
-# Start backend only
-npm run dev:api
+# Stop all services
+npm run dev:down
 
-# Run tests
-npm run test
-npm run test:unit
-npm run test:integration
-npm run test:e2e
+# Stop and remove volumes (full cleanup)
+npm run dev:clean
+```
 
-# Database commands
-npm run db:migrate
-npm run db:generate
-npm run db:studio
-npm run db:reset
+#### Viewing Logs
+```bash
+npm run logs         # All services
+npm run api:logs     # API logs only
+npm run web:logs     # Web logs only
+npm run db:logs      # Database logs only
+```
 
-# Code quality
-npm run lint
-npm run typecheck
-npm run format
+#### Running Tests (Docker)
+```bash
+npm run test:api           # Run API tests in container
+npm run test:web           # Run Web tests in container
+npm run test:all           # Run all tests
+npm run test:regression    # Run regression test suite
+```
+
+#### Database Commands (Inside Docker)
+```bash
+docker exec -w /app/apps/api strap-tracker-api npm run migrate:dev      # Run migrations
+docker exec -w /app/apps/api strap-tracker-api npm run prisma:generate  # Generate Prisma client
+docker exec -w /app/apps/api strap-tracker-api npm run prisma:studio    # Browse database
+docker exec -w /app/apps/api strap-tracker-api npm run migrate:reset    # Reset database
+docker exec -w /app/apps/api strap-tracker-api npm run db:seed          # Seed database
+```
+
+#### Code Quality
+```bash
+npm run lint -w apps/api    # Lint API code
+npm run lint -w apps/web    # Lint Web code
 ```
 
 ### Environment Configuration
@@ -2273,8 +2310,8 @@ REDIS_URL=redis://localhost:6379
 
 # Authentication
 JWT_SECRET=your-secret-key-change-in-production
-JWT_EXPIRES_IN=1d
-JWT_REFRESH_EXPIRES_IN=7d
+JWT_EXPIRY=15m
+REFRESH_TOKEN_EXPIRY=7d
 AUTH_PROVIDER=local
 
 # AWS (for production)
@@ -2542,6 +2579,365 @@ interface ApiError {
 - WebSocket concurrent connections
 - Component inventory levels
 - Production throughput (straps/hour)
+
+## WebSocket Events Reference
+
+This section provides comprehensive documentation of all WebSocket events used in the system, based on the actual implementation.
+
+### Connection Management Events
+
+#### Client-to-Server Events
+
+**join-workflow**
+- **When Emitted:** When a client wants to subscribe to updates for a specific workflow
+- **Payload:**
+  ```typescript
+  workflowId: string
+  ```
+- **Response:** `joined-workflow` event
+- **Error Handling:** Emits `error` event if workflow not found or invalid ID
+
+**leave-workflow**
+- **When Emitted:** When a client wants to unsubscribe from a workflow
+- **Payload:**
+  ```typescript
+  workflowId: string
+  ```
+- **Response:** `left-workflow` event
+
+#### Server-to-Client Events
+
+**joined-workflow**
+- **When Emitted:** Confirmation after successfully joining a workflow room
+- **Payload:**
+  ```typescript
+  { workflowId: string }
+  ```
+
+**left-workflow**
+- **When Emitted:** Confirmation after leaving a workflow room
+- **Payload:**
+  ```typescript
+  { workflowId: string }
+  ```
+
+**error**
+- **When Emitted:** When any error occurs during WebSocket operations
+- **Payload:**
+  ```typescript
+  { message: string }
+  ```
+
+### Strap Movement & Update Events
+
+**strap.moved**
+- **When Emitted:** When a strap is moved between workflow steps
+- **Emitted By:** `/straps/:uid/advance` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.moved',
+    strapUid: string,
+    fromStep: number,
+    toStep: number,
+    movedBy: string, // User ID
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates kanban board position
+
+**strap.updated**
+- **When Emitted:** When strap properties are updated (status, priority, notes, etc.)
+- **Emitted By:** Various strap update endpoints
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.updated',
+    strapUid: string,
+    updates: Partial<Strap>,
+    updatedBy: string,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates strap properties in store
+
+**strap.created**
+- **When Emitted:** When a new strap is created
+- **Emitted By:** `POST /straps` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.created',
+    strap: Strap, // Full strap object
+    createdBy?: string,
+    timestamp?: Date
+  }
+  ```
+
+**strap.batch.created**
+- **When Emitted:** When multiple straps are created in batch
+- **Emitted By:** `POST /straps/batch` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.batch.created',
+    workflowId: string,
+    count: number,
+    uids: string[]
+  }
+  ```
+
+**strap.scrapped**
+- **When Emitted:** When a strap is scrapped/removed from production
+- **Emitted By:** `POST /straps/:uid/scrap` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.scrapped',
+    data: {
+      uid: string,
+      scrapReason: string,
+      scrappedAt: Date,
+      salvagePCB: boolean,
+      salvageComponents: string[],
+      salvageResults: string[],
+      performedBy: string
+    }
+  }
+  ```
+
+**strap.bulk-scrapped**
+- **When Emitted:** When multiple straps are scrapped in bulk
+- **Emitted By:** `POST /straps/batch/scrap` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.bulk-scrapped',
+    data: {
+      results: Array<{
+        uid: string,
+        success: boolean,
+        scrapReason: string,
+        salvagePCB: boolean
+      }>,
+      totalCount: number,
+      successCount: number,
+      failureCount: number,
+      performedBy: string
+    }
+  }
+  ```
+
+**strap.unscrapped**
+- **When Emitted:** When a strap is restored from scrapped status
+- **Emitted By:** `POST /straps/:uid/unscrap` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.unscrapped',
+    data: {
+      uid: string,
+      restoredStatus: string,
+      restoredStepIndex: number,
+      performedBy: string
+    }
+  }
+  ```
+
+### PCB Assignment Events
+
+**strap.pcb_assigned**
+- **When Emitted:** When a PCB is assigned to a strap
+- **Emitted By:** `POST /straps/:uid/assign-pcb` and `POST /straps/batch/assign-pcbs` endpoints
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.pcb_assigned',
+    strapUid: string,
+    pcbSerialNumber: string,
+    workflowId: string,
+    pcb: PCB, // Full PCB object for UI update
+    userId: string
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates strap PCB data via `updateStrapPCB`
+
+### Production Step Execution Events
+
+**strap.step.completed**
+- **When Emitted:** When a production step is completed
+- **Emitted By:** `POST /straps/:uid/complete-step` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.step.completed',
+    strapUid: string,
+    stepIndex: number,
+    duration: number, // milliseconds
+    notes?: string,
+    completedBy: string,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates step history and shows success notification
+
+**strap.step.skipped**
+- **When Emitted:** When a production step is skipped (Engineer/Admin only)
+- **Emitted By:** `POST /straps/:uid/skip-step` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.step.skipped',
+    strapUid: string,
+    stepIndex: number,
+    reason: string,
+    skippedBy: string,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates step history and shows info notification
+
+**strap.step.undone**
+- **When Emitted:** When a step is undone/rolled back
+- **Emitted By:** `POST /straps/:uid/undo-step` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.step.undone',
+    strapUid: string,
+    fromStepIndex: number,
+    toStepIndex: number,
+    reason: string,
+    undoneBy: string,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates step position and shows warning notification
+
+**strap.blocked**
+- **When Emitted:** When a strap is blocked due to an issue
+- **Emitted By:** `POST /straps/:uid/block` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.blocked',
+    strapUid: string,
+    reason: string,
+    blockedBy: string,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates status to Blocked and shows warning notification
+
+**strap.unblocked**
+- **When Emitted:** When a strap is unblocked and ready to proceed
+- **Emitted By:** `POST /straps/:uid/unblock` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.unblocked',
+    strapUid: string,
+    notes: string,
+    unblockedBy: string,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates status to InProgress and shows success notification
+
+### Completion Events
+
+**strap.completed**
+- **When Emitted:** When strap production is completed successfully
+- **Emitted By:** `POST /straps/:uid/complete` endpoint
+- **Subscribers:** All clients in the workflow room (uses `workflow-${workflowId}` room format)
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.completed',
+    strapUid: string,
+    workflowId: string,
+    completedBy: string,
+    completionMetrics: CompletionMetrics,
+    isAvailableForOrders: boolean,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Moves to complete status, shows metrics summary
+
+**strap.quarantined**
+- **When Emitted:** When a strap is quarantined due to quality issues
+- **Emitted By:** `POST /straps/:uid/quarantine` endpoint
+- **Subscribers:** All clients in the workflow room (uses `workflow-${workflowId}` room format)
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.quarantined',
+    strapUid: string,
+    workflowId: string,
+    reason: string,
+    issueDescription: string,
+    quarantinedBy: string,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates status to quarantined and shows warning
+
+**strap.status.changed**
+- **When Emitted:** When strap status is directly changed (manual override)
+- **Emitted By:** `POST /straps/:uid/change-status` endpoint
+- **Subscribers:** All clients in the workflow room
+- **Payload:**
+  ```typescript
+  {
+    type: 'strap.status.changed',
+    strapUid: string,
+    previousStatus: string,
+    newStatus: string,
+    reason: string,
+    changedBy: string,
+    timestamp: Date
+  }
+  ```
+- **Client Handler:** `useKanbanWebSocket.ts` - Updates status and handles filter visibility
+
+### Room Naming Conventions
+
+- **Workflow Rooms:** `workflow:${workflowId}` - Standard format for most events
+- **Legacy Format:** `workflow-${workflowId}` - Used by completion events (strap.completed, strap.quarantined)
+
+**Note:** There is a room naming inconsistency in the codebase. Most events use `workflow:${workflowId}` format, but completion events use `workflow-${workflowId}` format. This should be standardized in future refactoring.
+
+### WebSocket Connection Architecture
+
+**Server Implementation:**
+- File: `/apps/api/src/websocket/server.ts`
+- Authentication: JWT-based via `authenticateSocket` middleware
+- Rate Limiting: 100 events/minute per connection, 5 max connections per user
+- Room Management: Workflow-based rooms for targeted broadcasting
+
+**Client Implementation:**
+- File: `/apps/web/src/hooks/useKanbanWebSocket.ts`
+- Auto-reconnection: Handled by Socket.IO client
+- Event Handlers: Integrated with Zustand store for state updates
+- Notifications: Material-UI Snackbar for user feedback
+
+**Broadcast Functions:**
+- Location: `/apps/api/src/websocket/handlers.ts` and `/apps/api/src/services/helpers/strap-websocket.helper.ts`
+- Pattern: Events broadcasted to workflow rooms after successful database operations
+- Error Handling: Events only emitted after successful transaction commit
 
 ## Checklist Results Report
 

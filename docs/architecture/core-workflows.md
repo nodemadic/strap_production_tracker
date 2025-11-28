@@ -42,7 +42,7 @@ sequenceDiagram
     IM->>DB: Decrement inventory
     WE->>DB: Update strap status
 
-    API->>WS: Emit kanban.update
+    API->>WS: Emit strap.moved
     WS-->>UI: Broadcast to all clients
     UI->>T: Show success, update board
 ```
@@ -108,12 +108,12 @@ sequenceDiagram
         end
     end
 
-    IM->>WS: Emit inventory.update
-    WS-->>UI: Update stock displays
+    Note over IM,UI: Inventory updates reflected via strap consumption events
+    Note over IM,UI: No dedicated inventory.update event in current implementation
+    Note over UI: UI recalculates inventory from strap.step.completed events
 
     alt Stock Below Threshold
-        IM->>WS: Emit inventory.low_stock alert
-        WS-->>UI: Show warning badge
+        Note over UI: Low stock detection handled by frontend based on current levels
     end
 ```
 

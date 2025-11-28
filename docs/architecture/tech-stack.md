@@ -17,14 +17,14 @@
 | Authentication | JWT (jsonwebtoken) | 9.0+ | Token-based auth | Stateless, mobile-ready, pluggable provider architecture |
 | Frontend Testing | Vitest | 1.2+ | Unit/integration testing | Fast, ESM-native, Jest-compatible, works great with React |
 | Backend Testing | Jest | 29.7+ | Unit/integration testing | Mature, extensive mocking capabilities, wide adoption |
-| E2E Testing | Playwright | 1.41+ | End-to-end testing | Cross-browser support, reliable, great debugging tools |
+| E2E Testing | *Planned* | - | End-to-end testing | Playwright planned for future implementation |
 | Build Tool | Vite | 5.0+ | Frontend build tool | Lightning fast HMR, ESM-based, excellent DX |
 | Bundler | esbuild (via Vite) | 0.19+ | JavaScript bundler | Extremely fast builds, built into Vite |
-| IaC Tool | AWS CDK | 2.115+ | Infrastructure as Code | TypeScript-native, better than CloudFormation templates |
+| IaC Tool | *Planned* | - | Infrastructure as Code | AWS CDK planned for production deployment |
 | CI/CD | GitHub Actions | - | Continuous integration/deployment | Free for public repos, great AWS integration, Docker support |
 | Monitoring | CloudWatch | - | Application monitoring | Native AWS integration, cost-effective for low volume |
 | Logging | winston + CloudWatch | 3.11+ | Structured logging | Production-grade logging with AWS integration |
-| CSS Framework | Tailwind CSS | 3.4+ | Utility-first CSS | Rapid UI development, small bundle size with purging |
+| CSS-in-JS | Emotion | 11.11+ | Styling solution | Integrated with MUI, CSS-in-JS approach |
 
 ## Additional Key Libraries
 
@@ -32,9 +32,47 @@
 |----------|------------|---------|---------|-----------|
 | Drag & Drop | @dnd-kit | 6.1+ | Drag-and-drop library | Modern, accessible, touch-friendly, performant |
 | WebSocket | Socket.io | 4.6+ | Real-time communication | Reliable fallbacks, room support for production areas |
-| ORM/Query Builder | Prisma | 5.7+ | Database toolkit | Type-safe queries, migrations, excellent DX |
+| ORM/Query Builder | Prisma | 6.17+ | Database toolkit | Type-safe queries, migrations, excellent DX |
 | API Documentation | Swagger UI Express | 5.0+ | API documentation UI | Interactive API testing, auto-generated from OpenAPI |
 | Form Handling | React Hook Form | 7.48+ | Form state management | Performant, minimal re-renders, built-in validation |
 | Data Fetching | TanStack Query | 5.17+ | Server state management | Caching, synchronization, optimistic updates |
-| Date Handling | date-fns | 3.0+ | Date manipulation | Tree-shakeable, immutable, no moment.js bloat |
+| Date Handling | date-fns | 2.30+ | Date manipulation | Tree-shakeable, immutable, no moment.js bloat |
 | Validation | Zod | 3.22+ | Schema validation | TypeScript-first, works frontend and backend |
+
+## Frontend Libraries
+
+| Category | Technology | Version | Purpose |
+|----------|------------|---------|---------|
+| MUI Data Grid | @mui/x-data-grid | 6.18+ | Advanced data tables with sorting, filtering |
+| MUI Date Pickers | @mui/x-date-pickers | 6.18+ | Date/time input components |
+| MUI Icons | @mui/icons-material | 5.15+ | Material Design icons |
+| Immutable State | Immer | 10.0+ | Immutable state updates with mutable syntax |
+| HTTP Client | Axios | 1.6+ | HTTP requests with interceptors |
+| Charting | Recharts | 2.10+ | Data visualization and charts |
+| Utilities | Lodash | 4.17+ | Utility functions |
+| Expression Parser | expr-eval | 2.0+ | Mathematical expression evaluation |
+| Testing - React | @testing-library/react | 14.1+ | React component testing |
+| Testing - Mocking | MSW | 2.0+ | API mocking for tests |
+| Testing - Accessibility | jest-axe | 8.0+ | Accessibility testing |
+
+## Backend Libraries
+
+| Category | Technology | Version | Purpose |
+|----------|------------|---------|---------|
+| Security Headers | Helmet | 7.1+ | HTTP security headers |
+| Rate Limiting | express-rate-limit | 7.1+ | API rate limiting |
+| Password Hashing | bcrypt | 5.1+ | Secure password hashing |
+| UUID Generation | uuid | 9.0+ | Unique identifier generation |
+| YAML Parsing | yaml | 2.3+ | YAML file handling |
+| Testing - HTTP | Supertest | 6.3+ | HTTP assertion testing |
+
+## Development Tools
+
+| Category | Technology | Version | Purpose |
+|----------|------------|---------|---------|
+| Package Manager | pnpm | 8.14+ | Fast, disk-efficient package manager |
+| Hot Reload | nodemon | 3.0+ | Backend auto-restart on changes |
+| TypeScript Execution | ts-node | 10.9+ | Run TypeScript directly |
+| Path Aliases | tsconfig-paths | 4.2+ | TypeScript path alias resolution |
+| Linting | ESLint | 8.56+ | Code quality and style enforcement |
+| Type Checking | TypeScript | 5.3+ | Static type checking |

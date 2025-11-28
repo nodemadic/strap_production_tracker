@@ -6,69 +6,89 @@
 ```bash
 # Required software
 node --version  # v20.x or higher
-npm --version   # v10.x or higher
+pnpm --version  # v8.x or higher (install: npm install -g pnpm)
 docker --version # v24.x or higher
 docker-compose --version # v2.x or higher
 ```
 
-### Initial Setup
+### Initial Setup (Docker-First - Recommended)
+
+The project uses a **Docker-first development workflow**. All services run in containers for consistency.
+
 ```bash
 # Clone repository
 git clone https://github.com/company/strap-production-tracker.git
 cd strap-production-tracker
 
-# Install dependencies
-npm install
+# Install dependencies (pnpm is required)
+pnpm install
 
-# Copy environment files
-cp .env.example .env
-cp apps/web/.env.example apps/web/.env.local
-cp apps/api/.env.example apps/api/.env
+# Start all Docker services (includes DB migrations automatically)
+npm run dev
 
-# Start Docker services (PostgreSQL, Redis)
-docker-compose -f docker/dev/docker-compose.yml up -d
-
-# Wait for services to be ready
-sleep 10
-
-# Run database migrations
-npm run db:migrate -w apps/api
-
-# Seed development data
-npm run db:seed -w apps/api
-
-# Build shared packages
-npm run build -w packages/shared
-npm run build -w packages/ui
+# Wait for services to be healthy, then seed database
+docker exec -w /app/apps/api strap-tracker-api npm run db:seed
 ```
+
+That's it! The Docker setup handles:
+- PostgreSQL and Redis startup
+- Database migrations (`migrate:deploy`)
+- Prisma client generation
+- Hot-reload for both API and Web
 
 ### Development Commands
 ```bash
-# Start all services
+# Start all services (Docker)
 npm run dev
 
-# Start frontend only
-npm run dev:web
+# Start with fresh build
+npm run dev:build
 
-# Start backend only
-npm run dev:api
+# Stop all services
+npm run dev:down
 
-# Run tests
-npm run test
-npm run test:unit
-npm run test:integration
-npm run test:e2e
+# Stop and remove volumes (full cleanup)
+npm run dev:clean
+```
 
-# Database commands
-npm run db:migrate
-npm run db:generate
-npm run db:studio
-npm run db:reset
+### Viewing Logs
+```bash
+npm run logs         # All services
+npm run api:logs     # API logs only
+npm run web:logs     # Web logs only
+npm run db:logs      # Database logs only
+```
 
-# Code quality
-npm run lint
-npm run typecheck
-npm run format
+### Running Tests (Docker)
+```bash
+npm run test:api           # Run API tests in container
+npm run test:web           # Run Web tests in container
+npm run test:all           # Run all tests
+npm run test:regression    # Run regression test suite
+```
+
+### Database Commands (Inside Docker)
+```bash
+# Run migrations
+docker exec -w /app/apps/api strap-tracker-api npm run migrate:dev
+
+# Generate Prisma client
+docker exec -w /app/apps/api strap-tracker-api npm run prisma:generate
+
+# Open Prisma Studio (browse database)
+docker exec -w /app/apps/api strap-tracker-api npm run prisma:studio
+
+# Reset database (WARNING: deletes all data)
+docker exec -w /app/apps/api strap-tracker-api npm run migrate:reset
+
+# Seed database
+docker exec -w /app/apps/api strap-tracker-api npm run db:seed
+```
+
+### Code Quality
+```bash
+npm run lint -w apps/api    # Lint API code
+npm run lint -w apps/web    # Lint Web code
 ```
 
 ## Environment Configuration
@@ -95,8 +115,8 @@ REDIS_URL=redis://localhost:6379
 
 # Authentication
 JWT_SECRET=your-secret-key-change-in-production
-JWT_EXPIRES_IN=1d
-JWT_REFRESH_EXPIRES_IN=7d
+JWT_EXPIRY=15m
+REFRESH_TOKEN_EXPIRY=7d
 AUTH_PROVIDER=local
 
 # AWS (for production)
