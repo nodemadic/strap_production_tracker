@@ -60,16 +60,24 @@ customer: {
 }
 ```
 
-**OrderItem Structure**
-[Source: docs/architecture/data-models.md:246-251]
+**OrderItem Structure** (Updated for Story 5.2 allocation eligibility)
+[Source: docs/architecture/data-models.md:288-296]
 ```typescript
 interface OrderItem {
-  productType: string;
-  specifications: Record<string, any>;
-  quantity: number;
-  allocatedQuantity: number;
+  productType: string;                      // e.g., "Respiration", "Blast", "Internal"
+  strapSize: string;                        // e.g., "Small", "Medium", "Large", "XL"
+  specifications: Record<string, any>;      // Additional component specifications
+  quantity: number;                         // Total quantity ordered
+  allocatedQuantity: number;                // How many have been allocated so far
+  workflowVersionMode: 'inherit' | 'specific' | 'any';  // How to resolve workflow version constraint
+  workflowVersionRequired: string | null;   // Only used when mode = 'specific'
 }
 ```
+
+**Note on Workflow Version Fields**: These fields support Story 5.2's allocation eligibility rules. For Story 5.1 implementation:
+- Default `workflowVersionMode` to `'inherit'` when creating new order items
+- Default `workflowVersionRequired` to `null`
+- Full workflow version constraint UI will be implemented in Story 5.2
 
 **ShippingInfo Structure**
 [Source: docs/architecture/data-models.md:253-258]
@@ -87,8 +95,11 @@ interface ShippingInfo {
 **New Fields to Add to Order Model**:
 - `shippingInfo` (Json, nullable) - Shipping details for AC #2 (shipped status)
 - `changeHistory` (Json, default "[]") - Audit trail for modifications (AC #4)
+- `workflowVersionDefault` (String, nullable) - Optional order-wide workflow version constraint for allocation (supports Story 5.2)
 
 **Migration Task**: Create Prisma migration to add these fields to existing orders table.
+
+**Note**: The `workflowVersionDefault` field supports Story 5.2's allocation eligibility rules. For Story 5.1, this field should be nullable and default to `null` (no workflow version constraint). The UI for setting this field will be implemented in Story 5.2.
 
 ### API Specifications
 

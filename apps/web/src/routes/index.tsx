@@ -13,6 +13,7 @@ import { ProductionPage } from '@/pages/Production/ProductionPage';
 import { KanbanBoard } from '@/pages/Production/KanbanBoard';
 import { OrderList } from '@/pages/Orders/OrderList';
 import { OrderDetail } from '@/pages/Orders/OrderDetail';
+import { StrapSearchPage } from '@/pages/Search/StrapSearchPage';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -51,6 +52,8 @@ export const AppRouter = () => {
             <Route path="/components/:id/edit" element={<EditComponentPage />} />
             <Route path="/inventory/pcb-flashing" element={<PCBFlashingPage />} />
             <Route path="/inventory/compatibility" element={<CompatibilityPage />} />
+            {/* Story 5.3: Advanced Component Search - accessible to all authenticated users */}
+            <Route path="/search" element={<StrapSearchPage />} />
           </Route>
 
           {/* Workflow routes - Engineer/Admin only */}

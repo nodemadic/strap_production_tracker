@@ -130,6 +130,7 @@ model User {
   workflowValidations    WorkflowValidation[]       @relation("ValidationPerformer")
   verifiedFinishedStraps FinishedStrap[]            @relation("QualityVerifier")
   standingInventoryAdjustments StandingInventoryAdjustment[]
+  savedSearches          SavedSearch[]
 
   @@index([email])
   @@index([role, isActive])
@@ -506,4 +507,23 @@ model StandingInventoryAdjustment {
   @@index([inventoryId])
   @@index([adjustedAt])
   @@map("standing_inventory_adjustments")
+}
+
+// Story 5.3: Advanced Component Search - Saved Search Model (AC #5)
+model SavedSearch {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  name            String    @db.VarChar(100)
+  filters         Json      // { componentFilters: string[], statusFilters: string[] }
+
+  // Audit fields
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, name]) // User cannot have duplicate search names
+  @@index([userId])
+  @@map("saved_searches")
 }

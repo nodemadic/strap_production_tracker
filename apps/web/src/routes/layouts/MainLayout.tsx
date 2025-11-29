@@ -23,6 +23,7 @@ import InventoryIcon from '@mui/icons-material/Inventory';
 import FlashOnIcon from '@mui/icons-material/FlashOn';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
+import SearchIcon from '@mui/icons-material/Search';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuthStore } from '@/stores/authStore';
 import { authService } from '@/services/api/authService';
@@ -76,6 +77,13 @@ const menuItems: MenuItem[] = [
     path: '/orders',
     icon: <ShoppingCartIcon />,
     allowedRoles: ['OrderManagement', 'Admin'],
+  },
+  // Story 5.3: Advanced Component Search - accessible to all authenticated users
+  {
+    label: 'Search Straps',
+    path: '/search',
+    icon: <SearchIcon />,
+    allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
   },
 ];
 
