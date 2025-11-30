@@ -172,8 +172,10 @@ describe('PCB Lifecycle API', () => {
         .set('Authorization', `Bearer ${engineerToken}`);
 
       expect(res.status).toBe(200);
-      expect(Array.isArray(res.body)).toBe(true);
-      expect(res.body.every((pcb: any) => pcb.status === PCBStatus.Flashed)).toBe(true);
+      expect(res.body.success).toBe(true);
+      expect(Array.isArray(res.body.data)).toBe(true);
+      expect(res.body.data.every((pcb: any) => pcb.status === PCBStatus.Flashed)).toBe(true);
+      expect(res.body.pagination).toBeDefined();
     });
   });
 
