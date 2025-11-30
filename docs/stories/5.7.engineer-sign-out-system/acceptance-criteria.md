@@ -11,7 +11,7 @@
 **Then** the following fields are available:
 - Reason (required text field)
 - Expected return date (optional date picker)
-- The engineer's identity is captured automatically
+- The engineer's identity is captured automatically (userId stored, name displayed via User relation)
 
 ## AC-3: Order Allocation Exclusion
 **Given** a strap is signed out

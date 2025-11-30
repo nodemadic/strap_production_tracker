@@ -24,6 +24,7 @@ export class ConsumptionPreviewService {
   /**
    * Preview consumption for a workflow
    * AC #3: Consumption preview shows total resources needed before execution
+   * Components are listed separately (not combined) in the order they are consumed
    */
   async previewConsumption(
     workflowId: string,
@@ -43,71 +44,52 @@ export class ConsumptionPreviewService {
     // Pass parameters directly as context (already flattened)
     const context = parameters || {};
 
-    // Track total consumption by component
-    const consumptionMap = new Map<
-      string,
-      {
-        componentId: string;
-        totalQuantity: number;
-        stepIndices: number[];
-        stepNames: string[];
-      }
-    >();
+    // Track individual consumption entries in order (not combined)
+    const consumptionEntries: Array<{
+      componentId: string;
+      quantity: number;
+      stepIndex: number;
+      stepName: string;
+    }> = [];
 
-    // Process each step
+    // Process each step in order
     for (let i = 0; i < steps.length; i++) {
       const step = steps[i];
 
-      // Process required components
+      // Process required components (in order)
       for (const rc of step.requiredComponents || []) {
         if (!rc.consumeOnComplete) continue;
 
         const quantity = this.formulaService.resolveQuantity(rc.quantity, context);
-
-        if (consumptionMap.has(rc.componentId)) {
-          const existing = consumptionMap.get(rc.componentId)!;
-          existing.totalQuantity += quantity;
-          existing.stepIndices.push(i);
-          existing.stepNames.push(step.name);
-        } else {
-          consumptionMap.set(rc.componentId, {
-            componentId: rc.componentId,
-            totalQuantity: quantity,
-            stepIndices: [i],
-            stepNames: [step.name],
-          });
-        }
+        consumptionEntries.push({
+          componentId: rc.componentId,
+          quantity,
+          stepIndex: i,
+          stepName: step.name,
+        });
       }
 
-      // Process conditional components
+      // Process conditional components (in order)
       for (const cc of step.conditionalComponents || []) {
         if (!cc.consumeOnComplete) continue;
 
         // Check if condition is met
         if (this.formulaService.shouldConsumeComponent(cc.condition, context)) {
           const quantity = this.formulaService.resolveQuantity(cc.quantity, context);
-
-          if (consumptionMap.has(cc.componentId)) {
-            const existing = consumptionMap.get(cc.componentId)!;
-            existing.totalQuantity += quantity;
-            existing.stepIndices.push(i);
-            existing.stepNames.push(step.name);
-          } else {
-            consumptionMap.set(cc.componentId, {
-              componentId: cc.componentId,
-              totalQuantity: quantity,
-              stepIndices: [i],
-              stepNames: [step.name],
-            });
-          }
+          consumptionEntries.push({
+            componentId: cc.componentId,
+            quantity,
+            stepIndex: i,
+            stepName: step.name,
+          });
         }
       }
     }
 
     // Fetch component details and stock levels
-    const componentIds = Array.from(consumptionMap.keys());
+    const uniqueComponentIds = [...new Set(consumptionEntries.map(e => e.componentId))];
     const components = await prisma.component.findMany({
-      where: { id: { in: componentIds } },
+      where: { id: { in: uniqueComponentIds } },
       select: {
         id: true,
         name: true,
@@ -116,29 +98,47 @@ export class ConsumptionPreviewService {
       },
     });
 
-    // Build response
-    const totalComponents: ComponentConsumption[] = components
-      .filter((comp) => consumptionMap.has(comp.id))
-      .map((comp) => {
-        const consumption = consumptionMap.get(comp.id)!;
+    // Create a lookup map for component details
+    const componentMap = new Map(components.map(c => [c.id, c]));
+
+    // Calculate cumulative consumption for each component to determine sufficiency
+    const cumulativeConsumption = new Map<string, number>();
+
+    // Build response - each entry is separate, in consumption order
+    const totalComponents: ComponentConsumption[] = consumptionEntries
+      .filter((entry) => componentMap.has(entry.componentId))
+      .map((entry) => {
+        const comp = componentMap.get(entry.componentId)!;
         const stockNumber = Number(comp.currentStock);
-        const sufficient = stockNumber >= consumption.totalQuantity;
+
+        // Track cumulative consumption for this component
+        const previousConsumption = cumulativeConsumption.get(entry.componentId) || 0;
+        const newCumulative = previousConsumption + entry.quantity;
+        cumulativeConsumption.set(entry.componentId, newCumulative);
+
+        // Sufficient if stock covers all consumption up to and including this entry
+        const sufficient = stockNumber >= newCumulative;
 
         return {
           componentId: comp.id,
           componentName: comp.name,
           componentSku: comp.sku,
-          plannedQuantity: consumption.totalQuantity,
+          plannedQuantity: entry.quantity,
           availableStock: stockNumber,
           sufficient,
-          stepIndex: consumption.stepIndices[0], // First occurrence
-          stepName: consumption.stepNames[0], // First occurrence
+          stepIndex: entry.stepIndex,
+          stepName: entry.stepName,
         };
       });
 
-    const insufficientComponents = totalComponents
-      .filter((tc) => !tc.sufficient)
-      .map((tc) => tc.componentId);
+    // Determine insufficient components (any component where total consumption exceeds stock)
+    const insufficientComponents: string[] = [];
+    for (const [componentId, totalConsumed] of cumulativeConsumption.entries()) {
+      const comp = componentMap.get(componentId);
+      if (comp && Number(comp.currentStock) < totalConsumed) {
+        insufficientComponents.push(componentId);
+      }
+    }
 
     return {
       totalComponents,
@@ -155,30 +155,41 @@ export class ConsumptionPreviewService {
     workflowId: string,
     batchSize: number = 1
   ): Promise<ValidateResourcesResponse> {
-    // Get consumption for one strap
+    // Get consumption for one strap (now returns individual entries, not aggregated)
     const preview = await this.previewConsumption(workflowId);
 
+    // Aggregate consumption by component ID for batch calculation
+    const aggregatedConsumption = new Map<string, { total: number; available: number }>();
+    for (const tc of preview.totalComponents) {
+      const existing = aggregatedConsumption.get(tc.componentId);
+      if (existing) {
+        existing.total += tc.plannedQuantity;
+      } else {
+        aggregatedConsumption.set(tc.componentId, {
+          total: tc.plannedQuantity,
+          available: tc.availableStock,
+        });
+      }
+    }
+
     // Calculate total required for batch
-    const componentRequirements = preview.totalComponents.map((tc) => ({
-      componentId: tc.componentId,
-      required: tc.plannedQuantity * batchSize,
-      available: tc.availableStock,
-      shortfall: Math.max(
-        0,
-        tc.plannedQuantity * batchSize - tc.availableStock
-      ),
-    }));
+    const componentRequirements = Array.from(aggregatedConsumption.entries()).map(
+      ([componentId, { total, available }]) => ({
+        componentId,
+        required: total * batchSize,
+        available,
+        shortfall: Math.max(0, total * batchSize - available),
+      })
+    );
 
     // Determine if batch is possible
     const available = componentRequirements.every((cr) => cr.shortfall === 0);
 
     // Calculate max batch size based on limiting component
     let maxBatchSize = Infinity;
-    for (const tc of preview.totalComponents) {
-      if (tc.plannedQuantity > 0) {
-        const possibleBatches = Math.floor(
-          tc.availableStock / tc.plannedQuantity
-        );
+    for (const [, { total, available: stock }] of aggregatedConsumption.entries()) {
+      if (total > 0) {
+        const possibleBatches = Math.floor(stock / total);
         maxBatchSize = Math.min(maxBatchSize, possibleBatches);
       }
     }

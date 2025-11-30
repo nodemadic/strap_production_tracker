@@ -224,11 +224,7 @@ export const ConsumptionPreview: React.FC<ConsumptionPreviewProps> = ({
         {totalComponents.length > 0 && (
           <Box mt={2}>
             <Typography variant="body2" color="text.secondary">
-              Total components required:{' '}
-              <strong>
-                {totalComponents.reduce((sum, c) => sum + c.plannedQuantity, 0)}
-              </strong>{' '}
-              units across {totalComponents.length} component type(s)
+              {new Set(totalComponents.map(c => c.componentId)).size} component type(s) used
             </Typography>
           </Box>
         )}

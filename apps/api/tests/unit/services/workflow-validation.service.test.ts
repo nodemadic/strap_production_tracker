@@ -230,24 +230,45 @@ describe('WorkflowValidationService', () => {
       (prisma.component.findMany as jest.Mock).mockResolvedValue(mockComponents);
     });
 
-    it('should calculate consumption preview correctly', async () => {
+    it('should calculate consumption preview correctly with separate entries in order', async () => {
       const result = await service.previewConsumption('workflow-1', {});
 
-      expect(result.totalComponents).toHaveLength(2);
+      // Components are now listed separately, not aggregated, in consumption order
+      expect(result.totalComponents).toHaveLength(3);
+
+      // First: comp-1 from step-1 (Assembly)
       expect(result.totalComponents[0]).toMatchObject({
         componentId: 'comp-1',
         componentName: 'Component 1',
-        plannedQuantity: 3, // 2 from step-1 + 1 from step-2
+        plannedQuantity: 2,
         availableStock: 100,
-        sufficient: true
+        sufficient: true,
+        stepIndex: 0,
+        stepName: 'Assembly'
       });
+
+      // Second: comp-2 from step-1 (Assembly)
       expect(result.totalComponents[1]).toMatchObject({
         componentId: 'comp-2',
         componentName: 'Component 2',
         plannedQuantity: 5,
         availableStock: 50,
-        sufficient: true
+        sufficient: true,
+        stepIndex: 0,
+        stepName: 'Assembly'
       });
+
+      // Third: comp-1 again from step-2 (Testing)
+      expect(result.totalComponents[2]).toMatchObject({
+        componentId: 'comp-1',
+        componentName: 'Component 1',
+        plannedQuantity: 1,
+        availableStock: 100,
+        sufficient: true,
+        stepIndex: 1,
+        stepName: 'Testing'
+      });
+
       expect(result.hasSufficientInventory).toBe(true);
       expect(result.insufficientComponents).toHaveLength(0);
     });
@@ -255,13 +276,18 @@ describe('WorkflowValidationService', () => {
     it('should include conditional components when conditions are met', async () => {
       const result = await service.previewConsumption('workflow-1', { productLine: 'Respiration' });
 
-      expect(result.totalComponents).toHaveLength(3);
+      // 4 entries: comp-1 (step-1), comp-2 (step-1), comp-1 (step-2), comp-4 (step-2 conditional)
+      expect(result.totalComponents).toHaveLength(4);
+
+      // comp-4 should be the last entry (from step-2 conditional)
       const comp4 = result.totalComponents.find(c => c.componentId === 'comp-4');
       expect(comp4).toMatchObject({
         componentId: 'comp-4',
         plannedQuantity: 2,
         availableStock: 10,
-        sufficient: true
+        sufficient: true,
+        stepIndex: 1,
+        stepName: 'Testing'
       });
     });
 
@@ -272,9 +298,9 @@ describe('WorkflowValidationService', () => {
       expect(comp4).toBeUndefined();
     });
 
-    it('should identify insufficient inventory', async () => {
+    it('should identify insufficient inventory with cumulative tracking', async () => {
       (prisma.component.findMany as jest.Mock).mockResolvedValue([
-        { id: 'comp-1', name: 'Component 1', sku: 'SKU-001', currentStock: 1 }, // Not enough
+        { id: 'comp-1', name: 'Component 1', sku: 'SKU-001', currentStock: 1 }, // Not enough (needs 2+1=3 total)
         { id: 'comp-2', name: 'Component 2', sku: 'SKU-002', currentStock: 50 }
       ]);
 
@@ -282,7 +308,17 @@ describe('WorkflowValidationService', () => {
 
       expect(result.hasSufficientInventory).toBe(false);
       expect(result.insufficientComponents).toContain('comp-1');
+
+      // First comp-1 entry (needs 2, has 1) - insufficient
       expect(result.totalComponents[0].sufficient).toBe(false);
+      expect(result.totalComponents[0].plannedQuantity).toBe(2);
+
+      // Second entry is comp-2 (needs 5, has 50) - sufficient
+      expect(result.totalComponents[1].sufficient).toBe(true);
+
+      // Third entry is comp-1 again (cumulative 3, has 1) - also insufficient
+      expect(result.totalComponents[2].sufficient).toBe(false);
+      expect(result.totalComponents[2].plannedQuantity).toBe(1);
     });
 
     it('should evaluate formulas in quantities', async () => {
