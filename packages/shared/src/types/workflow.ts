@@ -11,7 +11,8 @@ export enum StepType {
   PCBAssignment = 'PCBAssignment',
 }
 
-// Product Line Enum
+// Legacy Product Line Enum (for existing workflow compatibility)
+// New code should use ProductLine entity from productLine.ts
 export enum ProductLine {
   Respiration = 'Respiration',
   Blast = 'Blast',
@@ -48,16 +49,19 @@ export interface WorkflowStep {
   validationRules?: Record<string, any>;
 }
 
-// Size configuration for workflows
-export enum SizeOption {
+// Size configuration for workflows (different from ProductLine SizeOption)
+export enum WorkflowSizeOption {
   NoSizes = 'NO_SIZES',      // One size fits all
   Standard = 'STANDARD',      // S, M, L
   Extended = 'EXTENDED',      // XS, S, M, L, XL
   Custom = 'CUSTOM'          // Custom sizes defined in customSizes
 }
 
+/** @deprecated Use WorkflowSizeOption instead */
+export const SizeOption = WorkflowSizeOption;
+
 export interface SizeConfiguration {
-  option: SizeOption;
+  option: WorkflowSizeOption;
   customSizes?: string[];  // Only used when option is CUSTOM
 }
 

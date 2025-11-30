@@ -1,5 +1,5 @@
 # Status
-Draft
+Ready for Review
 
 ## PO Validation
 - **Date:** 2025-11-29

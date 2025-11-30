@@ -13,6 +13,7 @@ import userRoutes from './user.routes';
 import productionRoutes from './production.routes';
 import standingInventoryRoutes from './standing-inventory.routes';
 import orderRoutes from './order.routes';
+import productLineRoutes from './productLine.routes';
 
 const router = Router();
 
@@ -31,6 +32,7 @@ router.use('/saved-searches', savedSearchRoutes);
 router.use('/users', userRoutes);
 router.use('/production', productionRoutes);
 router.use('/orders', orderRoutes);
+router.use('/product-lines', productLineRoutes);
 
 // Root v1 endpoint
 router.get('/', (_req, res) => {

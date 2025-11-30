@@ -14,6 +14,7 @@ import { KanbanBoard } from '@/pages/Production/KanbanBoard';
 import { OrderList } from '@/pages/Orders/OrderList';
 import { OrderDetail } from '@/pages/Orders/OrderDetail';
 import { StrapSearchPage } from '@/pages/Search/StrapSearchPage';
+import { ProductLineList, ProductLineDetail, ProductLineCreate } from '@/pages/ProductLines';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
 import { MainLayout } from './layouts/MainLayout';
@@ -94,6 +95,19 @@ export const AppRouter = () => {
               <Route path="/orders" element={<OrderList />} />
               <Route path="/orders/:id" element={<OrderDetail />} />
             </Route>
+          </Route>
+
+          {/* Product Line routes - Engineer/Admin for write operations (Story 5.4) */}
+          <Route element={<AuthGuard requiredRole={['Engineer', 'Admin']} />}>
+            <Route element={<MainLayout />}>
+              <Route path="/product-lines/new" element={<ProductLineCreate />} />
+            </Route>
+          </Route>
+
+          {/* Product Line routes - All authenticated users for read (Story 5.4) */}
+          <Route element={<MainLayout />}>
+            <Route path="/product-lines" element={<ProductLineList />} />
+            <Route path="/product-lines/:id" element={<ProductLineDetail />} />
           </Route>
 
           <Route element={<MainLayout />}>

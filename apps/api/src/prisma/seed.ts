@@ -11,7 +11,7 @@
  * - Standing inventory items tracking completed straps
  */
 
-import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, StrapStatus, StrapPriority, WorkflowStatus, TrackingMode } from '@prisma/client';
+import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, StrapStatus, StrapPriority, WorkflowStatus, TrackingMode, SizeOption, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { getWorkflowDefinitions } from './seed-workflows';
 
@@ -78,6 +78,83 @@ async function seedUsers() {
   }
 
   console.log(`✓ Created ${users.length} users`);
+}
+
+/**
+ * Seed Product Lines
+ * Story 5.4: Product Line Management
+ */
+async function seedProductLines() {
+  console.log('Seeding product lines...');
+
+  // Get the engineer user to set as creator
+  const engineer = await prisma.user.findUnique({
+    where: { email: 'engineer@straptracker.local' },
+  });
+
+  const productLines: Array<{
+    name: string;
+    code: string;
+    sizeOption: SizeOption;
+    availableSizes: string[] | typeof Prisma.DbNull;
+    description: string;
+    isActive: boolean;
+    metadata: Record<string, string>;
+    createdBy: string | undefined;
+  }> = [
+    {
+      name: 'Respiration',
+      code: 'RESP',
+      sizeOption: SizeOption.STANDARD,
+      availableSizes: ['S', 'M', 'L'],
+      description: 'Standard respiration monitoring straps with multiple size options',
+      isActive: true,
+      metadata: { category: 'medical', priority: 'high' },
+      createdBy: engineer?.id,
+    },
+    {
+      name: 'Blast',
+      code: 'BLST',
+      sizeOption: SizeOption.ONE_SIZE,
+      availableSizes: Prisma.DbNull,
+      description: 'Blast monitoring straps for industrial applications',
+      isActive: true,
+      metadata: { category: 'industrial', priority: 'medium' },
+      createdBy: engineer?.id,
+    },
+    {
+      name: 'Internal',
+      code: 'INTL',
+      sizeOption: SizeOption.STANDARD,
+      availableSizes: ['M', 'L'],
+      description: 'Internal concept prototype straps for R&D testing',
+      isActive: true,
+      metadata: { category: 'prototype', priority: 'low' },
+      createdBy: engineer?.id,
+    },
+  ];
+
+  const createdProductLines = [];
+  for (const pl of productLines) {
+    const created = await prisma.productLine.upsert({
+      where: { code: pl.code },
+      update: {},
+      create: {
+        name: pl.name,
+        code: pl.code,
+        sizeOption: pl.sizeOption,
+        availableSizes: pl.availableSizes,
+        description: pl.description,
+        isActive: pl.isActive,
+        metadata: pl.metadata,
+        createdBy: pl.createdBy ?? undefined,
+      },
+    });
+    createdProductLines.push(created);
+  }
+
+  console.log(`✓ Created ${productLines.length} product lines`);
+  return createdProductLines;
 }
 
 /**
@@ -537,9 +614,15 @@ async function seedWorkflows() {
     componentMap.set(comp.sku, comp.id);
   });
 
+  // Get product lines for linking
+  const productLines = await prisma.productLine.findMany();
+  const productLineMap = new Map(productLines.map(pl => [pl.name, pl.id]));
+
   const workflows = getWorkflowDefinitions(componentMap);
 
   for (const workflow of workflows) {
+    const productLineId = productLineMap.get(workflow.productLine);
+
     await prisma.workflow.upsert({
       where: {
         name_version: {
@@ -549,9 +632,11 @@ async function seedWorkflows() {
       },
       update: {
         status: WorkflowStatus.Published,
+        productLineId: productLineId,
       },
       create: {
         ...workflow,
+        productLineId: productLineId,
         status: WorkflowStatus.Published,
         documentation: `Standard operating procedure for ${workflow.productLine} strap production. Follow all steps in sequence.`,
         tags: [workflow.productLine, 'production', 'v1'],
@@ -1353,6 +1438,10 @@ async function seedFinishedStraps() {
 async function seedStandingInventory() {
   console.log('Seeding standing inventory...');
 
+  // Get product lines for linking
+  const productLines = await prisma.productLine.findMany();
+  const productLineMap = new Map(productLines.map(pl => [pl.name, pl.id]));
+
   // Count completed straps by product line and size
   const respirationS = await prisma.strap.count({
     where: {
@@ -1405,6 +1494,7 @@ async function seedStandingInventory() {
     // Respiration product line - tracking per size (target: 15 each)
     {
       productLine: 'Respiration',
+      productLineId: productLineMap.get('Respiration'),
       targetCount: 15,
       currentCount: respirationS,
       trackingMode: TrackingMode.PER_SIZE,
@@ -1413,6 +1503,7 @@ async function seedStandingInventory() {
     },
     {
       productLine: 'Respiration',
+      productLineId: productLineMap.get('Respiration'),
       targetCount: 15,
       currentCount: respirationM,
       trackingMode: TrackingMode.PER_SIZE,
@@ -1421,6 +1512,7 @@ async function seedStandingInventory() {
     },
     {
       productLine: 'Respiration',
+      productLineId: productLineMap.get('Respiration'),
       targetCount: 15,
       currentCount: respirationL,
       trackingMode: TrackingMode.PER_SIZE,
@@ -1430,6 +1522,7 @@ async function seedStandingInventory() {
     // Blast product line - tracking total (target: 10)
     {
       productLine: 'Blast',
+      productLineId: productLineMap.get('Blast'),
       targetCount: 10,
       currentCount: blastTotal,
       trackingMode: TrackingMode.TOTAL,
@@ -1439,6 +1532,7 @@ async function seedStandingInventory() {
     // Internal product line - tracking per size (target: 5 each)
     {
       productLine: 'Internal',
+      productLineId: productLineMap.get('Internal'),
       targetCount: 5,
       currentCount: internalM,
       trackingMode: TrackingMode.PER_SIZE,
@@ -1447,6 +1541,7 @@ async function seedStandingInventory() {
     },
     {
       productLine: 'Internal',
+      productLineId: productLineMap.get('Internal'),
       targetCount: 5,
       currentCount: internalL,
       trackingMode: TrackingMode.PER_SIZE,
@@ -1468,6 +1563,7 @@ async function seedStandingInventory() {
         currentCount: item.currentCount,
         trackingMode: item.trackingMode,
         isActive: item.isActive,
+        productLineId: item.productLineId,
       },
       create: item,
     });
@@ -1487,6 +1583,7 @@ async function main() {
 
   try {
     await seedUsers();
+    await seedProductLines();
     await seedComponents();
     await seedWorkflows();
     await seedPCBs();

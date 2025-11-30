@@ -24,6 +24,7 @@ import FlashOnIcon from '@mui/icons-material/FlashOn';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import SearchIcon from '@mui/icons-material/Search';
+import FactoryIcon from '@mui/icons-material/Factory';
 import LogoutIcon from '@mui/icons-material/Logout';
 import { useAuthStore } from '@/stores/authStore';
 import { authService } from '@/services/api/authService';
@@ -71,6 +72,13 @@ const menuItems: MenuItem[] = [
     path: '/workflows/library',
     icon: <LibraryBooksIcon />,
     allowedRoles: ['Engineer', 'Admin'],
+  },
+  // Story 5.4: Product Line Management - accessible to all authenticated users
+  {
+    label: 'Product Lines',
+    path: '/product-lines',
+    icon: <FactoryIcon />,
+    allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
   },
   {
     label: 'Orders',

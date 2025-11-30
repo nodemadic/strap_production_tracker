@@ -91,6 +91,11 @@ enum TrackingMode {
   PER_SIZE
 }
 
+enum SizeOption {
+  STANDARD  // Uses sizes like S, M, L
+  ONE_SIZE  // Single size product
+}
+
 // ============================================================================
 // MODELS
 // ============================================================================
@@ -131,6 +136,7 @@ model User {
   verifiedFinishedStraps FinishedStrap[]            @relation("QualityVerifier")
   standingInventoryAdjustments StandingInventoryAdjustment[]
   savedSearches          SavedSearch[]
+  createdProductLines    ProductLine[]          @relation("ProductLineCreator")
 
   @@index([email])
   @@index([role, isActive])
@@ -222,7 +228,8 @@ model Workflow {
   id             String         @id @default(uuid())
   name           String
   version        Int            @default(1)
-  productLine    String         @map("product_line")
+  productLine    String         @map("product_line") // Legacy field - kept for migration
+  productLineId  String?        @map("product_line_id") // New FK (nullable for migration)
   steps          Json           // Array of WorkflowStep objects
   isActive       Boolean        @default(true) @map("is_active")
   isDefault      Boolean        @default(false) @map("is_default")
@@ -243,14 +250,16 @@ model Workflow {
   updatedBy      String?        @map("updated_by")
 
   // Relations
-  creator        User?                @relation("WorkflowCreator", fields: [createdBy], references: [id])
-  updater        User?                @relation("WorkflowUpdater", fields: [updatedBy], references: [id])
-  straps         Strap[]
-  validations    WorkflowValidation[]
+  creator           User?                @relation("WorkflowCreator", fields: [createdBy], references: [id])
+  updater           User?                @relation("WorkflowUpdater", fields: [updatedBy], references: [id])
+  productLineEntity ProductLine?         @relation(fields: [productLineId], references: [id])
+  straps            Strap[]
+  validations       WorkflowValidation[]
 
   @@unique([name, version])
   @@index([productLine, isActive], name: "idx_workflows_active")
   @@index([productLine, isDefault], name: "idx_workflows_default")
+  @@index([productLineId], name: "idx_workflows_product_line_id")
   @@index([status], name: "idx_workflows_status")
   @@map("workflows")
 }
@@ -471,7 +480,8 @@ model FinishedStrap {
 // Story 4.5.4: Standing Inventory Management
 model StandingInventory {
   id              String         @id @default(uuid())
-  productLine     String         @map("product_line")
+  productLine     String         @map("product_line") // Legacy field - kept for migration
+  productLineId   String?        @map("product_line_id") // New FK (nullable for migration)
   targetCount     Int            @map("target_count")
   currentCount    Int            @default(0) @map("current_count")
   trackingMode    TrackingMode   @map("tracking_mode") // TOTAL or PER_SIZE
@@ -483,10 +493,12 @@ model StandingInventory {
   updatedAt       DateTime       @updatedAt @map("updated_at")
 
   // Relations
-  adjustments     StandingInventoryAdjustment[]
+  productLineEntity ProductLine? @relation(fields: [productLineId], references: [id])
+  adjustments       StandingInventoryAdjustment[]
 
   @@unique([productLine, size]) // Unique combination of product line and size
   @@index([productLine, isActive])
+  @@index([productLineId])
   @@map("standing_inventory")
 }
 
@@ -526,4 +538,30 @@ model SavedSearch {
   @@unique([userId, name]) // User cannot have duplicate search names
   @@index([userId])
   @@map("saved_searches")
+}
+
+// Story 5.4: Product Line Management
+model ProductLine {
+  id              String      @id @default(uuid())
+  name            String      @unique
+  code            String      @unique @db.VarChar(10)
+  sizeOption      SizeOption  @default(STANDARD) @map("size_option")
+  availableSizes  Json?       @map("available_sizes") // ["S", "M", "L"] or null for ONE_SIZE
+  description     String?
+  isActive        Boolean     @default(true) @map("is_active")
+  metadata        Json?
+
+  // Audit fields
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  createdBy       String?     @map("created_by")
+
+  // Relations
+  workflows          Workflow[]
+  standingInventory  StandingInventory[]
+  creator            User?     @relation("ProductLineCreator", fields: [createdBy], references: [id])
+
+  @@index([code])
+  @@index([isActive])
+  @@map("product_lines")
 }

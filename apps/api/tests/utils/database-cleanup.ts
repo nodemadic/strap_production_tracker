@@ -46,6 +46,7 @@ export async function cleanupDatabase(): Promise<void> {
 
     await safeDelete(() => prisma.order.deleteMany({}));
     await safeDelete(() => prisma.workflow.deleteMany({}));
+    await safeDelete(() => prisma.productLine.deleteMany({})); // Story 5.4: Product Line cleanup
     await safeDelete(() => prisma.component.deleteMany({}));
     await safeDelete(() => prisma.user.deleteMany({}));
 
