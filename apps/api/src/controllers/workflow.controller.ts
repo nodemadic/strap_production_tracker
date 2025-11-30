@@ -20,6 +20,7 @@ export {
   deleteWorkflow,
   duplicateWorkflow,
   autosaveWorkflow,
+  copyWorkflow,
 } from './workflow/workflow-crud.controller';
 
 // Validation & Testing
@@ -45,6 +46,7 @@ export {
 export {
   getWorkflowVersionHistory,
   rollbackWorkflow,
+  compareWorkflowVersions,
 } from './workflow/workflow-version.controller';
 
 // Import/Export

@@ -27,6 +27,8 @@ import type {
   WorkflowAnalytics,
   WorkflowVersion,
   WorkflowExport,
+  CopyWorkflowRequest,
+  WorkflowComparison,
 } from '@shared/types/workflow';
 
 const WORKFLOW_BASE_URL = '/workflows';
@@ -357,6 +359,37 @@ export const searchByComponent = async (
 };
 
 /**
+ * Story 5.5: Workflow Versioning and Copying
+ */
+
+/**
+ * Copy workflow with user-provided name (Story 5.5 - AC #4, #5)
+ */
+export const copyWorkflow = async (
+  id: string,
+  request: CopyWorkflowRequest
+): Promise<Workflow> => {
+  const response = await apiClient.post<Workflow>(
+    `${WORKFLOW_BASE_URL}/${id}/copy`,
+    request
+  );
+  return response.data;
+};
+
+/**
+ * Compare two workflow versions (Story 5.5 - AC #7)
+ */
+export const compareVersions = async (
+  id: string,
+  otherId: string
+): Promise<WorkflowComparison> => {
+  const response = await apiClient.get<WorkflowComparison>(
+    `${WORKFLOW_BASE_URL}/${id}/compare/${otherId}`
+  );
+  return response.data;
+};
+
+/**
  * Workflow Service object for easier import
  */
 export const workflowService = {
@@ -387,6 +420,9 @@ export const workflowService = {
   importWorkflow,
   getAnalytics,
   searchByComponent,
+  // Story 5.5: Versioning and Copying
+  copyWorkflow,
+  compareVersions,
 };
 
 export default workflowService;

@@ -275,6 +275,18 @@ export const ComponentSearchSchema = z.object({
   componentId: z.string().uuid('Component ID must be a valid UUID'),
 });
 
+// Story 5.5: Copy Workflow Request Schema (AC #4, #5)
+export const CopyWorkflowSchema = z.object({
+  name: z.string().min(1, 'Workflow name is required').max(255, 'Workflow name is too long'),
+  productLineId: z.string().uuid('Product Line ID must be a valid UUID').optional(),
+});
+
+// Story 5.5: Compare Versions Params Schema (AC #7)
+export const CompareVersionsParamsSchema = z.object({
+  id: z.string().uuid('Workflow ID must be a valid UUID'),
+  otherId: z.string().uuid('Other Workflow ID must be a valid UUID'),
+});
+
 // Export types inferred from schemas
 export type CreateWorkflowInput = z.infer<typeof CreateWorkflowSchema>;
 export type UpdateWorkflowInput = z.infer<typeof UpdateWorkflowSchema>;
@@ -293,3 +305,5 @@ export type WorkflowExportInput = z.infer<typeof WorkflowExportSchema>;
 export type AnalyticsTimeRangeInput = z.infer<typeof AnalyticsTimeRangeSchema>;
 export type RollbackRequestInput = z.infer<typeof RollbackRequestSchema>;
 export type ComponentSearchInput = z.infer<typeof ComponentSearchSchema>;
+export type CopyWorkflowInput = z.infer<typeof CopyWorkflowSchema>;
+export type CompareVersionsParamsInput = z.infer<typeof CompareVersionsParamsSchema>;

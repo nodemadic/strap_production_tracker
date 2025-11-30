@@ -2,12 +2,14 @@
  * Workflow CRUD Service
  * Story 3.1: Core CRUD operations for workflows
  * AC #1, #2, #3 - Create, read, update, versioning
+ * Story 5.5: Enhanced versioning for published workflows
  */
 
 import { Workflow } from '@prisma/client';
 import { WorkflowRepository } from '../../repositories/workflow.repository';
-import { NotFoundError } from '../../utils/errors';
+import { NotFoundError, WorkflowArchivedError, ConflictError } from '../../utils/errors';
 import type { CreateWorkflowInput } from '../../schemas/workflow.schema';
+import type { WorkflowStatus } from '@strap-tracker/shared/types/workflow';
 
 export class WorkflowCrudService {
   constructor(private workflowRepository: WorkflowRepository) {}
@@ -47,6 +49,10 @@ export class WorkflowCrudService {
 
   /**
    * Update an existing workflow
+   * Story 5.5: AC-1 - Version on Update for Published workflows
+   * - Draft workflows: update in place
+   * - Published workflows: create new version, archive original
+   * - Archived workflows: throw error (read-only)
    */
   async update(
     id: string,
@@ -56,6 +62,9 @@ export class WorkflowCrudService {
       steps?: any[];
       isActive?: boolean;
       isDefault?: boolean;
+      documentation?: string;
+      tags?: string[];
+      sizeConfiguration?: any;
     },
     userId: string,
     validateStepsFn: (steps: any[]) => void
@@ -66,14 +75,76 @@ export class WorkflowCrudService {
       throw new NotFoundError('Workflow', id);
     }
 
+    // Check workflow status
+    const status = existing.status as WorkflowStatus;
+
+    // Archived workflows are read-only
+    if (status === 'Archived') {
+      throw new WorkflowArchivedError(id);
+    }
+
     // Validate steps if provided
     if (data.steps) {
       validateStepsFn(data.steps);
     }
 
-    // Cannot change version through update
+    // Published workflows: create new version
+    if (status === 'Published') {
+      return this.updatePublishedWorkflow(existing, data, userId);
+    }
+
+    // Draft workflows: update in place (existing behavior)
     return this.workflowRepository.update(id, {
       ...data,
+      updatedBy: userId,
+    });
+  }
+
+  /**
+   * Update a published workflow by creating a new version
+   * Story 5.5: AC-1 - Version on Update
+   * - Archives the original version
+   * - Creates a new version with incremented version number
+   * - New version starts as Draft
+   */
+  private async updatePublishedWorkflow(
+    original: Workflow,
+    updates: {
+      name?: string;
+      description?: string;
+      steps?: any[];
+      isActive?: boolean;
+      isDefault?: boolean;
+      documentation?: string;
+      tags?: string[];
+      sizeConfiguration?: any;
+    },
+    userId: string
+  ): Promise<Workflow> {
+    // Archive the original workflow
+    await this.workflowRepository.update(original.id, {
+      status: 'Archived' as WorkflowStatus,
+      isDefault: false, // Archived workflows cannot be default
+      updatedBy: userId,
+    });
+
+    // Create new version with updates
+    const newVersion = original.version + 1;
+
+    return this.workflowRepository.create({
+      name: original.name,
+      version: newVersion,
+      productLine: original.productLine,
+      productLineId: original.productLineId,
+      description: updates.description ?? original.description,
+      documentation: updates.documentation ?? original.documentation,
+      tags: updates.tags ?? original.tags,
+      steps: updates.steps ?? original.steps,
+      sizeConfiguration: updates.sizeConfiguration ?? original.sizeConfiguration,
+      status: 'Draft' as WorkflowStatus, // New versions always start as Draft
+      isActive: updates.isActive ?? true,
+      isDefault: false, // New versions must be explicitly set as default
+      createdBy: userId,
       updatedBy: userId,
     });
   }
@@ -158,6 +229,56 @@ export class WorkflowCrudService {
       steps: original.steps,
       isActive: true,
       isDefault: false, // Copies are never default by default
+      createdBy: userId,
+      updatedBy: userId,
+    });
+  }
+
+  /**
+   * Copy workflow with user-provided name
+   * Story 5.5: AC #4, #5 - Copy Workflow and Complete Copy
+   * - Accepts user-provided name (required)
+   * - Optionally accepts a different productLineId
+   * - Deep copies ALL fields: steps, resource consumption, sizeConfiguration, documentation, tags
+   * - Sets description to note the source workflow
+   * - Returns new workflow with version=1, status=Draft
+   */
+  async copyWorkflow(
+    id: string,
+    name: string,
+    userId: string,
+    productLineId?: string
+  ): Promise<Workflow> {
+    const original = await this.getById(id);
+
+    // Check if workflow with same name already exists (at version 1)
+    const existingWorkflow = await this.workflowRepository.getLatestVersion(name);
+    if (existingWorkflow) {
+      throw new ConflictError(
+        `Workflow with name '${name}' already exists`,
+        'WORKFLOW_NAME_EXISTS'
+      );
+    }
+
+    // Build description noting the source
+    const copyDescription = `Copied from ${original.name} v${original.version}`;
+
+    // Deep copy all workflow fields
+    return this.workflowRepository.create({
+      name,
+      version: 1, // Always start at version 1
+      productLine: productLineId ? original.productLine : original.productLine, // Keep original if no productLineId
+      productLineId: productLineId ?? original.productLineId,
+      description: copyDescription,
+      documentation: original.documentation,
+      tags: original.tags,
+      steps: JSON.parse(JSON.stringify(original.steps)), // Deep copy steps
+      sizeConfiguration: original.sizeConfiguration
+        ? JSON.parse(JSON.stringify(original.sizeConfiguration))
+        : null, // Deep copy size config
+      status: 'Draft' as WorkflowStatus,
+      isActive: true,
+      isDefault: false, // Copies are never default
       createdBy: userId,
       updatedBy: userId,
     });

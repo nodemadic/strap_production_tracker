@@ -337,6 +337,7 @@ export interface WorkflowAnalytics {
 }
 
 // Workflow Version History (AC #2)
+// Story 5.5: Enhanced with updatedAt, updatedBy for AC #6
 export interface WorkflowVersion {
   id: string;
   name: string;
@@ -345,7 +346,11 @@ export interface WorkflowVersion {
   createdAt: Date;
   createdBy: string;
   createdByName?: string;
+  updatedAt: Date;
+  updatedBy?: string;
+  updatedByName?: string;
   description?: string;
+  changeSummary?: string;  // Story 5.5: Change summary for each version
   isActive: boolean;
 }
 
@@ -363,4 +368,34 @@ export interface AnalyticsTimeRange {
   from?: Date;
   to?: Date;
   preset?: 'last30days' | 'last60days' | 'last90days' | 'alltime';
+}
+
+// Story 5.5: Workflow Versioning and Copying Types
+
+/** Request body for copy workflow endpoint (AC #4, #5) */
+export interface CopyWorkflowRequest {
+  name: string;  // Required: new workflow name
+  productLineId?: string;  // Optional: assign to different product line
+}
+
+/** Response from workflow comparison endpoint (AC #7) */
+export interface WorkflowComparison {
+  workflow1: { id: string; name: string; version: number };
+  workflow2: { id: string; name: string; version: number };
+  differences: WorkflowDiff[];
+  summary: {
+    totalChanges: number;
+    added: number;
+    removed: number;
+    modified: number;
+  };
+}
+
+/** Individual difference between two workflow versions */
+export interface WorkflowDiff {
+  field: string;  // e.g., "steps[2].name", "tags", "sizeConfiguration.option"
+  changeType: 'added' | 'removed' | 'modified';
+  workflow1Value: unknown;
+  workflow2Value: unknown;
+  stepIndex?: number;  // If diff is within a step, include step index
 }

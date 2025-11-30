@@ -10,6 +10,7 @@ import {
   UpdateWorkflowSchema,
   WorkflowQuerySchema,
   WorkflowIdParamSchema,
+  CopyWorkflowSchema,
 } from '../../schemas/workflow.schema';
 import { ValidationError } from '../../utils/errors';
 import { logger } from '../../utils/logger';
@@ -205,6 +206,46 @@ export async function autosaveWorkflow(
       updatedAt: workflow.updatedAt,
       message: 'Auto-save successful',
     });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/v1/workflows/:id/copy
+ * Copy workflow with user-provided name (Story 5.5 - AC #4, #5)
+ */
+export async function copyWorkflow(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    // Validate workflow ID parameter
+    const paramValidation = WorkflowIdParamSchema.safeParse(req.params);
+    if (!paramValidation.success) {
+      throw new ValidationError(paramValidation.error.errors[0].message);
+    }
+
+    // Validate request body
+    const bodyValidation = CopyWorkflowSchema.safeParse(req.body);
+    if (!bodyValidation.success) {
+      throw new ValidationError(bodyValidation.error.errors[0].message);
+    }
+
+    const { id } = paramValidation.data;
+    const { name, productLineId } = bodyValidation.data;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      throw new ValidationError('User ID is required');
+    }
+
+    const copied = await workflowService.copyWorkflow(id, name, userId, productLineId);
+
+    logger.info(`Workflow copied: original=${id}, new=${copied.id}, name=${copied.name}`);
+
+    res.status(201).json(copied);
   } catch (error) {
     next(error);
   }

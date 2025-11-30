@@ -18,8 +18,10 @@ import {
   Chip,
   Tabs,
   Tab,
+  TextField,
+  IconButton,
 } from '@mui/material';
-import { Save, PlayArrow, CloudDone, CloudQueue, Error as ErrorIcon, ContentCopy, CheckCircle } from '@mui/icons-material';
+import { Save, PlayArrow, CloudDone, CloudQueue, Error as ErrorIcon, ContentCopy, CheckCircle, Edit as EditIcon, Check as CheckIcon, Close as CloseIcon } from '@mui/icons-material';
 import {
   DndContext,
   DragEndEvent,
@@ -44,6 +46,7 @@ import { TestDataGenerator } from '@/components/workflow/TestDataGenerator';
 import { PerformanceAnalysis } from '@/components/workflow/PerformanceAnalysis';
 import { ValidationHistory } from '@/components/workflow/ValidationHistory';
 import { SizeConfigurationField } from '@/components/workflow/SizeConfigurationField';
+import { CopyWorkflowDialog } from '@/components/workflow/CopyWorkflowDialog';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useWorkflowValidation } from '@/hooks/useWorkflowValidation';
 import type { Workflow, WorkflowStep, TestDataRequest, DryRunRequest, SizeConfiguration } from '@shared/types/workflow';
@@ -94,6 +97,13 @@ export const WorkflowBuilder: React.FC = () => {
 
   // Story 3.4: Tab state for validation/testing section
   const [validationTab, setValidationTab] = useState(0);
+
+  // Story 5.5: Copy workflow dialog state
+  const [copyDialogOpen, setCopyDialogOpen] = useState(false);
+
+  // Workflow name editing state
+  const [workflowName, setWorkflowName] = useState(currentWorkflow?.name || '');
+  const [isEditingName, setIsEditingName] = useState(false);
 
   // Configure drag sensors with activation constraint to prevent conflicts with clicks
   const sensors = useSensors(
@@ -164,12 +174,20 @@ export const WorkflowBuilder: React.FC = () => {
       setSizeConfiguration(workflow.sizeConfiguration);
 
       loadWorkflow(workflow);
+      setWorkflowName(workflow.name);
     } catch (err: any) {
       setError(err.response?.data?.error?.message || err.message || 'Failed to load workflow');
     } finally {
       setLoading(false);
     }
   };
+
+  // Update workflowName when currentWorkflow changes
+  useEffect(() => {
+    if (currentWorkflow?.name) {
+      setWorkflowName(currentWorkflow.name);
+    }
+  }, [currentWorkflow?.name]);
 
   const handleSave = async () => {
     if (!currentWorkflow) return;
@@ -241,17 +259,41 @@ export const WorkflowBuilder: React.FC = () => {
   };
 
   /**
-   * Handle workflow duplication (AC #6)
+   * Handle workflow copy - opens dialog (Story 5.5)
    */
-  const handleDuplicate = async () => {
-    if (!currentWorkflow) return;
+  const handleCopyClick = () => {
+    setCopyDialogOpen(true);
+  };
+
+  /**
+   * Handle successful workflow copy
+   */
+  const handleCopySuccess = (newWorkflow: Workflow) => {
+    navigate(`/workflows/${newWorkflow.id}/edit`);
+  };
+
+  /**
+   * Handle workflow name change
+   */
+  const handleNameChange = async () => {
+    if (!currentWorkflow || !workflowName.trim() || workflowName === currentWorkflow.name) {
+      setIsEditingName(false);
+      setWorkflowName(currentWorkflow?.name || '');
+      return;
+    }
 
     try {
       setLoading(true);
-      const duplicated = await workflowService.duplicateWorkflow(currentWorkflow.id);
-      navigate(`/workflows/${duplicated.id}/edit`);
+      await workflowService.updateWorkflow(currentWorkflow.id, { name: workflowName.trim() });
+      // Reload to get the updated workflow
+      if (id) {
+        await loadWorkflowData(id);
+      }
+      setIsEditingName(false);
     } catch (err: any) {
-      setError(err.message || 'Failed to duplicate workflow');
+      setError(err.response?.data?.message || err.message || 'Failed to update workflow name');
+      setWorkflowName(currentWorkflow.name);
+      setIsEditingName(false);
     } finally {
       setLoading(false);
     }
@@ -514,9 +556,53 @@ export const WorkflowBuilder: React.FC = () => {
       <Box mt={4} mb={4}>
         {/* Header */}
         <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
-          <Typography variant="h4">
-            {currentWorkflow?.name || 'New Workflow'}
-          </Typography>
+          {isEditingName ? (
+            <Box display="flex" alignItems="center" gap={1}>
+              <TextField
+                value={workflowName}
+                onChange={(e) => setWorkflowName(e.target.value)}
+                variant="outlined"
+                size="small"
+                autoFocus
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleNameChange();
+                  if (e.key === 'Escape') {
+                    setIsEditingName(false);
+                    setWorkflowName(currentWorkflow?.name || '');
+                  }
+                }}
+                sx={{ minWidth: 300 }}
+              />
+              <IconButton onClick={handleNameChange} color="primary" size="small">
+                <CheckIcon />
+              </IconButton>
+              <IconButton
+                onClick={() => {
+                  setIsEditingName(false);
+                  setWorkflowName(currentWorkflow?.name || '');
+                }}
+                size="small"
+              >
+                <CloseIcon />
+              </IconButton>
+            </Box>
+          ) : (
+            <Box display="flex" alignItems="center" gap={1}>
+              <Typography variant="h4">
+                {currentWorkflow?.name || 'New Workflow'}
+              </Typography>
+              {currentWorkflow && (
+                <IconButton
+                  onClick={() => setIsEditingName(true)}
+                  size="small"
+                  sx={{ ml: 1 }}
+                  title="Edit workflow name"
+                >
+                  <EditIcon />
+                </IconButton>
+              )}
+            </Box>
+          )}
 
           <Box display="flex" gap={2} alignItems="center">
             {/* Auto-save status indicator (AC #7) */}
@@ -551,10 +637,10 @@ export const WorkflowBuilder: React.FC = () => {
             <Button
               variant="outlined"
               startIcon={<ContentCopy />}
-              onClick={handleDuplicate}
+              onClick={handleCopyClick}
               disabled={loading || !currentWorkflow}
             >
-              Duplicate
+              Copy
             </Button>
 
             <Button
@@ -587,14 +673,24 @@ export const WorkflowBuilder: React.FC = () => {
         {/* Validation Errors */}
         {validationErrors && validationErrors.length > 0 && (
           <Alert severity="error" sx={{ mb: 2 }}>
-            {validationErrors.length} validation error(s) found
+            <strong>{validationErrors.length} validation error{validationErrors.length !== 1 ? 's' : ''}:</strong>
+            <ul style={{ margin: '8px 0 0 0', paddingLeft: '20px' }}>
+              {validationErrors.map((error, index) => (
+                <li key={index}>{error.message}</li>
+              ))}
+            </ul>
           </Alert>
         )}
 
         {/* Validation Warnings */}
         {validationWarnings && validationWarnings.length > 0 && (
           <Alert severity="warning" sx={{ mb: 2 }}>
-            {validationWarnings.length} warning(s)
+            <strong>{validationWarnings.length} warning{validationWarnings.length !== 1 ? 's' : ''}:</strong>
+            <ul style={{ margin: '8px 0 0 0', paddingLeft: '20px' }}>
+              {validationWarnings.map((warning, index) => (
+                <li key={index}>{warning.message}</li>
+              ))}
+            </ul>
           </Alert>
         )}
 
@@ -664,7 +760,8 @@ export const WorkflowBuilder: React.FC = () => {
         </DndContext>
 
         {/* Story 3.3: Resource Consumption Preview and Validation */}
-        {currentWorkflow && (
+        {/* Only show for saved workflows (with a valid ID) */}
+        {currentWorkflow && currentWorkflow.id && (
           <Grid container spacing={3} mt={2}>
             {/* Consumption Preview */}
             <Grid item xs={6}>
@@ -749,6 +846,14 @@ export const WorkflowBuilder: React.FC = () => {
           </Box>
         )}
       </Box>
+
+      {/* Story 5.5: Copy Workflow Dialog */}
+      <CopyWorkflowDialog
+        workflow={currentWorkflow}
+        open={copyDialogOpen}
+        onClose={() => setCopyDialogOpen(false)}
+        onSuccess={handleCopySuccess}
+      />
     </Container>
   );
 };

@@ -5,7 +5,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { WorkflowService } from '../../services/workflow.service';
-import { WorkflowIdParamSchema } from '../../schemas/workflow.schema';
+import { WorkflowIdParamSchema, CompareVersionsParamsSchema } from '../../schemas/workflow.schema';
 import { ValidationError, NotFoundError, ForbiddenError } from '../../utils/errors';
 import { prisma } from '../../utils/prisma';
 import { logger } from '../../utils/logger';
@@ -99,6 +99,36 @@ export async function rollbackWorkflow(
     );
 
     res.status(201).json(rolledBackWorkflow);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * GET /api/v1/workflows/:id/compare/:otherId
+ * Compare two workflow versions (Story 5.5 - AC #7)
+ */
+export async function compareWorkflowVersions(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    // Validate parameters
+    const paramValidation = CompareVersionsParamsSchema.safeParse(req.params);
+    if (!paramValidation.success) {
+      throw new ValidationError(paramValidation.error.errors[0].message);
+    }
+
+    const { id, otherId } = paramValidation.data;
+
+    const comparison = await workflowService.compareWorkflowVersions(id, otherId);
+
+    logger.info(
+      `Workflow versions compared: ${id} vs ${otherId}, differences=${comparison.differences.length}`
+    );
+
+    res.status(200).json(comparison);
   } catch (error) {
     next(error);
   }

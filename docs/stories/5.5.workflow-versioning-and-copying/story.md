@@ -1,5 +1,8 @@
 # Story 5.5: Workflow Versioning and Copying
 
+## Status
+Draft
+
 ## Story
 
 **As an** engineer,
@@ -18,85 +21,11 @@ This story enhances the workflow management system to support proper version con
 
 1. **Version on Update**: Updating a published workflow creates a new version (original preserved)
 2. **In-Progress Strap Isolation**: Straps in progress remain on their original workflow version (via workflowSnapshot)
-3. **Default to Latest**: New straps use the latest published workflow version by default
+3. **New Straps Use Latest Version**: New straps use the latest published workflow version by default
 4. **Copy Workflow**: Engineers can copy any existing workflow to create a new draft
 5. **Complete Copy**: Copied workflows include all steps, resource consumption rules, and configuration
 6. **Version History**: View all versions of a workflow with dates and change summaries
 7. **Version Comparison**: Ability to view/compare workflow versions side-by-side
-
-## Technical Notes
-
-### Workflow Versioning Behavior
-
-**Current State:**
-- Workflow model has `version` field
-- Straps store `workflowSnapshot` (frozen copy at strap creation)
-- Unique constraint on `[name, version]`
-
-**Enhanced Behavior:**
-
-1. **Draft Workflow Updates**: Updates modify the draft in place (no new version)
-2. **Published Workflow Updates**:
-   - System creates a new version (version + 1)
-   - Original version is marked as `Archived`
-   - New version starts as `Draft` until explicitly published
-3. **Archived Workflows**: Read-only, cannot be modified, visible in history
-
-### Copy Workflow Logic
-
-```typescript
-async function copyWorkflow(sourceId: string, newName: string): Promise<Workflow> {
-  const source = await getWorkflow(sourceId);
-
-  return createWorkflow({
-    name: newName,
-    version: 1,
-    productLine: source.productLine, // Can be changed later
-    steps: source.steps, // Deep copy
-    status: WorkflowStatus.Draft,
-    description: `Copied from ${source.name} v${source.version}`,
-    documentation: source.documentation,
-    tags: [...source.tags],
-    sizeConfiguration: source.sizeConfiguration,
-  });
-}
-```
-
-### Version History Query
-
-```typescript
-async function getWorkflowVersionHistory(workflowName: string): Promise<WorkflowVersion[]> {
-  return prisma.workflow.findMany({
-    where: { name: workflowName },
-    orderBy: { version: 'desc' },
-    select: {
-      id: true,
-      version: true,
-      status: true,
-      createdAt: true,
-      updatedAt: true,
-      updatedBy: true,
-      description: true,
-    }
-  });
-}
-```
-
-### API Endpoints
-
-- `POST /api/v1/workflows/:id/copy` - Copy workflow as new draft
-  - Body: `{ name: string, productLineId?: string }`
-- `GET /api/v1/workflows/:id/versions` - Get version history for workflow
-- `GET /api/v1/workflows/:id/compare/:otherId` - Compare two workflow versions
-- `PUT /api/v1/workflows/:id` - Update workflow (creates new version if published)
-
-### UI Considerations
-
-1. **Copy Button**: Available on workflow detail/list views
-2. **Copy Dialog**: Prompts for new workflow name, optional product line selection
-3. **Version Indicator**: Show current version number on workflow cards/headers
-4. **History Panel**: Expandable panel showing version timeline
-5. **Comparison View**: Side-by-side diff of two workflow versions
 
 ## Dependencies
 
@@ -110,3 +39,12 @@ async function getWorkflowVersionHistory(workflowName: string): Promise<Workflow
 - Rollback functionality (revert to previous version)
 - Branch/merge workflows (Git-style)
 - Collaborative workflow editing with conflict resolution
+
+## Change Log
+
+| Date | Version | Description | Author |
+|------|---------|-------------|--------|
+| 2025-11-29 | 0.1 | Initial story draft | SM Agent |
+| 2025-11-29 | 0.2 | Removed automated frontend tests; frontend is manual testing only | SM Agent |
+| 2025-11-30 | 0.3 | PO Validation: Removed AC #2 (Draft Updates) to align with epic; Fixed Task 1.5 hallucination; Sharded into separate files | Sarah (PO Agent) |
+| 2025-11-30 | 0.4 | Dev Notes clarifications: Distinguished copyWorkflow() vs duplicate() methods; Added CopyWorkflowRequest type; Enhanced WorkflowComparison/WorkflowDiff type definitions; Clarified frontend service modifications | Sarah (PO Agent) |

@@ -1,6 +1,7 @@
 /**
  * Workflow Version History Component
  * Story 3.5: Workflow Library Management
+ * Story 5.5: Enhanced with updatedAt, updatedBy, changeSummary (AC #6)
  * Displays version timeline with rollback capability
  */
 
@@ -26,6 +27,8 @@ import {
   IconButton,
   Chip,
   Divider,
+  Collapse,
+  Tooltip,
 } from '@mui/material';
 import {
   Close as CloseIcon,
@@ -33,10 +36,16 @@ import {
   CheckCircle as CheckCircleIcon,
   Pending as PendingIcon,
   Code as CodeIcon,
+  Archive as ArchiveIcon,
+  Edit as EditIcon,
+  ExpandMore as ExpandMoreIcon,
+  ExpandLess as ExpandLessIcon,
+  CompareArrows as CompareIcon,
 } from '@mui/icons-material';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import * as workflowService from '@/services/api/workflowService';
 import type { WorkflowVersion } from '@shared/types/workflow';
+import { WorkflowComparisonView } from './WorkflowComparisonView';
 
 interface WorkflowVersionHistoryProps {
   workflowId: string;
@@ -59,6 +68,7 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
   const [rollbackVersion, setRollbackVersion] = useState<number | null>(null);
   const [rollbackLoading, setRollbackLoading] = useState(false);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const [showComparisonView, setShowComparisonView] = useState(false);
 
   const versions = versionHistory[workflowId] || [];
 
@@ -73,7 +83,7 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
       setLoading(true);
       setError(null);
       const history = await workflowService.getVersionHistory(workflowId);
-      setVersionHistory(workflowId, history);
+      setVersionHistory(workflowId, history.versions);
     } catch (err: any) {
       setError(err.message || 'Failed to load version history');
     } finally {
@@ -120,9 +130,34 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
     return `v${version.version}`;
   };
 
-  const getTimelineDotColor = (index: number) => {
+  const getTimelineDotColor = (version: WorkflowVersion, index: number) => {
     if (index === 0) return 'primary';
-    return 'grey';
+    if (version.status === 'Published') return 'success';
+    if (version.status === 'Archived') return 'grey';
+    return 'warning'; // Draft
+  };
+
+  const getStatusIcon = (version: WorkflowVersion, index: number) => {
+    if (index === 0) return <CheckCircleIcon />;
+    if (version.status === 'Published') return <CheckCircleIcon />;
+    if (version.status === 'Archived') return <ArchiveIcon />;
+    return <EditIcon />; // Draft
+  };
+
+  const getStatusChip = (version: WorkflowVersion) => {
+    const statusColors: Record<string, 'success' | 'warning' | 'default'> = {
+      Published: 'success',
+      Draft: 'warning',
+      Archived: 'default',
+    };
+    return (
+      <Chip
+        label={version.status}
+        size="small"
+        color={statusColors[version.status] || 'default'}
+        sx={{ ml: 1 }}
+      />
+    );
   };
 
   return (
@@ -169,17 +204,28 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
               {versions.map((version, index) => (
                 <TimelineItem key={version.id}>
                   <TimelineOppositeContent color="text.secondary" sx={{ flex: 0.3 }}>
-                    <Typography variant="body2">
-                      {new Date(version.createdAt).toLocaleDateString()}
-                    </Typography>
-                    <Typography variant="caption">
-                      {new Date(version.createdAt).toLocaleTimeString()}
-                    </Typography>
+                    <Tooltip title="Created">
+                      <Box>
+                        <Typography variant="body2">
+                          {new Date(version.createdAt).toLocaleDateString()}
+                        </Typography>
+                        <Typography variant="caption">
+                          {new Date(version.createdAt).toLocaleTimeString()}
+                        </Typography>
+                      </Box>
+                    </Tooltip>
+                    {version.updatedAt && version.updatedAt !== version.createdAt && (
+                      <Tooltip title="Last Updated">
+                        <Typography variant="caption" display="block" sx={{ mt: 0.5, fontStyle: 'italic' }}>
+                          Updated: {new Date(version.updatedAt).toLocaleDateString()}
+                        </Typography>
+                      </Tooltip>
+                    )}
                   </TimelineOppositeContent>
 
                   <TimelineSeparator>
-                    <TimelineDot color={getTimelineDotColor(index)}>
-                      {index === 0 ? <CheckCircleIcon /> : <PendingIcon />}
+                    <TimelineDot color={getTimelineDotColor(version, index)}>
+                      {getStatusIcon(version, index)}
                     </TimelineDot>
                     {index < versions.length - 1 && <TimelineConnector />}
                   </TimelineSeparator>
@@ -190,18 +236,24 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
                         <Box>
                           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mb: 0.5 }}>
                             <Typography variant="subtitle1" fontWeight="bold">
-                              {getVersionLabel(version, index)}
+                              v{version.version}
                             </Typography>
                             {index === 0 && (
                               <Chip label="Current" size="small" color="primary" />
                             )}
+                            {getStatusChip(version)}
                           </Box>
                           <Typography variant="body2" color="text.secondary">
-                            Created by: {version.createdBy || 'Unknown'}
+                            Created by: {version.createdByName || version.createdBy || 'Unknown'}
                           </Typography>
+                          {version.updatedByName && version.updatedByName !== version.createdByName && (
+                            <Typography variant="body2" color="text.secondary">
+                              Updated by: {version.updatedByName}
+                            </Typography>
+                          )}
                         </Box>
 
-                        {index > 0 && (
+                        {index > 0 && version.status !== 'Archived' && (
                           <Button
                             size="small"
                             startIcon={<RestoreIcon />}
@@ -213,9 +265,19 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
                         )}
                       </Box>
 
-                      {version.changes && (
+                      {/* Change Summary - Story 5.5 AC #6 */}
+                      {version.changeSummary && (
+                        <Box sx={{ mt: 1, p: 1, bgcolor: 'grey.50', borderRadius: 1 }}>
+                          <Typography variant="body2" color="text.secondary">
+                            {version.changeSummary}
+                          </Typography>
+                        </Box>
+                      )}
+
+                      {/* Description */}
+                      {version.description && !version.changeSummary?.includes(version.description) && (
                         <Typography variant="body2" sx={{ mt: 1 }}>
-                          {version.changes}
+                          {version.description}
                         </Typography>
                       )}
                     </Paper>
@@ -227,9 +289,27 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
         </DialogContent>
 
         <DialogActions>
+          {versions.length >= 2 && (
+            <Button
+              onClick={() => setShowComparisonView(true)}
+              startIcon={<CompareIcon />}
+              sx={{ mr: 'auto' }}
+            >
+              Compare Versions
+            </Button>
+          )}
           <Button onClick={onClose}>Close</Button>
         </DialogActions>
       </Dialog>
+
+      {/* Version Comparison View */}
+      <WorkflowComparisonView
+        workflowId={workflowId}
+        workflowName={workflowName}
+        versions={versions}
+        open={showComparisonView}
+        onClose={() => setShowComparisonView(false)}
+      />
 
       {/* Rollback Confirmation Dialog */}
       <Dialog

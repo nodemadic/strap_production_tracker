@@ -23,6 +23,7 @@ import type {
   WorkflowAnalytics,
   WorkflowVersion,
   WorkflowExport,
+  WorkflowComparison,
 } from '@strap-tracker/shared/types/workflow';
 
 // Import modular services
@@ -98,6 +99,18 @@ export class WorkflowService {
     return this.crudService.duplicate(id, userId);
   }
 
+  /**
+   * Copy workflow with user-provided name (Story 5.5 - AC #4, #5)
+   */
+  async copyWorkflow(
+    id: string,
+    name: string,
+    userId: string,
+    productLineId?: string
+  ): Promise<Workflow> {
+    return this.crudService.copyWorkflow(id, name, userId, productLineId);
+  }
+
   async autosave(
     id: string,
     updates: { name?: string; description?: string; steps?: any[] },
@@ -120,6 +133,13 @@ export class WorkflowService {
 
   async rollbackWorkflow(id: string, targetVersion: number, userId: string): Promise<Workflow> {
     return this.versionService.rollback(id, targetVersion, userId, this.getById.bind(this));
+  }
+
+  /**
+   * Compare two workflow versions (Story 5.5 - AC #7)
+   */
+  async compareWorkflowVersions(id1: string, id2: string): Promise<WorkflowComparison> {
+    return this.versionService.compareWorkflowVersions(id1, id2);
   }
 
   // ============================================================

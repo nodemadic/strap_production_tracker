@@ -85,6 +85,13 @@ router.post(
   workflowController.duplicateWorkflow
 );
 
+// Copy workflow endpoint (Engineer and Admin only) - Story 5.5 AC #4, #5
+router.post(
+  '/:id/copy',
+  authorize(['Engineer', 'Admin']),
+  workflowController.copyWorkflow
+);
+
 // Publish workflow (Engineer and Admin only, owner or Admin) - Story 3.5 Task 3.3: AC #3
 router.post(
   '/:id/publish',
@@ -146,6 +153,13 @@ router.get(
   '/:id/versions',
   authorize(['Engineer', 'Admin']),
   workflowController.getWorkflowVersionHistory
+);
+
+// Compare workflow versions (Engineer and Admin only) - Story 5.5: AC #7
+router.get(
+  '/:id/compare/:otherId',
+  authorize(['Engineer', 'Admin']),
+  workflowController.compareWorkflowVersions
 );
 
 // Consumption report (all authenticated users can view reports)

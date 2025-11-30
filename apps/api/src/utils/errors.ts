@@ -47,3 +47,21 @@ export class ForbiddenError extends AppError {
     this.name = 'ForbiddenError';
   }
 }
+
+export class ConflictError extends AppError {
+  constructor(message: string, code?: string) {
+    super(message, 409, code || 'CONFLICT');
+    this.name = 'ConflictError';
+  }
+}
+
+export class WorkflowArchivedError extends AppError {
+  constructor(workflowId: string) {
+    super(
+      `Workflow '${workflowId}' is archived and cannot be modified`,
+      400,
+      'WORKFLOW_ARCHIVED_READONLY'
+    );
+    this.name = 'WorkflowArchivedError';
+  }
+}

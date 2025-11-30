@@ -152,6 +152,13 @@ export const useWorkflowStore = create<WorkflowState>()(
         state.lastSaved = new Date();
         state.validationErrors = [];
         state.validationWarnings = [];
+
+        // Clear consumption/validation state to prevent stale data from previous workflows
+        state.consumptionPreview = null;
+        state.resourceValidation = null;
+        state.validationResult = null;
+        state.dryRunResult = null;
+        state.validationHistory = [];
       });
     },
 
