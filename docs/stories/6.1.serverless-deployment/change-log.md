@@ -2,5 +2,4 @@
 
 | Date | Version | Description | Author |
 |------|---------|-------------|--------|
-| 2025-11-22 | 1.0 | Initial story draft created | Bob (Scrum Master) |
-
+| 2025-11-29 | 1.0 | Initial story creation for Epic 6.1 | Sarah (PO Agent) |

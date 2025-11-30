@@ -14,16 +14,30 @@ N/A - Greenfield project (however, the PRD specifies Docker-first development wi
 | Date | Version | Description | Author |
 |------|---------|-------------|--------|
 | 2025-10-16 | 1.0 | Initial fullstack architecture based on PRD and front-end spec | Winston (Architect) |
+| 2025-11-28 | 2.0 | Updated deployment architecture to cost-optimized EC2/S3 approach per Epic 6 requirements; removed ECS Fargate, RDS, Redis; added PM2, Nginx, local PostgreSQL | Sarah (PO) |
+| 2025-11-28 | 3.0 | Migrated to serverless-first architecture: Lambda + API Gateway + Neon.tech + S3/CloudFront; aligns with company standards; zero server maintenance | Winston (Architect) |
+| 2025-11-29 | 4.0 | Epic 5 restructure: Added ProductLine entity, StrapSignOutLog model, workflow versioning/copying behavior, engineer sign-out system, strap components API, auto-generated SKU pattern, UID generation using ProductLine code | John (PM Agent) |
 
 ## High Level Architecture
 
 ### Technical Summary
-The Strap Production Tracker employs a containerized monolithic architecture with modular boundaries, deployed on AWS using ECS Fargate for serverless container hosting. The frontend utilizes React with TypeScript and Material-UI for a drag-and-drop production management interface, while the backend runs Node.js with Express, providing RESTful APIs optimized for mobile readiness. Real-time production updates flow through WebSocket connections (Socket.io), with PostgreSQL on RDS handling relational data and JSONB fields for flexible workflow definitions. The entire system operates within Docker containers for development consistency, with AWS CDK managing infrastructure as code, achieving the PRD goals of scaling from 36 to 100+ units/week while maintaining sub-2% inventory variance through automated component consumption tracking.
+The Strap Production Tracker employs a serverless-first architecture aligned with company standards, deployed on AWS using Lambda, API Gateway, and Neon.tech serverless PostgreSQL. The frontend utilizes React with TypeScript and Material-UI for a drag-and-drop production management interface, hosted on S3 with CloudFront CDN. The backend runs Node.js with Express wrapped via serverless-http, providing RESTful APIs optimized for mobile readiness. Real-time production updates flow through WebSocket connections (Socket.io via API Gateway WebSocket API). PostgreSQL runs on Neon.tech with connection pooling optimized for serverless environments, handling relational data and JSONB fields for flexible workflow definitions. The entire system operates within Docker containers for development consistency, with Neon's automatic point-in-time recovery for disaster recovery, achieving the PRD goals of scaling from 36 to 100+ units/week while maintaining sub-2% inventory variance through automated component consumption tracking.
 
 ### Platform and Infrastructure Choice
-- **Platform:** AWS (Amazon Web Services)
-- **Key Services:** ECS Fargate, RDS PostgreSQL, S3, CloudFront, API Gateway, CloudWatch, Route53, Secrets Manager, ECR
-- **Deployment Host and Regions:** US-West-2 (primary), with CloudFront global edge locations for static assets
+- **Platform:** AWS (Amazon Web Services) + Neon.tech
+- **Key Services:** Lambda, API Gateway (HTTP API), S3, CloudFront, CloudWatch, SSM Parameter Store
+- **Database:** Neon.tech serverless PostgreSQL (external, managed)
+- **Deployment Method:** SST (Serverless Stack) with GitHub Actions CI/CD
+- **Cost Target:** ~$3-5/month at low usage (scales with traffic)
+
+### Cost Breakdown (Estimated)
+
+| Usage Level | Requests/day | Lambda | API GW | Neon | S3/CF | Total |
+|-------------|--------------|--------|--------|------|-------|-------|
+| Minimal | 100 | $0.01 | $0.10 | $0 | $0.50 | ~$1/mo |
+| Low | 1,000 | $0.10 | $1.00 | $0 | $1.00 | ~$3/mo |
+| Medium | 10,000 | $1.00 | $10.00 | $19 | $2.00 | ~$32/mo |
+| High | 100,000 | $10.00 | $35.00 | $39 | $5.00 | ~$89/mo |
 
 ### Repository Structure
 - **Structure:** Monorepo with clear package boundaries
@@ -39,37 +53,79 @@ graph TB
         TABLET[Tablet Browser<br/>Production Floor]
     end
 
-    subgraph "CDN/Edge"
-        CF[CloudFront CDN]
+    subgraph "AWS Edge"
+        CF[CloudFront CDN<br/>SSL + Caching]
+        S3_WEB[S3 Bucket<br/>Static Hosting]
     end
 
-    subgraph "Application Layer - AWS ECS Fargate"
-        API[Express API Server<br/>Node.js + TypeScript]
-        WS[WebSocket Server<br/>Socket.io]
+    subgraph "AWS Serverless"
+        APIGW[API Gateway<br/>HTTP API]
+        LAMBDA[Lambda Function<br/>Express + serverless-http]
+        SSM[SSM Parameter Store<br/>Secrets]
     end
 
-    subgraph "Data Layer - AWS"
-        RDS[(PostgreSQL RDS<br/>+ JSONB)]
-        REDIS[(ElastiCache Redis<br/>Session/Cache)]
-        S3[S3 Bucket<br/>File Storage]
+    subgraph "Neon.tech"
+        PG[(Serverless PostgreSQL<br/>Connection Pooling)]
+    end
+
+    subgraph "AWS CloudWatch"
+        CW[CloudWatch<br/>Logs + Metrics + Alarms]
     end
 
     subgraph "External Services"
-        AUTH[JWT Auth<br/>Local Provider]
+        AUTH[JWT Auth<br/>Lambda Authorizer]
         PCB[PCB Test Scripts<br/>DFU Interface]
     end
 
     WEB --> CF
     TABLET --> CF
-    CF --> API
-    WEB <--> WS
-    TABLET <--> WS
-    API --> RDS
-    API --> REDIS
-    API --> S3
-    API --> AUTH
-    API --> PCB
-    WS --> REDIS
+    CF --> S3_WEB
+    CF --> APIGW
+    APIGW --> AUTH
+    APIGW --> LAMBDA
+    LAMBDA --> SSM
+    LAMBDA --> PG
+    LAMBDA --> PCB
+    LAMBDA --> CW
+```
+
+### Production Infrastructure Diagram
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                              FRONTEND                                    │
+│                                                                          │
+│    CloudFront ─── S3 (static hosting) ─── React SPA                     │
+│                                                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                              API LAYER                                   │
+│                                                                          │
+│    API Gateway (HTTP API) ─── Lambda Functions ─── Prisma               │
+│         │                          │                                     │
+│         │                          ├── /api/auth/*                      │
+│         │                          ├── /api/straps/*                    │
+│         │                          ├── /api/orders/*                    │
+│         │                          ├── /api/inventory/*                 │
+│         │                          └── /api/workflows/*                 │
+│         │                                                                │
+│    (JWT validation via Lambda Authorizer)                               │
+│                                                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│                            DATA LAYER                                    │
+│                                                                          │
+│  ┌─────────────────────────────────────────────────────────────────┐    │
+│  │                     Neon.tech                                    │    │
+│  │               Serverless PostgreSQL                              │    │
+│  │         (Connection pooling, Auto-scaling, PITR)                │    │
+│  └─────────────────────────────────────────────────────────────────┘    │
+│                                                                          │
+└─────────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Architectural Patterns
@@ -79,7 +135,8 @@ graph TB
 - **Repository Pattern:** Abstract database access behind repository interfaces - *Rationale:* Enables unit testing and potential future database migrations
 - **Event-Driven Updates:** WebSocket connections for real-time kanban board synchronization - *Rationale:* Critical for multi-user production floor coordination
 - **Optimistic UI Updates:** Frontend updates immediately with server reconciliation - *Rationale:* Provides responsive feel crucial for drag-and-drop interactions
-- **Docker-First Development:** All services containerized from development to production - *Rationale:* Ensures environment consistency and zero local installation requirements
+- **Docker-First Development:** All services containerized for development consistency - *Rationale:* Ensures environment consistency and zero local installation requirements
+- **Serverless-First Deployment:** Lambda + API Gateway + managed database - *Rationale:* Zero server maintenance, automatic scaling, pay-per-use pricing, aligns with company standards
 
 ## Tech Stack
 
@@ -94,28 +151,32 @@ graph TB
 | Backend Language | TypeScript | 5.3+ | Type-safe backend development | Code sharing with frontend, consistent development experience |
 | Backend Framework | Express | 4.18+ | HTTP server framework | Mature, simple, extensive middleware ecosystem, team familiarity |
 | API Style | REST | OpenAPI 3.0 | API architecture | Simple, well-understood, mobile-friendly with proper design |
-| Database | PostgreSQL | 15+ | Primary data store | JSONB for workflows, ACID compliance for inventory accuracy |
-| Cache | Redis | 7.2+ | Session store & cache | WebSocket session management, API response caching |
-| File Storage | AWS S3 | - | Document/file storage | Scalable, cost-effective, presigned URLs for direct upload |
+| Database | Neon PostgreSQL | 15+ | Primary data store | Serverless PostgreSQL, JSONB for workflows, ACID compliance, auto-scaling, connection pooling |
+| File Storage | AWS S3 | - | Static hosting + assets | Frontend hosting via CloudFront, file uploads with presigned URLs |
+| Secrets | AWS SSM | - | Secret management | DATABASE_URL, JWT_SECRET stored securely |
 | Authentication | JWT (jsonwebtoken) | 9.0+ | Token-based auth | Stateless, mobile-ready, pluggable provider architecture |
 | Frontend Testing | Vitest | 1.2+ | Unit/integration testing | Fast, ESM-native, Jest-compatible, works great with React |
 | Backend Testing | Jest | 29.7+ | Unit/integration testing | Mature, extensive mocking capabilities, wide adoption |
 | E2E Testing | *Planned* | - | End-to-end testing | Playwright planned for future implementation |
 | Build Tool | Vite | 5.0+ | Frontend build tool | Lightning fast HMR, ESM-based, excellent DX |
 | Bundler | esbuild (via Vite) | 0.19+ | JavaScript bundler | Extremely fast builds, built into Vite |
-| IaC Tool | *Planned* | - | Infrastructure as Code | AWS CDK planned for production deployment |
-| CI/CD | GitHub Actions | - | Continuous integration/deployment | Free for public repos, great AWS integration, Docker support |
-| Monitoring | CloudWatch | - | Application monitoring | Native AWS integration, cost-effective for low volume |
-| Logging | winston + CloudWatch | 3.11+ | Structured logging | Production-grade logging with AWS integration |
+| Compute | AWS Lambda | Node 20 | Serverless compute | Auto-scaling, pay-per-use, zero maintenance |
+| API Gateway | AWS API Gateway | HTTP API | Request routing | Low latency, JWT authorizer, CORS handling |
+| CDN | AWS CloudFront | - | Content delivery | Global edge caching, SSL termination, SPA routing |
+| IaC | SST | 3.0+ | Infrastructure as Code | TypeScript-native, excellent DX, built on AWS CDK |
+| CI/CD | GitHub Actions | - | Continuous integration/deployment | Free for public repos, great AWS integration, preview environments |
+| Monitoring | CloudWatch | - | Application monitoring | Lambda metrics, custom alarms, log aggregation |
+| Logging | CloudWatch Logs | - | Structured logging | Automatic from Lambda, 30-day retention |
 | CSS-in-JS | Emotion | 11.11+ | Styling solution | Integrated with MUI, CSS-in-JS approach |
 
 ### Additional Key Libraries
 
 | Category | Technology | Version | Purpose | Rationale |
 |----------|------------|---------|---------|-----------|
+| Serverless Adapter | serverless-http | 3.2+ | Express to Lambda adapter | Minimal code changes, wraps existing Express app |
 | Drag & Drop | @dnd-kit | 6.1+ | Drag-and-drop library | Modern, accessible, touch-friendly, performant |
 | WebSocket | Socket.io | 4.6+ | Real-time communication | Reliable fallbacks, room support for production areas |
-| ORM/Query Builder | Prisma | 6.17+ | Database toolkit | Type-safe queries, migrations, excellent DX |
+| ORM/Query Builder | Prisma | 5.10+ | Database toolkit | Type-safe queries, migrations, serverless-optimized |
 | API Documentation | Swagger UI Express | 5.0+ | API documentation UI | Interactive API testing, auto-generated from OpenAPI |
 | Form Handling | React Hook Form | 7.48+ | Form state management | Performant, minimal re-renders, built-in validation |
 | Data Fetching | TanStack Query | 5.17+ | Server state management | Caching, synchronization, optimistic updates |
@@ -364,7 +425,6 @@ interface Order {
   items: OrderItem[];
   status: 'Draft' | 'Confirmed' | 'Allocated' | 'InProduction' | 'Fulfilled' | 'Shipped' | 'Cancelled';
   requestedDelivery: Date;
-  estimatedDelivery: Date | null;
   allocatedStraps: string[];
   shippingInfo: ShippingInfo | null;
   createdAt: Date;
@@ -2331,18 +2391,75 @@ CORS_ORIGIN=http://localhost:5173
 
 ## Deployment Architecture
 
+### Cost-Optimized Production Strategy
+
+The production deployment uses a single EC2 instance with local PostgreSQL, targeting ~$11/month operational cost while maintaining acceptable reliability for small-scale production use.
+
+| Component | Specification | Est. Cost/Month |
+|-----------|---------------|-----------------|
+| EC2 | t3.micro (2 vCPU, 1 GB RAM) | $8.50 |
+| EBS | 20 GB gp3 | $1.60 |
+| S3 | ~5 GB with lifecycle | $0.15 |
+| Data Transfer | Minimal | ~$0.50 |
+| **Total** | | **~$11** |
+
 ### Deployment Strategy
 
-**Frontend Deployment:**
-- **Platform:** AWS CloudFront + S3
-- **Build Command:** `npm run build -w apps/web`
-- **Output Directory:** `apps/web/dist`
-- **CDN/Edge:** CloudFront with caching policies
+**Application Deployment:**
+- **Platform:** AWS EC2 t3.micro (Amazon Linux 2023)
+- **Process Manager:** PM2 for Node.js with auto-restart
+- **Reverse Proxy:** Nginx with SSL termination via Let's Encrypt
+- **Database:** PostgreSQL 15 running locally on EC2
+- **Static Files:** Served directly by Nginx from `/opt/strap-tracker/apps/web/dist`
 
-**Backend Deployment:**
-- **Platform:** AWS ECS Fargate
-- **Build Command:** `npm run build -w apps/api`
-- **Deployment Method:** Docker container via ECR
+**Backup Strategy:**
+- **Frequency:** Hourly pg_dump to S3
+- **RPO (Recovery Point Objective):** 1 hour
+- **RTO (Recovery Time Objective):** 30 minutes
+- **Retention:** 7 days hot, transition to Glacier, delete at 30 days
+
+### Infrastructure Components
+
+```
+EC2 Instance (t3.micro)
+├── /opt/strap-tracker/          # Application root
+│   ├── apps/api/dist/           # API build output
+│   ├── apps/web/dist/           # Frontend static files
+│   └── ecosystem.config.js      # PM2 configuration
+├── /var/lib/postgresql/         # PostgreSQL data (EBS)
+├── /usr/local/bin/
+│   ├── backup-db.sh             # Hourly backup script
+│   └── restore-db.sh            # Restore script
+└── /etc/nginx/conf.d/
+    └── strap-tracker.conf       # Nginx configuration
+```
+
+### CloudWatch Alarms
+
+| Alarm | Threshold | Action |
+|-------|-----------|--------|
+| CPU High | > 80% for 5 min | SNS notification |
+| Disk High | > 80% | SNS notification |
+| Memory High | > 85% | SNS notification |
+| Status Check Failed | Any failure | SNS notification |
+| Backup Stale | No backup in 2 hours | SNS notification |
+
+### Security Configuration
+
+**Security Group Rules:**
+| Port | Protocol | Source | Purpose |
+|------|----------|--------|---------|
+| 22 | TCP | Admin IPs only | SSH access |
+| 80 | TCP | 0.0.0.0/0 | HTTP (redirects to HTTPS) |
+| 443 | TCP | 0.0.0.0/0 | HTTPS |
+| 5432 | TCP | localhost | PostgreSQL (local only) |
+
+**Security Hardening:**
+- SSH key-only authentication
+- Root SSH login disabled
+- fail2ban for SSH protection
+- Automatic security updates enabled
+- Let's Encrypt SSL with auto-renewal
 
 ### CI/CD Pipeline
 ```yaml
@@ -2352,12 +2469,6 @@ name: Deploy to Production
 on:
   push:
     branches: [main]
-
-env:
-  AWS_REGION: us-west-2
-  ECR_REPOSITORY: strap-tracker-api
-  ECS_SERVICE: strap-tracker-api-service
-  ECS_CLUSTER: strap-tracker-cluster
 
 jobs:
   test:
@@ -2378,34 +2489,7 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
-  deploy-api:
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v2
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Build and push Docker image
-        run: |
-          aws ecr get-login-password | docker login --username AWS --password-stdin $ECR_URI
-          docker build -f docker/prod/api.Dockerfile -t $ECR_REPOSITORY .
-          docker tag $ECR_REPOSITORY:latest $ECR_URI/$ECR_REPOSITORY:latest
-          docker push $ECR_URI/$ECR_REPOSITORY:latest
-
-      - name: Deploy to ECS
-        run: |
-          aws ecs update-service \
-            --cluster $ECS_CLUSTER \
-            --service $ECS_SERVICE \
-            --force-new-deployment
-
-  deploy-web:
+  deploy:
     needs: test
     runs-on: ubuntu-latest
     steps:
@@ -2417,28 +2501,50 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Build frontend
+      - name: Build application
         run: |
           npm ci
           npm run build -w packages/shared
-          npm run build -w packages/ui
+          npm run build -w apps/api
           npm run build -w apps/web
 
-      - name: Deploy to S3
-        run: |
-          aws s3 sync apps/web/dist s3://${{ secrets.S3_BUCKET }} --delete
-          aws cloudfront create-invalidation \
-            --distribution-id ${{ secrets.CLOUDFRONT_ID }} \
-            --paths "/*"
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            cd /opt/strap-tracker
+            git pull origin main
+            npm ci --production
+            npm run build
+            pm2 reload ecosystem.config.js
 ```
 
 ### Environments
 
-| Environment | Frontend URL | Backend URL | Purpose |
-|------------|--------------|-------------|---------|
-| Development | http://localhost:5173 | http://localhost:3000 | Local development |
-| Staging | https://staging.straptracker.com | https://api-staging.straptracker.com | Pre-production testing |
-| Production | https://straptracker.com | https://api.straptracker.com | Live environment |
+| Environment | URL | Purpose |
+|------------|-----|---------|
+| Development | http://localhost:5173 (web) / :3001 (api) | Local Docker development |
+| Production | https://your-domain.com | Live environment on EC2 |
+
+### Disaster Recovery
+
+**Scenario: Complete EC2 Failure**
+1. Launch new EC2 instance (~5 min)
+2. Run setup script (~10 min)
+3. Deploy application (~5 min)
+4. Restore database from S3 (~5 min)
+5. Update DNS/Elastic IP (~5 min)
+**Total RTO: ~30 minutes**
+
+### Future Scaling Path
+
+If t3.micro becomes insufficient:
+1. **Vertical scaling:** Upgrade to t3.small ($17/month) or t3.medium
+2. **Database scaling:** Migrate to RDS if local PostgreSQL becomes bottleneck
+3. **Horizontal scaling:** Migrate to ECS Fargate with load balancer for high availability
 
 ## Security and Performance
 

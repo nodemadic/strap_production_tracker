@@ -336,6 +336,65 @@ components:
           type: string
           format: date-time
 
+    ProductLine:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Unique product line name (e.g., "Respiration", "Canine Respiration")
+        code:
+          type: string
+          maxLength: 10
+          description: Short code for UID generation (e.g., "RESP", "CANINE")
+        sizeOption:
+          type: string
+          enum: [STANDARD, ONE_SIZE]
+        availableSizes:
+          type: array
+          items:
+            type: string
+          description: Available sizes when sizeOption is STANDARD (e.g., ["S", "M", "L"])
+        description:
+          type: string
+        isActive:
+          type: boolean
+        metadata:
+          type: object
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    StrapSignOutLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        strapUid:
+          type: string
+        action:
+          type: string
+          enum: [SIGN_OUT, SIGN_IN]
+        performedBy:
+          type: string
+          format: uuid
+        performedAt:
+          type: string
+          format: date-time
+        reason:
+          type: string
+        expectedReturn:
+          type: string
+          format: date
+        notes:
+          type: string
+
 security:
   - bearerAuth: []
 
@@ -1470,6 +1529,7 @@ paths:
     post:
       tags: [Workflows]
       summary: Duplicate workflow (Engineer, Admin only)
+      description: Creates a copy of an existing workflow as a new Draft with version 1. Use this to create variations of existing workflows (e.g., copy "Respiration" to create "Canine Respiration").
       parameters:
         - name: id
           in: path
@@ -1478,16 +1538,62 @@ paths:
             type: string
             format: uuid
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required:
+                - name
               properties:
                 name:
                   type: string
+                  description: Name for the new workflow
+                productLineId:
+                  type: string
+                  format: uuid
+                  description: Optional product line assignment (defaults to source workflow's product line)
       responses:
         201:
-          description: Workflow duplicated
+          description: Workflow copied successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workflow'
+        400:
+          description: Validation error (duplicate name)
+        404:
+          description: Source workflow not found
+
+  /workflows/{id}/copy:
+    post:
+      tags: [Workflows]
+      summary: Copy workflow as template (Engineer, Admin only)
+      description: Alias for /duplicate. Creates a copy of an existing workflow including all steps, resource consumption rules, and configuration.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+              properties:
+                name:
+                  type: string
+                productLineId:
+                  type: string
+                  format: uuid
+      responses:
+        201:
+          description: Workflow copied
           content:
             application/json:
               schema:
@@ -1699,6 +1805,7 @@ paths:
     get:
       tags: [Workflows]
       summary: Get workflow version history (Engineer, Admin only)
+      description: Returns all versions of a workflow by name, showing version numbers, status, and change dates.
       parameters:
         - name: id
           in: path
@@ -1716,13 +1823,88 @@ paths:
                 items:
                   type: object
                   properties:
+                    id:
+                      type: string
+                      format: uuid
                     version:
                       type: integer
-                    timestamp:
+                    status:
+                      type: string
+                      enum: [Draft, Published, Archived]
+                    createdAt:
                       type: string
                       format: date-time
-                    changes:
+                    updatedAt:
                       type: string
+                      format: date-time
+                    updatedBy:
+                      type: string
+                      format: uuid
+                    description:
+                      type: string
+
+  /workflows/{id}/compare/{otherId}:
+    get:
+      tags: [Workflows]
+      summary: Compare two workflow versions (Engineer, Admin only)
+      description: Returns a side-by-side comparison of two workflow versions highlighting differences.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: First workflow version ID
+        - name: otherId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Second workflow version ID to compare
+      responses:
+        200:
+          description: Workflow comparison
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workflow1:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      version:
+                        type: integer
+                  workflow2:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      version:
+                        type: integer
+                  differences:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        field:
+                          type: string
+                        changeType:
+                          type: string
+                          enum: [added, removed, modified]
+                        workflow1Value:
+                          type: object
+                        workflow2Value:
+                          type: object
+        404:
+          description: One or both workflows not found
 
   /workflows/{id}/consumption-report:
     get:
@@ -2390,6 +2572,519 @@ paths:
         200:
           description: Scrap operation reversed successfully
 
+  /straps/{uid}/components:
+    get:
+      tags: [Straps]
+      summary: Get component details for strap (used for kanban popup)
+      description: Returns consumed and pre-allocated components for a strap, including PCB info if assigned.
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Component consumption details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  strapUid:
+                    type: string
+                  workflowName:
+                    type: string
+                  currentStep:
+                    type: string
+                  pcb:
+                    type: object
+                    properties:
+                      serialNumber:
+                        type: string
+                      status:
+                        type: string
+                      assignedAt:
+                        type: string
+                        format: date-time
+                  consumed:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        componentName:
+                          type: string
+                        quantity:
+                          type: integer
+                        consumedAt:
+                          type: string
+                          format: date-time
+                        stepName:
+                          type: string
+                  preAllocated:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        componentName:
+                          type: string
+                        quantity:
+                          type: integer
+                        stepName:
+                          type: string
+        404:
+          description: Strap not found
+
+  # ============================================================================
+  # STRAP SIGN-OUT
+  # ============================================================================
+
+  /straps/{uid}/sign-out:
+    post:
+      tags: [Strap Sign-Out]
+      summary: Sign out a finished strap for testing (Engineer, Admin)
+      description: Temporarily removes a completed strap from order allocation. Records borrower and reason.
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  description: Reason for borrowing the strap
+                expectedReturnDate:
+                  type: string
+                  format: date
+                  description: Optional expected return date
+      responses:
+        200:
+          description: Strap signed out successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  strapUid:
+                    type: string
+                  signedOutBy:
+                    type: string
+                  signedOutAt:
+                    type: string
+                    format: date-time
+                  reason:
+                    type: string
+        400:
+          description: Strap is not in completed status or already signed out
+        403:
+          description: Insufficient permissions (requires Engineer or Admin)
+        404:
+          description: Strap not found
+
+  /straps/{uid}/sign-in:
+    post:
+      tags: [Strap Sign-Out]
+      summary: Sign in a previously signed-out strap (Engineer, Admin)
+      description: Returns a signed-out strap to available inventory. Engineers can sign in straps they borrowed; Admins can sign in any strap.
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes:
+                  type: string
+                  description: Optional notes about the return
+      responses:
+        200:
+          description: Strap signed in successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  strapUid:
+                    type: string
+                  signedInAt:
+                    type: string
+                    format: date-time
+        400:
+          description: Strap is not currently signed out
+        403:
+          description: Not authorized to sign in this strap
+        404:
+          description: Strap not found
+
+  /straps/{uid}/sign-out-history:
+    get:
+      tags: [Strap Sign-Out]
+      summary: Get sign-out history for a strap (All roles)
+      parameters:
+        - name: uid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Sign-out history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StrapSignOutLog'
+        404:
+          description: Strap not found
+
+  /straps/signed-out:
+    get:
+      tags: [Strap Sign-Out]
+      summary: List all currently signed-out straps (All roles)
+      description: Returns straps that are currently signed out for testing/borrowing.
+      parameters:
+        - name: engineerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+          description: Filter by engineer who signed out
+        - name: fromDate
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Filter by sign-out date (from)
+        - name: toDate
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Filter by sign-out date (to)
+        - name: page
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        200:
+          description: List of signed-out straps
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        strapUid:
+                          type: string
+                        signedOutBy:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            name:
+                              type: string
+                        signedOutAt:
+                          type: string
+                          format: date-time
+                        reason:
+                          type: string
+                        expectedReturnDate:
+                          type: string
+                          format: date
+                  pagination:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                      page:
+                        type: integer
+                      limit:
+                        type: integer
+
+  # ============================================================================
+  # STRAP SEARCH
+  # ============================================================================
+
+  /straps/search:
+    post:
+      tags: [Strap Search]
+      summary: Search straps by component combinations and status (Engineer, Admin)
+      description: |
+        Advanced search for straps based on component filters and status.
+        Supports pagination and returns straps matching ALL specified component IDs.
+        Performance target: <1 second for 10,000 records.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                componentFilters:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  description: Array of component IDs - straps must contain ALL specified components
+                statusFilters:
+                  type: array
+                  items:
+                    type: string
+                    enum: [Queued, InProgress, Blocked, Testing, Complete, Scrapped]
+                  description: Filter by strap status (matches ANY of the specified statuses)
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                  default: 50
+                offset:
+                  type: integer
+                  minimum: 0
+                  default: 0
+      responses:
+        200:
+          description: Search results with pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Strap'
+                  total:
+                    type: integer
+                    description: Total number of matching straps
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        400:
+          description: Invalid search parameters
+        403:
+          description: Insufficient permissions (requires Engineer or Admin role)
+
+  /straps/search/export:
+    post:
+      tags: [Strap Search]
+      summary: Export search results to CSV (Engineer, Admin)
+      description: |
+        Exports strap search results to CSV format for analysis.
+        Uses same filter parameters as /straps/search endpoint.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                componentFilters:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                statusFilters:
+                  type: array
+                  items:
+                    type: string
+                    enum: [Queued, InProgress, Blocked, Testing, Complete, Scrapped]
+      responses:
+        200:
+          description: CSV file download
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: 'attachment; filename="strap-search-export.csv"'
+        400:
+          description: Invalid search parameters
+        403:
+          description: Insufficient permissions
+
+  # ============================================================================
+  # SAVED SEARCHES
+  # ============================================================================
+
+  /saved-searches:
+    get:
+      tags: [Saved Searches]
+      summary: List user's saved searches (Engineer, Admin)
+      description: Returns all saved searches belonging to the authenticated user
+      responses:
+        200:
+          description: List of saved searches
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+                    filters:
+                      type: object
+                      properties:
+                        componentFilters:
+                          type: array
+                          items:
+                            type: string
+                            format: uuid
+                        statusFilters:
+                          type: array
+                          items:
+                            type: string
+                    createdAt:
+                      type: string
+                      format: date-time
+                    updatedAt:
+                      type: string
+                      format: date-time
+        401:
+          description: Not authenticated
+
+    post:
+      tags: [Saved Searches]
+      summary: Create a new saved search (Engineer, Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - filters
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                  description: User-defined name for the search
+                filters:
+                  type: object
+                  required:
+                    - componentFilters
+                  properties:
+                    componentFilters:
+                      type: array
+                      items:
+                        type: string
+                        format: uuid
+                    statusFilters:
+                      type: array
+                      items:
+                        type: string
+                        enum: [Queued, InProgress, Blocked, Testing, Complete, Scrapped]
+      responses:
+        201:
+          description: Saved search created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  filters:
+                    type: object
+                  createdAt:
+                    type: string
+                    format: date-time
+        400:
+          description: Validation error (missing name or invalid filters)
+        401:
+          description: Not authenticated
+
+  /saved-searches/{id}:
+    get:
+      tags: [Saved Searches]
+      summary: Get a specific saved search (Engineer, Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Saved search details
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  filters:
+                    type: object
+                  createdAt:
+                    type: string
+                    format: date-time
+                  updatedAt:
+                    type: string
+                    format: date-time
+        404:
+          description: Saved search not found
+        403:
+          description: Not authorized to access this saved search
+
+    delete:
+      tags: [Saved Searches]
+      summary: Delete a saved search (Engineer, Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Saved search deleted successfully
+        404:
+          description: Saved search not found
+        403:
+          description: Not authorized to delete this saved search
+
   # ============================================================================
   # ORDERS
   # ============================================================================
@@ -2604,6 +3299,187 @@ paths:
       responses:
         200:
           description: Order cancelled successfully
+
+  # ============================================================================
+  # PRODUCT LINES
+  # ============================================================================
+
+  /product-lines:
+    get:
+      tags: [Product Lines]
+      summary: List all product lines with filtering (Engineer, Admin)
+      parameters:
+        - name: isActive
+          in: query
+          schema:
+            type: boolean
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: Search by name
+      responses:
+        200:
+          description: Product line list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductLine'
+
+    post:
+      tags: [Product Lines]
+      summary: Create new product line (Engineer, Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - name
+                - code
+                - sizeOption
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                code:
+                  type: string
+                  maxLength: 10
+                  description: Short code for UID generation (uppercase)
+                sizeOption:
+                  type: string
+                  enum: [STANDARD, ONE_SIZE]
+                availableSizes:
+                  type: array
+                  items:
+                    type: string
+                  description: Required when sizeOption is STANDARD
+                description:
+                  type: string
+                metadata:
+                  type: object
+      responses:
+        201:
+          description: Product line created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductLine'
+        400:
+          description: Validation error (duplicate name/code)
+
+  /product-lines/{id}:
+    get:
+      tags: [Product Lines]
+      summary: Get product line details (Engineer, Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Product line details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductLine'
+        404:
+          description: Product line not found
+
+    put:
+      tags: [Product Lines]
+      summary: Update product line (Engineer, Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                code:
+                  type: string
+                sizeOption:
+                  type: string
+                  enum: [STANDARD, ONE_SIZE]
+                availableSizes:
+                  type: array
+                  items:
+                    type: string
+                description:
+                  type: string
+                isActive:
+                  type: boolean
+                metadata:
+                  type: object
+      responses:
+        200:
+          description: Product line updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductLine'
+        404:
+          description: Product line not found
+
+    delete:
+      tags: [Product Lines]
+      summary: Archive product line (Engineer, Admin)
+      description: Soft deletes the product line. Fails if active workflows or straps exist.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        200:
+          description: Product line archived
+        400:
+          description: Cannot delete - has active workflows or straps
+        404:
+          description: Product line not found
+
+  /product-lines/{id}/workflows:
+    get:
+      tags: [Product Lines]
+      summary: List workflows for product line (Engineer, Admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [Draft, Published, Archived]
+      responses:
+        200:
+          description: Workflows for the product line
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Workflow'
 
   # ============================================================================
   # COMPATIBILITY
@@ -3134,10 +4010,21 @@ paths:
 | PCBs (Write) | No | Yes | No | Yes |
 | Workflows (Read) | Yes | Yes | Yes | Yes |
 | Workflows (Write) | No | Yes | No | Yes |
+| Workflows - Copy/Duplicate | No | Yes | No | Yes |
+| Workflows - Version Compare | No | Yes | No | Yes |
 | Straps - Create | No | Yes | No | Yes |
 | Straps - Production | Yes | Yes | No | Yes |
 | Straps - Scrap | No | Yes | No | Yes |
+| Straps - Search | No | Yes | No | Yes |
+| Straps - Components (Read) | Yes | Yes | Yes | Yes |
+| Straps - Sign Out | No | Yes | No | Yes |
+| Straps - Sign In (own) | No | Yes | No | Yes |
+| Straps - Sign In (any) | No | No | No | Yes |
+| Straps - Signed Out List | Yes | Yes | Yes | Yes |
+| Saved Searches | No | Yes | No | Yes |
 | Orders | No | No | Yes | Yes |
+| Product Lines (Read) | Yes | Yes | Yes | Yes |
+| Product Lines (Write) | No | Yes | No | Yes |
 | Compatibility (Read) | Yes | Yes | Yes | Yes |
 | Compatibility (Write) | No | Yes | No | Yes |
 | Standing Inventory (Read) | Yes | Yes | Yes | Yes |

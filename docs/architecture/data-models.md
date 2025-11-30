@@ -33,13 +33,23 @@ interface User {
 
 **Key Attributes:**
 - id: UUID - Unique identifier
-- sku: string - Stock keeping unit (unique)
+- sku: string - Stock keeping unit (unique, auto-generated)
 - name: string - Component display name
 - category: ComponentCategory - Hierarchical categorization
 - unitOfMeasure: string - ea, meters, etc.
 - currentStock: number - Real-time inventory level
 - reorderThreshold: number - Minimum stock level
 - compatibilityRules: JSON - Component compatibility matrix
+
+**SKU Generation:**
+SKUs are auto-generated using the pattern `{CATEGORY}-{sequential number}`:
+- Enclosures: `ENC-00001`, `ENC-00002`, etc.
+- PCBs: `PCB-00001`, `PCB-00002`, etc.
+- Fibers: `FIB-00001`, `FIB-00002`, etc.
+- Materials: `MAT-00001`, `MAT-00002`, etc.
+- Other: `OTH-00001`, `OTH-00002`, etc.
+
+Note: Component names (not SKUs) are displayed in search results and UI for human readability.
 
 ```typescript
 interface Component {
@@ -147,6 +157,45 @@ stateDiagram-v2
 - Assigned to zero or one Strap at a time
 - Previously assigned to many Straps (through history)
 
+## ProductLine
+**Purpose:** Represents product line categories that organize workflows and determine strap UID generation
+
+**Key Attributes:**
+- id: UUID - Unique identifier
+- name: string - Product line display name (unique, e.g., "Respiration", "Canine Respiration")
+- code: string - Short code for UID generation (unique, max 10 chars, e.g., "RESP", "CANINE")
+- sizeOption: SizeOption enum - STANDARD (S/M/L) or ONE_SIZE
+- availableSizes: JSON | null - Array of size strings when sizeOption is STANDARD
+- description: string | null - Optional description
+- isActive: boolean - Whether product line is active
+- metadata: JSON | null - Extensible metadata field
+
+```typescript
+interface ProductLine {
+  id: string;
+  name: string;
+  code: string;
+  sizeOption: 'STANDARD' | 'ONE_SIZE';
+  availableSizes: string[] | null; // e.g., ["S", "M", "L"]
+  description: string | null;
+  isActive: boolean;
+  metadata: Record<string, any> | null;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy: string | null;
+}
+```
+
+**Relationships:**
+- Has many Workflows
+- Has many StandingInventory targets
+- Referenced by Straps for UID generation
+
+**Business Rules:**
+- Product line code is used for strap UID generation (e.g., RESP-2024-0001)
+- Cannot delete product lines with active workflows or straps
+- Size configuration determines available sizes for straps in this product line
+
 ## Workflow
 **Purpose:** Defines production workflows with steps and resource consumption rules
 
@@ -154,9 +203,10 @@ stateDiagram-v2
 - id: UUID - Unique identifier
 - name: string - Workflow display name
 - version: number - Version for change tracking
-- productLine: string - Respiration, Blast, Internal
+- productLineId: string - Reference to ProductLine entity
 - steps: JSON - Workflow step definitions with rules
-- isActive: boolean - Available for new production
+- status: WorkflowStatus - Draft, Published, or Archived
+- isDefault: boolean - Default workflow for product line
 - createdBy: string - Engineer who created it
 
 ```typescript
@@ -164,10 +214,11 @@ interface Workflow {
   id: string;
   name: string;
   version: number;
-  productLine: 'Respiration' | 'Blast' | 'Internal';
+  productLineId: string;
+  productLine: ProductLine; // Relation
   description: string;
   steps: WorkflowStep[];
-  isActive: boolean;
+  status: 'Draft' | 'Published' | 'Archived';
   isDefault: boolean;
   createdAt: Date;
   createdBy: string;
@@ -191,16 +242,23 @@ interface WorkflowStep {
 ```
 
 **Relationships:**
+- Belongs to one ProductLine
 - Has many WorkflowSteps
 - Used by many Straps
 - Created by one User
-- Has many versions (version history)
+- Has many versions (version history via name + version unique constraint)
+
+**Versioning Behavior:**
+- Updating a Draft workflow modifies in place (no new version)
+- Updating a Published workflow creates a new version (original archived)
+- In-progress straps remain on their original workflow version (via workflowSnapshot)
+- Copy workflow creates a new workflow with version 1 and Draft status
 
 ## Strap
 **Purpose:** Represents a physical strap unit in production or completed
 
 **Key Attributes:**
-- uid: string - Unique identifier (e.g., "STR-2024-001")
+- uid: string - Unique identifier generated from ProductLine code (e.g., "RESP-2024-0001")
 - workflowId: string - Associated production workflow
 - currentStepIndex: number - Current position in workflow
 - status: StrapStatus - Production state
@@ -259,10 +317,11 @@ interface StepHistoryEntry {
 - id: UUID - Unique identifier
 - orderNumber: string - Customer-facing order number
 - customer: JSON - Customer information
-- items: JSON - Order line items with quantities
+- items: JSON - Order line items with quantities and workflow constraints
 - status: OrderStatus - Order lifecycle state
 - requestedDelivery: Date - Customer requested date
 - allocatedStraps: string[] - Assigned strap UIDs
+- workflowVersionDefault: string | null - Optional order-wide workflow version constraint for allocation
 
 ```typescript
 interface Order {
@@ -276,19 +335,22 @@ interface Order {
   items: OrderItem[];
   status: 'Draft' | 'Confirmed' | 'Allocated' | 'InProduction' | 'Fulfilled' | 'ReadyToShip' | 'Shipped' | 'Delivered' | 'Cancelled';
   requestedDelivery: Date;
-  estimatedDelivery: Date | null;
   allocatedStraps: string[];
   shippingInfo: ShippingInfo | null;
+  workflowVersionDefault: string | null;  // Optional order-wide workflow version constraint
   createdAt: Date;
   createdBy: string;
   notes: string | null;
 }
 
 interface OrderItem {
-  productType: string;
-  specifications: Record<string, any>;
-  quantity: number;
-  allocatedQuantity: number;
+  productType: string;                      // e.g., "Respiration", "Blast", "Internal"
+  strapSize: string;                        // e.g., "Small", "Medium", "Large", "XL"
+  specifications: Record<string, any>;      // Additional component specifications
+  quantity: number;                         // Total quantity ordered
+  allocatedQuantity: number;                // How many have been allocated so far
+  workflowVersionMode: 'inherit' | 'specific' | 'any';  // How to resolve workflow version constraint
+  workflowVersionRequired: string | null;   // Only used when mode = 'specific'
 }
 
 interface ShippingInfo {
@@ -303,6 +365,28 @@ interface ShippingInfo {
 - Has many Straps (through allocation)
 - Created by one User
 - Has many OrderItems
+
+### Allocation Eligibility Rules
+
+A strap is **eligible for allocation** to an order line item when ALL conditions are met:
+
+| Rule | Description |
+|------|-------------|
+| Status = "Complete" | Strap has passed all QC checks and workflow steps |
+| Type Match | Strap type matches `OrderItem.productType` (e.g., "Respiration") |
+| Size Match | Strap size matches `OrderItem.strapSize` (e.g., "Medium") |
+| Not Allocated | Strap is not currently allocated (`orderId IS NULL`) |
+| Workflow Version | If constrained, strap must have been produced by the required workflow |
+
+**Workflow Version Resolution Priority:**
+1. `OrderItem.workflowVersionMode = 'any'` → No constraint (matches any workflow)
+2. `OrderItem.workflowVersionMode = 'specific'` → Use `OrderItem.workflowVersionRequired`
+3. `OrderItem.workflowVersionMode = 'inherit'` → Use `Order.workflowVersionDefault` (may be null)
+
+**Key Business Rules:**
+- Straps from archived workflows remain allocatable (archiving only prevents new production)
+- Workflow version is manufacturing provenance, not product identity
+- Default behavior (no version constraint) matches on type+size only
 
 ## InventoryAdjustment
 **Purpose:** Tracks all manual inventory adjustments for audit trail
@@ -349,6 +433,11 @@ interface InventoryAdjustment {
 - isAvailableForOrders: boolean - Whether strap can be allocated to orders
 - quarantineReason: string | null - Reason if strap is quarantined
 - quarantinedAt: DateTime | null - Timestamp of quarantine action
+- isSignedOut: boolean - Whether strap is currently signed out for testing
+- signedOutBy: string | null - User who signed out the strap
+- signedOutAt: DateTime | null - Timestamp of sign-out
+- signOutReason: string | null - Reason for sign-out
+- expectedReturnDate: DateTime | null - Expected return date (optional)
 
 ```typescript
 interface FinishedStrap {
@@ -370,6 +459,12 @@ interface FinishedStrap {
   isAvailableForOrders: boolean;
   quarantineReason: string | null;
   quarantinedAt: Date | null;
+  // Sign-out tracking
+  isSignedOut: boolean;
+  signedOutBy: string | null;
+  signedOutAt: Date | null;
+  signOutReason: string | null;
+  expectedReturnDate: Date | null;
   createdAt: Date;
 }
 ```
@@ -378,6 +473,49 @@ interface FinishedStrap {
 - Links to one Strap (one-to-one relationship)
 - Quality verified by one User
 - Available for allocation to Orders
+- Signed out by one User (optional)
+- Has many StrapSignOutLog entries
+
+**Sign-Out Business Rules:**
+- Signed-out straps are excluded from order allocation queries
+- Only Engineers and Admins can sign out straps
+- Engineers can sign in straps they borrowed; Admins can sign in any strap
+- Sign-out/sign-in history is tracked in StrapSignOutLog
+
+## StrapSignOutLog
+**Purpose:** Append-only audit log tracking all sign-out and sign-in events for finished straps
+
+**Key Attributes:**
+- id: UUID - Unique identifier
+- strapUid: string - Reference to the strap
+- action: string - "SIGN_OUT" or "SIGN_IN"
+- performedBy: string - User who performed the action
+- performedAt: DateTime - Timestamp of the action
+- reason: string | null - Reason for sign-out (required for SIGN_OUT)
+- expectedReturn: DateTime | null - Expected return date (optional, SIGN_OUT only)
+- notes: string | null - Optional notes (typically for SIGN_IN)
+
+```typescript
+interface StrapSignOutLog {
+  id: string;
+  strapUid: string;
+  action: 'SIGN_OUT' | 'SIGN_IN';
+  performedBy: string;
+  performedAt: Date;
+  reason: string | null;
+  expectedReturn: Date | null;
+  notes: string | null;
+}
+```
+
+**Relationships:**
+- Belongs to one Strap (via strapUid)
+- Performed by one User
+
+**Indexes:**
+- strapUid (for querying sign-out history per strap)
+- performedBy (for querying by engineer)
+- performedAt (for date range queries)
 
 ## StandingInventory
 **Purpose:** Manages target vs actual inventory levels for finished straps by product line
@@ -584,3 +722,32 @@ interface AuditLog {
 - Optionally references one User
 - Polymorphic relationship to any entity type
 - Indexed by entity type and ID for efficient queries
+
+## SavedSearch
+**Purpose:** Stores user-defined search queries for straps, enabling repeated use of complex filter combinations
+
+**Key Attributes:**
+- id: UUID - Unique identifier
+- userId: string - Reference to owning user
+- name: string - User-defined name for the search
+- filters: JSON - Search filter configuration
+- createdAt: DateTime - When the search was saved
+- updatedAt: DateTime - Last modification timestamp
+
+```typescript
+interface SavedSearch {
+  id: string;
+  userId: string;
+  name: string;
+  filters: {
+    componentFilters: string[];  // Array of component IDs to match
+    statusFilters?: ('Queued' | 'InProgress' | 'Blocked' | 'Testing' | 'Complete' | 'Scrapped')[];
+  };
+  createdAt: Date;
+  updatedAt: Date;
+}
+```
+
+**Relationships:**
+- Belongs to one User (cascade delete when user is deleted)
+- Referenced by search history for analytics

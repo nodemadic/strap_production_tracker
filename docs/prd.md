@@ -21,6 +21,7 @@ The Strap Production Tracker addresses critical challenges in fiber optic sensor
 | Date | Version | Description | Author |
 |------|---------|-------------|--------|
 | 2025-10-16 | 1.0 | Initial PRD creation from Project Brief | John (PM Agent) |
+| 2025-11-29 | 1.1 | Epic 5 restructure: removed 5.4 (Inline Editing) and 5.5 (Order Fulfillment); added 5.4 (Product Line Management), 5.5 (Workflow Versioning), 5.6 (Kanban Enhancements), 5.7 (Engineer Sign-Out); added FR21-FR28 for new features; updated FR17-19 for component names and auto-generated SKUs | John (PM Agent) |
 
 ## Requirements
 
@@ -42,10 +43,18 @@ The Strap Production Tracker addresses critical challenges in fiber optic sensor
 - FR14: The system shall allow engineers to define and modify component compatibility matrices with default-to-incompatible safety settings
 - FR15: The system shall maintain complete PCB history including all previous strap assignments, test results, and salvage events
 - FR16: The system shall support single-page workflows with inline prompts and actions to minimize navigation requirements
-- FR17: The system shall provide advanced search functionality allowing filtering of straps by any combination of components (e.g., enclosure type, cladding material, PCB model)
-- FR18: The system shall display search results showing both completed and in-production items matching the filter criteria
-- FR19: The system shall allow engineers to edit strap component assignments directly from search results with inline editing capabilities
+- FR17: The system shall provide advanced search functionality allowing filtering of straps by any combination of component names (e.g., enclosure type, cladding material, PCB model)
+- FR18: The system shall display search results showing both completed and in-production items matching the filter criteria with component names (not SKUs)
+- FR19: The system shall generate component SKUs automatically using the pattern {CATEGORY}-{sequential number} (e.g., ENC-00001, PCB-00002)
 - FR20: The system shall provide search access to both technicians (read-only) and engineers (read and modify) based on role permissions
+- FR21: The system shall support product line management allowing engineers to create, modify, and archive product lines with assigned workflows
+- FR22: The system shall generate strap UIDs using the product line code, year, and sequential number (e.g., RESP-2024-0001, BLAST-2024-0015)
+- FR23: The system shall support workflow versioning where updates to published workflows create new versions while preserving original versions for in-progress straps
+- FR24: The system shall allow copying an existing workflow as a template to create new workflows with modifications
+- FR25: The system shall display a component details popup when clicking on a strap card in the kanban board, showing consumed and pre-allocated components
+- FR26: The system shall enable engineers to sign out finished straps for testing purposes, temporarily excluding them from order allocation
+- FR27: The system shall track engineer sign-out/sign-in history for finished straps, including borrower, reason, and timestamps
+- FR28: The system shall allow engineers to sign straps back in after testing, returning them to available inventory for order allocation
 
 ### Non-Functional Requirements
 
@@ -183,6 +192,9 @@ Build the visual production board where straps progress through workflow steps v
 
 **Epic 5: Order Management & Search**
 Implement order entry, allocation, fulfillment tracking, and the advanced search/filter system for finding straps by component combinations with inline editing capabilities.
+
+**Epic 6: Serverless Deployment & Operations**
+Deploy the application as a serverless-first architecture using AWS Lambda, API Gateway, and Neon.tech (serverless PostgreSQL), with automated CI/CD, monitoring, and zero-maintenance operations.
 
 ## Epic 1: Foundation & Core Infrastructure
 
@@ -515,9 +527,9 @@ so that PCBs can be reused and inventory stays accurate.
 6. Bulk scrap operation for multiple units
 7. Scrap reversal within time window for errors
 
-## Epic 5: Order Management & Search
+## Epic 5: Order Management, Search & Production Enhancements
 
-**Goal:** Implement order entry, allocation, fulfillment tracking, and the advanced search/filter system that enables finding straps by component combinations with inline editing capabilities. This epic completes the end-to-end production tracking system.
+**Goal:** Implement order entry, allocation, advanced search/filter system for finding straps by component combinations, product line management, workflow versioning, kanban enhancements, and engineer sign-out system for finished inventory. This epic completes the end-to-end production tracking system and enables ongoing operational improvements.
 
 ### Story 5.1: Order Entry and Management
 
@@ -558,41 +570,152 @@ so that I can find specific builds for analysis or investigation.
 **Acceptance Criteria:**
 1. Multi-component filter interface (e.g., enclosure type + cladding material)
 2. Search covers both completed and in-production straps
-3. Results show strap details with component list
+3. Results show strap details with component names (not SKUs)
 4. Export search results to CSV for analysis
 5. Saved search queries for repeated use
 6. Search performance under 1 second for 10,000 records
 7. Search API endpoint for integration
 
-### Story 5.4: Inline Editing from Search Results
+### Story 5.4: Product Line Management
 
 As an engineer,
-I want to edit strap details directly from search results,
-so that I can make corrections without navigation.
+I want to create and manage product lines with assigned workflows,
+so that I can organize production by product categories with their specific processes.
 
 **Acceptance Criteria:**
-1. Edit mode activated per row in search results
-2. Component modification with compatibility validation
-3. Inline save with optimistic UI updates
-4. Conflict detection if strap modified by another user
-5. Bulk edit operations for multiple straps
-6. Change history tracked for audit
-7. Undo capability within session
+1. CRUD operations for product lines (create, read, update, archive)
+2. Product line includes: name, code (for UID generation), size option (standard sizes or one-size), description
+3. Assign one or more workflows to a product line
+4. Product line code used for strap UID generation (e.g., RESP-2024-0001)
+5. Standing inventory targets linked to product lines
+6. Validation prevents deleting product lines with active workflows or straps
+7. Product line list with filtering and search
 
-### Story 5.5: Order Fulfillment and Shipping
+### Story 5.5: Workflow Versioning and Copying
 
-As order management staff,
-I want to process order fulfillment and shipping,
-so that customers receive their products.
+As an engineer,
+I want to update workflows (creating new versions) and copy existing workflows as templates,
+so that I can iterate on production processes while preserving historical data.
 
 **Acceptance Criteria:**
-1. Fulfillment checklist ensures order completeness
-2. Shipping information capture (tracking, carrier, cost)
-3. Packing list generation with strap serials
-4. Fulfillment confirmation updates order status
-5. Inventory removal upon shipping confirmation
-6. Customer notification capability (email ready)
-7. Fulfillment metrics for performance tracking
+1. Updating a published workflow creates a new version (original version preserved)
+2. In-progress straps remain on their original workflow version
+3. New straps use the latest published workflow version by default
+4. Copy workflow functionality creates a new draft from any existing workflow
+5. Workflow copy includes all steps, resource consumption rules, and configuration
+6. Version history shows all versions of a workflow with change dates
+7. Ability to view and compare workflow versions side-by-side
+
+### Story 5.6: Kanban Enhancements
+
+As a technician,
+I want improved visual indicators and strap details on the production kanban,
+so that I can quickly understand production status and component usage.
+
+**Acceptance Criteria:**
+1. Revised color scheme for strap status (normal, blocked, urgent, testing)
+2. Color coding configurable or follows consistent design system
+3. Click on strap card opens popup/modal showing consumed components
+4. Component popup shows component name, quantity consumed, and consumption timestamp
+5. Popup distinguishes between consumed vs. pre-allocated components
+6. Visual indicator on card when PCB is assigned
+7. Keyboard accessibility for popup (Escape to close)
+
+### Story 5.7: Engineer Sign-Out System
+
+As an engineer,
+I want to sign out finished straps for testing and sign them back in,
+so that I can borrow products temporarily while maintaining accurate inventory availability.
+
+**Acceptance Criteria:**
+1. Sign-out action available on completed straps from dashboard/inventory view
+2. Sign-out captures: engineer name, reason, expected return date (optional)
+3. Signed-out straps are excluded from order allocation
+4. Sign-in action returns strap to available inventory
+5. Sign-out/sign-in history recorded in strap history log
+6. Dashboard shows list of currently signed-out straps with borrower info
+7. Filter/search to find signed-out straps by engineer or date range
+
+## Epic 6: Serverless Deployment & Operations
+
+**Goal:** Deploy the Strap Production Tracker as a serverless-first application aligned with company standards, eliminating server management while maintaining performance, reliability, and cost efficiency. The architecture uses AWS Lambda for compute, API Gateway for routing, Neon.tech for serverless PostgreSQL, and S3/CloudFront for static hosting.
+
+### Story 6.1: Serverless Infrastructure Setup
+
+As a developer,
+I want the application deployed as serverless infrastructure,
+so that we have zero server maintenance and automatic scaling.
+
+**Acceptance Criteria:**
+1. SST (Serverless Stack) project configured with TypeScript
+2. API Gateway HTTP API routes all requests to Lambda functions
+3. Lambda function wraps existing Express app via serverless-http
+4. Neon.tech PostgreSQL database provisioned with connection pooling
+5. S3 bucket configured for frontend static hosting
+6. CloudFront distribution with SSL certificate
+7. Secrets stored in AWS SSM Parameter Store (DATABASE_URL, JWT_SECRET)
+8. Infrastructure deploys with single `npx sst deploy` command
+
+### Story 6.2: Database Migration to Serverless
+
+As a developer,
+I want the database running on serverless PostgreSQL,
+so that we have automatic scaling and zero database maintenance.
+
+**Acceptance Criteria:**
+1. Neon.tech project created with production database
+2. Prisma schema compatible with Neon (no changes required)
+3. Connection pooling configured for Lambda environment
+4. Prisma client singleton pattern prevents connection exhaustion
+5. Database migrations run via CI/CD pipeline
+6. Development branch created for staging/testing
+7. Point-in-time recovery enabled for disaster recovery
+
+### Story 6.3: CI/CD Pipeline
+
+As a developer,
+I want automated deployments on git push,
+so that we can deploy confidently without manual steps.
+
+**Acceptance Criteria:**
+1. GitHub Actions workflow triggers on push to main
+2. Pipeline runs lint, type check, and tests before deploy
+3. Prisma migrations run automatically after deploy
+4. Preview environments created for pull requests
+5. Preview environments auto-deleted when PR closes
+6. Deployment outputs (API URL, Web URL) posted to PR comments
+7. Production deployment requires main branch only
+8. Rollback capability via git revert or SST commands
+
+### Story 6.4: Monitoring and Alerting
+
+As an operations team member,
+I want visibility into application health and performance,
+so that I can respond to issues before users are impacted.
+
+**Acceptance Criteria:**
+1. CloudWatch dashboard shows Lambda invocations, errors, duration
+2. CloudWatch alarms configured for error rate > 1%
+3. CloudWatch alarms configured for latency P95 > 3 seconds
+4. SNS notifications send alerts to ops email
+5. Cost alerts configured at $20 and $50 thresholds
+6. X-Ray tracing enabled for request debugging (optional)
+7. Log retention configured (30 days)
+
+### Story 6.5: Performance Optimization
+
+As a user,
+I want the application to respond quickly,
+so that my workflow is not interrupted by slow responses.
+
+**Acceptance Criteria:**
+1. Cold start time under 2 seconds (target: 1 second)
+2. Warm response time under 500ms for 95th percentile
+3. Lambda warming schedule prevents cold starts during business hours
+4. Bundle size optimized via tree-shaking and external dependencies
+5. Prisma client lazy-loaded to improve cold starts
+6. CloudFront caching configured for static assets (1 year)
+7. API responses include appropriate cache headers
 
 ## Checklist Results Report
 
