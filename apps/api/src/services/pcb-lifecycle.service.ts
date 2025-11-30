@@ -338,4 +338,30 @@ export class PCBLifecycleService {
   async searchQuarantinedPCBs(searchTerm?: string): Promise<PCB[]> {
     return this.pcbRepository.findQuarantined(searchTerm);
   }
+
+  /**
+   * Get all PCBs with pagination, sorting, and filtering
+   */
+  async getAllPCBsPaginated(options: {
+    page?: number;
+    limit?: number;
+    sortBy?: 'createdAt' | 'serialNumber' | 'status' | 'firmwareVersion' | 'testStatus';
+    sortOrder?: 'asc' | 'desc';
+    status?: PCBStatus;
+    statuses?: PCBStatus[];
+    search?: string;
+    componentId?: string;
+    testStatus?: 'Pending' | 'Pass' | 'Fail';
+  }): Promise<{ pcbs: PCB[]; total: number; page: number; limit: number; totalPages: number }> {
+    const { page = 1, limit = 25 } = options;
+    const { pcbs, total } = await this.pcbRepository.findAllPaginated(options);
+
+    return {
+      pcbs,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit),
+    };
+  }
 }

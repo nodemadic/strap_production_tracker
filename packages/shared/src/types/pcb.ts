@@ -121,3 +121,33 @@ export interface AvailablePCBsResponse {
   total: number;
   hasMore: boolean;
 }
+
+/**
+ * PCB Inventory Query Parameters
+ */
+export interface PCBInventoryQueryParams {
+  page?: number;
+  limit?: number;
+  sortBy?: 'createdAt' | 'serialNumber' | 'status' | 'firmwareVersion' | 'testStatus';
+  sortOrder?: 'asc' | 'desc';
+  status?: PCBStatus;
+  statuses?: PCBStatus[];
+  search?: string;
+  componentId?: string;
+  testStatus?: TestStatus;
+}
+
+/**
+ * PCB Inventory Response
+ */
+export interface PCBInventoryResponse {
+  success: boolean;
+  data: PCB[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  error: string | null;
+}

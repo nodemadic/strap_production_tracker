@@ -35,6 +35,7 @@ export async function cleanupDatabase(): Promise<void> {
     await safeDelete(() => prisma.workflowValidation.deleteMany({}));
     await safeDelete(() => prisma.standingInventoryAdjustment.deleteMany({}));
     await safeDelete(() => prisma.standingInventory.deleteMany({}));
+    await safeDelete(() => prisma.savedSearch.deleteMany({}));
 
     // FinishedStrap depends on Strap, delete first
     await safeDelete(() => prisma.finishedStrap.deleteMany({}));

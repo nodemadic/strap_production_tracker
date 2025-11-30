@@ -5,6 +5,8 @@ import type {
   CreatePCBBulkRequest,
   NextSerialResponse,
   AvailablePCBsResponse,
+  PCBInventoryQueryParams,
+  PCBInventoryResponse,
 } from '@shared/types';
 
 /**
@@ -61,5 +63,29 @@ export const pcbService = {
   async getBySerialNumber(serialNumber: string): Promise<{ data: PCB }> {
     const response = await apiClient.get<PCB>(`/pcbs/${serialNumber}`);
     return { data: response.data };
+  },
+
+  /**
+   * Get all PCBs with pagination, sorting, and filtering
+   * @param params - Query parameters for pagination, sorting, and filtering
+   * @returns Paginated PCB inventory response
+   */
+  async getInventory(params: PCBInventoryQueryParams = {}): Promise<PCBInventoryResponse> {
+    const queryParams: Record<string, string> = {};
+
+    if (params.page) queryParams.page = params.page.toString();
+    if (params.limit) queryParams.limit = params.limit.toString();
+    if (params.sortBy) queryParams.sortBy = params.sortBy;
+    if (params.sortOrder) queryParams.sortOrder = params.sortOrder;
+    if (params.status) queryParams.status = params.status;
+    if (params.statuses && params.statuses.length > 0) {
+      queryParams.statuses = params.statuses.join(',');
+    }
+    if (params.search) queryParams.search = params.search;
+    if (params.componentId) queryParams.componentId = params.componentId;
+    if (params.testStatus) queryParams.testStatus = params.testStatus;
+
+    const response = await apiClient.get<PCBInventoryResponse>('/pcbs', { params: queryParams });
+    return response.data;
   },
 };

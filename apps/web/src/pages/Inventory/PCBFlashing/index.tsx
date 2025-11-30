@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import { SerialAssignment } from '@/components/pcb/SerialAssignment';
 import { BulkSerialAssignment } from '@/components/pcb/BulkSerialAssignment';
+import { PCBInventoryTable } from '@/components/pcb/PCBInventoryTable';
 
 interface TabPanelProps {
   children?: React.ReactNode;
@@ -72,17 +73,24 @@ export const PCBFlashingPage = () => {
           aria-label="PCB flashing mode tabs"
           sx={{ borderBottom: 1, borderColor: 'divider' }}
         >
-          <Tab label="Single PCB" id="pcb-tab-0" aria-controls="pcb-tabpanel-0" />
-          <Tab label="Bulk PCBs" id="pcb-tab-1" aria-controls="pcb-tabpanel-1" />
+          <Tab label="PCB Inventory" id="pcb-tab-0" aria-controls="pcb-tabpanel-0" />
+          <Tab label="Single PCB" id="pcb-tab-1" aria-controls="pcb-tabpanel-1" />
+          <Tab label="Bulk PCBs" id="pcb-tab-2" aria-controls="pcb-tabpanel-2" />
         </Tabs>
       </Paper>
 
       {/* Tab Panels */}
       <TabPanel value={tabValue} index={0}>
-        <SerialAssignment onSuccess={handleSingleSuccess} />
+        <Box sx={{ height: 'calc(100vh - 280px)', minHeight: 500 }}>
+          <PCBInventoryTable />
+        </Box>
       </TabPanel>
 
       <TabPanel value={tabValue} index={1}>
+        <SerialAssignment onSuccess={handleSingleSuccess} />
+      </TabPanel>
+
+      <TabPanel value={tabValue} index={2}>
         <BulkSerialAssignment onSuccess={handleBulkSuccess} />
       </TabPanel>
     </Box>

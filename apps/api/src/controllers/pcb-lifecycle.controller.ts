@@ -118,7 +118,7 @@ export async function getPCBHistory(
 
 /**
  * GET /api/v1/pcbs?status=Available
- * Query PCBs by state
+ * Query PCBs by state with pagination
  */
 export async function queryPCBsByState(
   req: Request,
@@ -132,22 +132,46 @@ export async function queryPCBsByState(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const { status, statuses } = validationResult.data;
+    const {
+      status,
+      statuses,
+      page,
+      limit,
+      sortBy,
+      sortOrder,
+      search,
+      componentId,
+      testStatus,
+    } = validationResult.data;
 
-    let pcbs;
-    if (statuses) {
-      // Multiple statuses (comma-separated)
-      const statusArray = statuses.split(',') as PCBStatus[];
-      pcbs = await lifecycleService.getPCBsByStates(statusArray);
-    } else if (status) {
-      // Single status
-      pcbs = await lifecycleService.getPCBsByState(status as PCBStatus);
-    } else {
-      // No filter - return all PCBs (or we could return an error)
-      pcbs = await lifecycleService.getPCBsByStates(Object.values(PCBStatus));
-    }
+    // Parse statuses string to array if provided
+    const statusArray = statuses
+      ? (statuses.split(',') as PCBStatus[])
+      : undefined;
 
-    res.status(200).json(pcbs);
+    const result = await lifecycleService.getAllPCBsPaginated({
+      page,
+      limit,
+      sortBy,
+      sortOrder,
+      status: status as PCBStatus | undefined,
+      statuses: statusArray,
+      search,
+      componentId,
+      testStatus,
+    });
+
+    res.status(200).json({
+      success: true,
+      data: result.pcbs,
+      pagination: {
+        page: result.page,
+        limit: result.limit,
+        total: result.total,
+        totalPages: result.totalPages,
+      },
+      error: null,
+    });
   } catch (error) {
     next(error);
   }

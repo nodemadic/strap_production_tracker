@@ -294,6 +294,102 @@ export class PCBRepository extends BaseRepository<PCB> {
   }
 
   /**
+   * Find all PCBs with pagination, sorting, and filtering
+   */
+  async findAllPaginated(
+    options: {
+      page?: number;
+      limit?: number;
+      sortBy?: 'createdAt' | 'serialNumber' | 'status' | 'firmwareVersion' | 'testStatus';
+      sortOrder?: 'asc' | 'desc';
+      status?: PCBStatus;
+      statuses?: PCBStatus[];
+      search?: string;
+      componentId?: string;
+      testStatus?: 'Pending' | 'Pass' | 'Fail';
+    },
+    tx?: Prisma.TransactionClient
+  ): Promise<{ pcbs: PCB[]; total: number }> {
+    const client = (tx || this.prisma) as PrismaClient;
+    const {
+      page = 1,
+      limit = 25,
+      sortBy = 'createdAt',
+      sortOrder = 'desc',
+      status,
+      statuses,
+      search,
+      componentId,
+      testStatus,
+    } = options;
+
+    const skip = (page - 1) * limit;
+
+    console.log('PCB findAllPaginated:', { page, limit, skip, sortBy, sortOrder });
+
+    // Build where clause
+    const where: Prisma.PCBWhereInput = {};
+
+    // Status filtering
+    if (status) {
+      where.status = status;
+    } else if (statuses && statuses.length > 0) {
+      where.status = { in: statuses };
+    }
+
+    // Component filtering
+    if (componentId) {
+      where.componentId = componentId;
+    }
+
+    // Test status filtering
+    if (testStatus) {
+      where.testStatus = testStatus;
+    }
+
+    // Search filtering (serial number or firmware version)
+    if (search) {
+      where.OR = [
+        { serialNumber: { contains: search, mode: 'insensitive' } },
+        { firmwareVersion: { contains: search, mode: 'insensitive' } },
+      ];
+    }
+
+    // Execute count and find in parallel
+    const [total, pcbs] = await Promise.all([
+      client.pCB.count({ where }),
+      client.pCB.findMany({
+        where,
+        include: {
+          component: {
+            select: {
+              id: true,
+              sku: true,
+              name: true,
+              category: true,
+            },
+          },
+          // Include the straps that have this PCB assigned (via Strap.pcbId)
+          // strapHistory is the relation from Strap.pcbId -> PCB.id
+          strapHistory: {
+            select: {
+              uid: true,
+              status: true,
+            },
+            take: 1,
+            orderBy: { createdAt: 'desc' },
+          },
+        },
+        orderBy: { [sortBy]: sortOrder },
+        skip,
+        take: limit,
+      }),
+    ]);
+
+    return { pcbs, total };
+  }
+
+  /**
    * Story 4.3: Update PCB history for assignment tracking
    */
   async appendHistory(

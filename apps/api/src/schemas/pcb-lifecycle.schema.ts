@@ -62,6 +62,16 @@ export const pcbStateQuerySchema = z.object({
       },
       { message: 'Invalid PCB statuses' }
     ),
+  // Pagination
+  page: z.coerce.number().int().min(1).optional().default(1),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(25),
+  // Sorting
+  sortBy: z.enum(['createdAt', 'serialNumber', 'status', 'firmwareVersion', 'testStatus']).optional().default('createdAt'),
+  sortOrder: z.enum(['asc', 'desc']).optional().default('desc'),
+  // Filtering
+  search: z.string().optional(),
+  componentId: z.string().uuid().optional(),
+  testStatus: z.enum(['Pending', 'Pass', 'Fail']).optional(),
 });
 
 /**

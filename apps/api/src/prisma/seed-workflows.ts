@@ -234,13 +234,13 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
         {
           stepNumber: 4,
           name: 'Enclosure integration',
-          description: 'Integrate enclosure (consumes R5.05 Enc V2.02)',
+          description: 'Integrate enclosure (consumes R5.05 Enc Blast V2.02)',
           type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 600,
           requiredComponents: [
             {
-              componentId: componentMap.get('ENC-R505-V202'),
+              componentId: componentMap.get('ENC-R505-BLAST-V202'),
               quantity: 1,
               consumeOnComplete: true,
             },
