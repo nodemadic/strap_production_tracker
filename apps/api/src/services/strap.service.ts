@@ -20,9 +20,15 @@ import {
   KanbanFilters,
   MoveStrapResponse,
   Workflow,
+  StrapComponentsResponse,
+  ConsumedComponent,
+  PreAllocatedComponent,
+  BatchQueueStrapsRequest,
+  BatchQueueStrapsResponse,
 } from '@strap-tracker/shared/types';
 import type { Server as SocketIOServer } from 'socket.io';
 import { formatStrapResponse, formatStrapForKanban } from './helpers/strap-formatting.helper';
+import { FormulaEvaluationService } from './workflow-validation/formula-evaluation.service';
 import { broadcastStrapMoved } from './helpers/strap-websocket.helper';
 import { validateStepIndex } from './helpers/strap-validation.helper';
 
@@ -232,25 +238,67 @@ export async function moveStrapToStep(
       }
 
       // Consume components from the step we're leaving (if moving forward)
+      // Only consume if the step type is ResourceConsumption (matching completeStep behavior)
       if (toStep > fromStep) {
         const currentStep = steps[fromStep];
-        if (currentStep.requiredComponents && currentStep.requiredComponents.length > 0) {
+        const hasRequiredComponents = currentStep.requiredComponents && currentStep.requiredComponents.length > 0;
+        const hasConditionalComponents = (currentStep as any).conditionalComponents &&
+                                          (currentStep as any).conditionalComponents.length > 0;
+
+        logger.info(`moveStrapToStep: checking consumption`, {
+          uid,
+          fromStep,
+          toStep,
+          stepName: currentStep.name,
+          stepType: currentStep.type,
+          hasRequiredComponents,
+          hasConditionalComponents,
+          conditionalComponentsLength: (currentStep as any).conditionalComponents?.length || 0,
+          strapSize: strap.size,
+        });
+
+        if (currentStep.type === 'ResourceConsumption' && (hasRequiredComponents || hasConditionalComponents)) {
+          // Build context for conditional component evaluation
+          const consumptionContext: Record<string, any> = {
+            size: strap.size,
+            productLine: workflowSnapshot.productLine,
+          };
+
           const inventoryService = await import('./inventory.service');
           await inventoryService.consumeStepResources(
             currentStep,
             strap.uid,
             undefined, // no consumption overrides during drag
             tx,
-            userId // pass userId for inventory adjustment record
+            userId, // pass userId for inventory adjustment record
+            consumptionContext // pass context for conditional component evaluation
           );
 
-          // Update strap's components array to mark as consumed
+          // Update strap's components array to mark required components as consumed
           const strapComponents = (strap.components as any[]) || [];
-          for (const req of currentStep.requiredComponents) {
+          for (const req of currentStep.requiredComponents || []) {
             if (req.consumeOnComplete) {
-              const component = strapComponents.find(c => c.componentId === req.componentId);
+              const component = strapComponents.find((c: any) => c.componentId === req.componentId);
               if (component) {
                 component.consumedAt = new Date();
+              }
+            }
+          }
+
+          // Also mark conditional components as consumed if their condition matches
+          const formulaService = new FormulaEvaluationService();
+          for (const cc of (currentStep as any).conditionalComponents || []) {
+            if (cc.consumeOnComplete && formulaService.shouldConsumeComponent(cc.condition, consumptionContext)) {
+              const component = strapComponents.find((c: any) => c.componentId === cc.componentId);
+              if (component) {
+                component.consumedAt = new Date();
+              } else {
+                // Add the conditional component to the strap's components array
+                strapComponents.push({
+                  componentId: cc.componentId,
+                  quantity: typeof cc.quantity === 'number' ? cc.quantity : 1,
+                  consumedAt: new Date(),
+                });
               }
             }
           }
@@ -429,3 +477,303 @@ export async function quarantineStrap(
 }
 
 export { getFinishedInventory };
+
+// ============================================================================
+// Story 5.6: Kanban Enhancements - Component Details (AC #4)
+// ============================================================================
+
+/**
+ * Get Strap Components
+ * Story 5.6: Kanban Enhancements - AC #4
+ * Retrieves consumed and pre-allocated components for a strap
+ * Includes conditional components based on strap properties (size, productLine)
+ */
+export async function getStrapComponents(uid: string): Promise<StrapComponentsResponse> {
+  try {
+    // Fetch strap with workflow and PCB data
+    const strap = await prisma.strap.findUnique({
+      where: { uid },
+      include: {
+        pcb: {
+          select: {
+            serialNumber: true,
+            status: true,
+            createdAt: true, // Using createdAt as proxy for assignment time
+          },
+        },
+      },
+    });
+
+    if (!strap) {
+      throw new AppError('STRAP_NOT_FOUND', 404);
+    }
+
+    // Parse workflow snapshot to get steps
+    const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
+    const steps = workflowSnapshot.steps || [];
+    const currentStepName = steps[strap.currentStepIndex]?.name || 'Unknown';
+
+    // Build context for evaluating conditional components
+    const evaluationContext: Record<string, any> = {
+      size: strap.size,
+      productLine: workflowSnapshot.productLine,
+    };
+
+    // Initialize formula service for conditional evaluation
+    const formulaService = new FormulaEvaluationService();
+
+    // Parse strap components (already consumed/allocated)
+    const strapComponents = (strap.components as any[]) || [];
+
+    // Collect all component IDs we need to look up (from strap + workflow steps)
+    const allComponentIds = new Set<string>();
+    strapComponents.forEach((c) => allComponentIds.add(c.componentId));
+
+    // Build a map of componentId to step info from workflow steps (required + conditional)
+    const componentStepMap = new Map<string, { stepName: string; quantity: number }>();
+
+    for (const step of steps) {
+      // Process required components
+      if (step.requiredComponents) {
+        for (const req of step.requiredComponents) {
+          if (req.componentId) {
+            allComponentIds.add(req.componentId);
+            componentStepMap.set(req.componentId, {
+              stepName: step.name,
+              quantity: typeof req.quantity === 'number' ? req.quantity : 1,
+            });
+          }
+        }
+      }
+
+      // Process conditional components - evaluate conditions against strap context
+      if ((step as any).conditionalComponents) {
+        for (const cc of (step as any).conditionalComponents) {
+          if (cc.componentId) {
+            // Evaluate if this conditional component applies to this strap
+            const shouldInclude = formulaService.shouldConsumeComponent(
+              cc.condition,
+              evaluationContext
+            );
+
+            if (shouldInclude) {
+              allComponentIds.add(cc.componentId);
+              // Only set if not already set (required takes precedence)
+              if (!componentStepMap.has(cc.componentId)) {
+                componentStepMap.set(cc.componentId, {
+                  stepName: step.name,
+                  quantity: typeof cc.quantity === 'number' ? cc.quantity : 1,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // Fetch component names from DB
+    const componentIdsArray = Array.from(allComponentIds);
+    const components = await prisma.component.findMany({
+      where: { id: { in: componentIdsArray } },
+      select: { id: true, name: true },
+    });
+    const componentNameMap = new Map(components.map((c) => [c.id, c.name]));
+
+    // Separate consumed and pre-allocated components
+    const consumed: ConsumedComponent[] = [];
+    const preAllocated: PreAllocatedComponent[] = [];
+
+    // Track which components are already in the strap's components list
+    const strapComponentIds = new Set(strapComponents.map((c) => c.componentId));
+
+    // Process components already on the strap
+    for (const strapComp of strapComponents) {
+      const componentName = componentNameMap.get(strapComp.componentId) || 'Unknown Component';
+      const stepInfo = componentStepMap.get(strapComp.componentId);
+      const stepName = stepInfo?.stepName || 'Unknown Step';
+
+      if (strapComp.consumedAt) {
+        consumed.push({
+          componentName,
+          quantity: strapComp.quantity,
+          consumedAt: new Date(strapComp.consumedAt),
+          stepName,
+        });
+      } else {
+        preAllocated.push({
+          componentName,
+          quantity: strapComp.quantity,
+          stepName,
+        });
+      }
+    }
+
+    // Add conditional components that apply but aren't yet in the strap's components
+    // These are future steps' conditional components that match the strap's context
+    for (const [componentId, stepInfo] of componentStepMap.entries()) {
+      if (!strapComponentIds.has(componentId)) {
+        const componentName = componentNameMap.get(componentId) || 'Unknown Component';
+        preAllocated.push({
+          componentName,
+          quantity: stepInfo.quantity,
+          stepName: stepInfo.stepName,
+        });
+      }
+    }
+
+    // Build response
+    const response: StrapComponentsResponse = {
+      strapUid: strap.uid,
+      workflowName: workflowSnapshot.name,
+      currentStep: currentStepName,
+      consumed,
+      preAllocated,
+    };
+
+    // Add PCB data if assigned
+    if (strap.pcb) {
+      response.pcb = {
+        serialNumber: strap.pcb.serialNumber,
+        status: strap.pcb.status,
+        assignedAt: strap.pcb.createdAt, // Using createdAt as proxy
+      };
+    }
+
+    return response;
+  } catch (error) {
+    logger.error('Error fetching strap components:', error);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to fetch strap components', 500);
+  }
+}
+
+// ============================================================================
+// Story 5.6: Kanban Enhancements - Batch Queue (AC #9)
+// ============================================================================
+
+/**
+ * Batch Queue Straps
+ * Story 5.6: Kanban Enhancements - AC #9
+ * Creates multiple straps in Queued status to meet order demand
+ */
+export async function batchQueueStraps(
+  request: BatchQueueStrapsRequest,
+  userId: string
+): Promise<BatchQueueStrapsResponse> {
+  const { workflowId, quantity, priority = 'Normal', notes } = request;
+
+  try {
+    // Validate quantity
+    if (quantity < 1 || quantity > 100) {
+      throw new AppError('Quantity must be between 1 and 100', 400);
+    }
+
+    // Get the workflow
+    const workflow = await prisma.workflow.findUnique({
+      where: { id: workflowId },
+    });
+
+    if (!workflow) {
+      throw new AppError('Workflow not found', 404);
+    }
+
+    if (!workflow.isActive) {
+      throw new AppError('Cannot create straps from inactive workflow', 400);
+    }
+
+    // Generate UIDs and create straps
+    const strapUids: string[] = [];
+    const currentDate = new Date();
+
+    // Use a transaction for atomicity
+    await prisma.$transaction(async (tx) => {
+      // Get the highest existing UID for this workflow prefix
+      const prefix = getWorkflowPrefix(workflow.productLine);
+      const year = currentDate.getFullYear().toString().slice(-2);
+      const month = (currentDate.getMonth() + 1).toString().padStart(2, '0');
+
+      const latestStrap = await tx.strap.findFirst({
+        where: {
+          uid: {
+            startsWith: `${prefix}${year}${month}`,
+          },
+        },
+        orderBy: { uid: 'desc' },
+        select: { uid: true },
+      });
+
+      let counter = 1;
+      if (latestStrap) {
+        const match = latestStrap.uid.match(/\d{5}$/);
+        if (match) {
+          counter = parseInt(match[0], 10) + 1;
+        }
+      }
+
+      // Create straps
+      for (let i = 0; i < quantity; i++) {
+        const uid = `${prefix}${year}${month}${(counter + i).toString().padStart(5, '0')}`;
+        strapUids.push(uid);
+
+        await tx.strap.create({
+          data: {
+            uid,
+            workflowId: workflow.id,
+            workflowVersion: workflow.version,
+            workflowSnapshot: workflow as any,
+            currentStepIndex: 0,
+            status: 'Queued',
+            priority: priority as any,
+            components: [],
+            stepHistory: [{
+              stepIndex: 0,
+              startedAt: currentDate,
+              completedAt: null,
+              completedBy: null,
+              notes: notes || 'Batch queued to meet order demand',
+            }],
+            productionNotes: notes || 'Batch queued to meet order demand',
+            startedAt: currentDate,
+            createdBy: userId,
+          },
+        });
+      }
+    });
+
+    logger.info(`Batch queued ${quantity} straps for workflow ${workflow.name}`, {
+      workflowId,
+      strapUids,
+      userId,
+    });
+
+    return {
+      queuedCount: strapUids.length,
+      strapUids,
+      workflowName: workflow.name,
+    };
+  } catch (error) {
+    logger.error('Error batch queuing straps:', error);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    throw new AppError('Failed to batch queue straps', 500);
+  }
+}
+
+/**
+ * Helper to get workflow prefix from product line
+ */
+function getWorkflowPrefix(productLine: string): string {
+  switch (productLine) {
+    case 'Respiration':
+      return 'RS';
+    case 'Blast':
+      return 'BL';
+    case 'Internal':
+      return 'IN';
+    default:
+      return 'ST';
+  }
+}

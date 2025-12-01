@@ -4,6 +4,8 @@ import { ComponentRepository } from '../repositories/component.repository';
 import { SnapshotRepository } from '../repositories/snapshot.repository';
 import { AdjustmentType, SnapshotData, BulkAdjustmentItem, BulkAdjustmentResult } from '@shared/types';
 import { AppError } from '../utils/errors';
+import { FormulaEvaluationService } from './workflow-validation/formula-evaluation.service';
+import { logger } from '../utils/logger';
 
 /**
  * Service for inventory management business logic
@@ -208,19 +210,107 @@ export class InventoryService {
  * Export functions for use in strap.service.ts
  */
 
+// Singleton formula service instance for consumption operations
+const formulaService = new FormulaEvaluationService();
+
+/**
+ * Helper function to consume a single component
+ * Used by both required and conditional component consumption
+ */
+async function consumeSingleComponent(
+  componentId: string,
+  quantity: number,
+  strapUid: string,
+  tx: any,
+  userId?: string,
+  isConditional: boolean = false
+): Promise<void> {
+  // Use SELECT FOR UPDATE to lock the row
+  const result = await tx.$queryRaw<{ id: string; current_stock: bigint; allocated_quantity: bigint }[]>`
+    SELECT id, current_stock, allocated_quantity
+    FROM components
+    WHERE id = ${componentId}
+    FOR UPDATE
+  `;
+
+  const component = result[0];
+  if (!component) {
+    throw new AppError(`Component ${componentId} not found`, 404);
+  }
+
+  const currentStock = Number(component.current_stock);
+  const allocatedQuantity = Number(component.allocated_quantity);
+
+  if (currentStock < quantity) {
+    // Get component name for better error message
+    const comp = await tx.component.findUnique({
+      where: { id: componentId },
+      select: { name: true },
+    });
+    throw new AppError(
+      `Cannot complete step: Insufficient inventory for component ${comp?.name || componentId}. Required: ${quantity}, Available: ${currentStock}`,
+      422
+    );
+  }
+
+  // Decrement stock and deallocate
+  await tx.component.update({
+    where: { id: componentId },
+    data: {
+      currentStock: currentStock - quantity,
+      allocatedQuantity: Math.max(0, allocatedQuantity - quantity),
+      updatedAt: new Date(),
+    },
+  });
+
+  // Create inventory adjustment record
+  await tx.inventoryAdjustment.create({
+    data: {
+      componentId,
+      adjustmentType: 'Consumption',
+      previousQuantity: currentStock,
+      newQuantity: currentStock - quantity,
+      quantityChange: -quantity,
+      reason: `Step completion for strap ${strapUid}${isConditional ? ' (conditional)' : ''}`,
+      relatedStrapId: strapUid,
+      performedAt: new Date(),
+      performedBy: userId || 'system',
+    },
+  });
+}
+
 /**
  * Consume resources for a workflow step
- * AC #1
+ * AC #1 - Handles both required components and conditional components
+ *
+ * @param step - The workflow step containing requiredComponents and conditionalComponents
+ * @param strapUid - The strap UID for tracking
+ * @param consumptionOverrides - Optional overrides for component quantities
+ * @param tx - Prisma transaction client
+ * @param userId - User performing the action
+ * @param context - Context object for evaluating conditional expressions (e.g., { size: 'S' })
  */
 export async function consumeStepResources(
   step: any,
   strapUid: string,
   consumptionOverrides: Record<string, number> | undefined,
   tx: any,
-  userId?: string
+  userId?: string,
+  context?: Record<string, any>
 ): Promise<void> {
   const requiredComponents = step.requiredComponents || [];
+  const conditionalComponents = step.conditionalComponents || [];
 
+  logger.info(`consumeStepResources called`, {
+    strapUid,
+    stepName: step.name,
+    stepType: step.type,
+    requiredComponentsCount: requiredComponents.length,
+    conditionalComponentsCount: conditionalComponents.length,
+    context,
+  });
+
+  // Process required components
   for (const requirement of requiredComponents) {
     // Only consume if consumeOnComplete is true
     if (!requirement.consumeOnComplete) {
@@ -228,72 +318,117 @@ export async function consumeStepResources(
     }
 
     const componentId = requirement.componentId;
-    let quantity = requirement.quantity;
+    let quantity = formulaService.resolveQuantity(requirement.quantity, context || {});
 
     // Apply overrides if provided
     if (consumptionOverrides && consumptionOverrides[componentId] !== undefined) {
       quantity = consumptionOverrides[componentId];
     }
 
-    // Use SELECT FOR UPDATE to lock the row
-    // Story 4.5.3 ISSUE 3: Include allocated_quantity in SELECT
-    const result = await tx.$queryRaw<{ id: string; current_stock: bigint; allocated_quantity: bigint }[]>`
-      SELECT id, current_stock, allocated_quantity
-      FROM components
-      WHERE id = ${componentId}
-      FOR UPDATE
-    `;
+    await consumeSingleComponent(componentId, quantity, strapUid, tx, userId, false);
+  }
 
-    const component = result[0];
-    if (!component) {
-      throw new AppError(`Component ${componentId} not found`, 404);
-    }
-
-    const currentStock = Number(component.current_stock);
-    const allocatedQuantity = Number(component.allocated_quantity);
-
-    if (currentStock < quantity) {
-      // Get component name for better error message
-      const comp = await tx.component.findUnique({
-        where: { id: componentId },
-        select: { name: true },
+  // Process conditional components
+  for (const conditional of conditionalComponents) {
+    // Only consume if consumeOnComplete is true
+    if (!conditional.consumeOnComplete) {
+      logger.info(`Skipping conditional component - consumeOnComplete is false`, {
+        componentId: conditional.componentId,
+        condition: conditional.condition,
       });
-      throw new AppError(
-        `Cannot complete step: Insufficient inventory for component ${comp?.name || componentId}. Required: ${quantity}, Available: ${currentStock}`,
-        422
-      );
+      continue;
     }
 
-    // Decrement stock and deallocate (Story 4.5.3 ISSUE 3)
-    await tx.component.update({
-      where: { id: componentId },
-      data: {
-        currentStock: currentStock - quantity,
-        allocatedQuantity: Math.max(0, allocatedQuantity - quantity), // Deallocate the consumed quantity
-        updatedAt: new Date(),
-      },
+    // Evaluate the condition against the provided context
+    const shouldConsume = formulaService.shouldConsumeComponent(
+      conditional.condition,
+      context || {}
+    );
+
+    logger.info(`Evaluated conditional component`, {
+      componentId: conditional.componentId,
+      condition: conditional.condition,
+      context: context || {},
+      shouldConsume,
     });
 
-    // Create inventory adjustment record
-    await tx.inventoryAdjustment.create({
-      data: {
+    if (shouldConsume) {
+      const componentId = conditional.componentId;
+      let quantity = formulaService.resolveQuantity(conditional.quantity, context || {});
+
+      // Apply overrides if provided
+      if (consumptionOverrides && consumptionOverrides[componentId] !== undefined) {
+        quantity = consumptionOverrides[componentId];
+      }
+
+      logger.info(`Consuming conditional component`, {
         componentId,
-        adjustmentType: 'Consumption',
-        previousQuantity: currentStock,
-        newQuantity: currentStock - quantity,
-        quantityChange: -quantity, // Negative for consumption
-        reason: `Step completion for strap ${strapUid}`,
-        relatedStrapId: strapUid,
-        performedAt: new Date(),
-        performedBy: userId || 'system', // Use provided userId or 'system'
-      },
-    });
+        quantity,
+        condition: conditional.condition,
+        strapUid,
+      });
+
+      await consumeSingleComponent(componentId, quantity, strapUid, tx, userId, true);
+    }
   }
 }
 
 /**
+ * Helper function to revert a single component consumption
+ */
+async function revertSingleComponent(
+  componentId: string,
+  adjustment: any,
+  strapUid: string,
+  userId: string,
+  tx: any
+): Promise<void> {
+  const quantity = Math.abs(Number(adjustment.quantityChange));
+
+  const component = await tx.component.findUnique({
+    where: { id: componentId },
+    select: { currentStock: true, allocatedQuantity: true },
+  });
+
+  if (!component) {
+    throw new AppError(`Component ${componentId} not found`, 404);
+  }
+
+  const currentStock = Number(component.currentStock || 0);
+  const allocatedQuantity = Number(component.allocatedQuantity || 0);
+
+  // Increment stock and re-allocate
+  await tx.component.update({
+    where: { id: componentId },
+    data: {
+      currentStock: currentStock + quantity,
+      allocatedQuantity: allocatedQuantity + quantity,
+      updatedAt: new Date(),
+    },
+  });
+
+  // Create reversal adjustment record
+  await tx.inventoryAdjustment.create({
+    data: {
+      componentId,
+      adjustmentType: 'Increment',
+      previousQuantity: currentStock,
+      newQuantity: currentStock + quantity,
+      quantityChange: quantity,
+      reason: `Step undo for strap ${strapUid}`,
+      relatedStrapId: strapUid,
+      performedAt: new Date(),
+      performedBy: userId,
+    },
+  });
+}
+
+/**
  * Revert resource consumption for a workflow step (used in undo)
- * AC #6
+ * AC #6 - Handles both required and conditional components
+ *
+ * For conditional components, we find all consumption adjustments for the strap
+ * and revert them, since the adjustment records track what was actually consumed.
  */
 export async function revertStepConsumption(
   step: any,
@@ -302,16 +437,26 @@ export async function revertStepConsumption(
   tx: any
 ): Promise<void> {
   const requiredComponents = step.requiredComponents || [];
+  const conditionalComponents = step.conditionalComponents || [];
+
+  // Collect all component IDs that could have been consumed
+  const componentIdsToCheck: string[] = [];
 
   for (const requirement of requiredComponents) {
-    // Only revert if it was consumed on complete
-    if (!requirement.consumeOnComplete) {
-      continue;
+    if (requirement.consumeOnComplete) {
+      componentIdsToCheck.push(requirement.componentId);
     }
+  }
 
-    const componentId = requirement.componentId;
+  for (const conditional of conditionalComponents) {
+    if (conditional.consumeOnComplete) {
+      componentIdsToCheck.push(conditional.componentId);
+    }
+  }
 
-    // Find the consumption adjustment to revert
+  // Find and revert consumption adjustments for each component
+  for (const componentId of componentIdsToCheck) {
+    // Find the most recent consumption adjustment for this component and strap
     const adjustment = await tx.inventoryAdjustment.findFirst({
       where: {
         componentId,
@@ -322,49 +467,16 @@ export async function revertStepConsumption(
     });
 
     if (!adjustment) {
-      // No adjustment found, skip
+      // No adjustment found for this component - it wasn't consumed (condition may have been false)
       continue;
     }
 
-    const quantity = Math.abs(Number(adjustment.quantityChange));
-
-    // Use Prisma's findUnique which properly handles Decimal types
-    // Note: This doesn't use SELECT FOR UPDATE, but the transaction isolation should be sufficient
-    const component = await tx.component.findUnique({
-      where: { id: componentId },
-      select: { currentStock: true, allocatedQuantity: true },
+    logger.info(`Reverting consumption for component`, {
+      componentId,
+      strapUid,
+      quantity: Math.abs(Number(adjustment.quantityChange)),
     });
 
-    if (!component) {
-      throw new AppError(`Component ${componentId} not found`, 404);
-    }
-
-    const currentStock = Number(component.currentStock || 0);
-    const allocatedQuantity = Number(component.allocatedQuantity || 0);
-
-    // Increment stock and re-allocate (Story 4.5.3 ISSUE 3: revert consumption)
-    await tx.component.update({
-      where: { id: componentId },
-      data: {
-        currentStock: currentStock + quantity,
-        allocatedQuantity: allocatedQuantity + quantity, // Re-allocate since we're reverting consumption
-        updatedAt: new Date(),
-      },
-    });
-
-    // Create reversal adjustment record
-    await tx.inventoryAdjustment.create({
-      data: {
-        componentId,
-        adjustmentType: 'Increment',
-        previousQuantity: currentStock,
-        newQuantity: currentStock + quantity,
-        quantityChange: quantity,
-        reason: `Step undo for strap ${strapUid}`,
-        relatedStrapId: strapUid,
-        performedAt: new Date(),
-        performedBy: userId,
-      },
-    });
+    await revertSingleComponent(componentId, adjustment, strapUid, userId, tx);
   }
 }

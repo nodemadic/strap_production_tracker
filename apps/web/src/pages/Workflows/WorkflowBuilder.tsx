@@ -18,6 +18,10 @@ import {
   Chip,
   TextField,
   IconButton,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
 } from '@mui/material';
 import { Save, PlayArrow, CloudDone, CloudQueue, Error as ErrorIcon, ContentCopy, Edit as EditIcon, Check as CheckIcon, Close as CloseIcon } from '@mui/icons-material';
 import {
@@ -79,6 +83,9 @@ export const WorkflowBuilder: React.FC = () => {
   // Workflow name editing state
   const [workflowName, setWorkflowName] = useState(currentWorkflow?.name || '');
   const [isEditingName, setIsEditingName] = useState(false);
+
+  // Consumption preview test parameters (for evaluating conditional components)
+  const [previewSize, setPreviewSize] = useState<string>('');
 
   // Configure drag sensors with activation constraint to prevent conflicts with clicks
   const sensors = useSensors(
@@ -647,9 +654,32 @@ export const WorkflowBuilder: React.FC = () => {
           <Grid container spacing={3} mt={2}>
             {/* Consumption Preview */}
             <Grid item xs={6}>
+              <Paper sx={{ p: 2, mb: 2 }}>
+                <Typography variant="subtitle2" gutterBottom>
+                  Test Parameters for Conditional Components
+                </Typography>
+                <FormControl size="small" sx={{ minWidth: 120 }}>
+                  <InputLabel>Size</InputLabel>
+                  <Select
+                    value={previewSize}
+                    label="Size"
+                    onChange={(e) => setPreviewSize(e.target.value)}
+                  >
+                    <MenuItem value="">
+                      <em>None</em>
+                    </MenuItem>
+                    <MenuItem value="S">Small (S)</MenuItem>
+                    <MenuItem value="M">Medium (M)</MenuItem>
+                    <MenuItem value="L">Large (L)</MenuItem>
+                  </Select>
+                </FormControl>
+                <Typography variant="caption" display="block" sx={{ mt: 1, color: 'text.secondary' }}>
+                  Select a size to preview conditional component consumption
+                </Typography>
+              </Paper>
               <ConsumptionPreview
                 workflowId={currentWorkflow.id}
-                parameters={{}}
+                parameters={previewSize ? { size: previewSize } : {}}
                 autoRefresh={false}
               />
             </Grid>

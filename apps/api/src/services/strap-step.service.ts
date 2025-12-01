@@ -26,6 +26,7 @@ import {
   undoStepInHistory,
   getPreviousHistoryEntry,
 } from './helpers/strap-history.helper';
+import { FormulaEvaluationService } from './workflow-validation/formula-evaluation.service';
 
 /**
  * Story 4.4: Complete the current step of a strap
@@ -73,6 +74,15 @@ export async function completeStep(
         notes
       );
 
+      // Build context for conditional component evaluation
+      // This includes strap properties like size that can be used in condition expressions
+      // Note: productLine comes from the workflow, not the strap directly
+      const consumptionContext: Record<string, any> = {
+        size: strap.size,
+        productLine: workflowSnapshot.productLine,
+        // Add any additional strap/workflow properties that might be used in conditions
+      };
+
       // Consume resources if required (AC #1)
       if (currentStep.type === 'ResourceConsumption') {
         const inventoryService = await import('./inventory.service');
@@ -81,12 +91,13 @@ export async function completeStep(
           strap.uid,
           consumptionOverrides,
           tx,
-          userId
+          userId,
+          consumptionContext
         );
       }
 
       // Deallocate consumed components (Story 4.5.3 ISSUE 3)
-      // Get components that should be consumed at this step
+      // Get components that should be consumed at this step (includes conditional ones that matched)
       const componentsToConsume = currentStep.requiredComponents
         ?.filter((c: any) => c.consumeOnComplete)
         .map((c: any) => ({ componentId: c.componentId, quantity: c.quantity || 1 })) || [];
@@ -94,6 +105,37 @@ export async function completeStep(
       if (componentsToConsume.length > 0) {
         const { deallocateComponents } = await import('./helpers/strap-inventory.helper');
         await deallocateComponents(componentsToConsume, tx);
+      }
+
+      // Update strap's components array to track consumed items (required + conditional)
+      const strapComponents = (strap.components as any[]) || [];
+
+      // Mark required components as consumed
+      for (const req of currentStep.requiredComponents || []) {
+        if (req.consumeOnComplete) {
+          const component = strapComponents.find((c: any) => c.componentId === req.componentId);
+          if (component) {
+            component.consumedAt = new Date();
+          }
+        }
+      }
+
+      // Mark conditional components as consumed (add if not present)
+      const formulaService = new FormulaEvaluationService();
+      for (const cc of (currentStep as any).conditionalComponents || []) {
+        if (cc.consumeOnComplete && formulaService.shouldConsumeComponent(cc.condition, consumptionContext)) {
+          const component = strapComponents.find((c: any) => c.componentId === cc.componentId);
+          if (component) {
+            component.consumedAt = new Date();
+          } else {
+            // Add the conditional component to the strap's components array
+            strapComponents.push({
+              componentId: cc.componentId,
+              quantity: typeof cc.quantity === 'number' ? cc.quantity : 1,
+              consumedAt: new Date(),
+            });
+          }
+        }
       }
 
       // Determine next state
@@ -107,13 +149,14 @@ export async function completeStep(
         finalHistory = addNextStepToHistory(updatedHistory, nextStepIndex);
       }
 
-      // Update strap
+      // Update strap (include updated components array)
       const updatedStrap = await tx.strap.update({
         where: { uid },
         data: {
           currentStepIndex: nextStepIndex,
           status: newStatus,
           stepHistory: finalHistory as any,
+          components: strapComponents as any,
           ...(isLastStep ? { completedAt: new Date() } : {}),
           updatedAt: new Date(),
         },

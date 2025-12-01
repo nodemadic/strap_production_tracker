@@ -18,31 +18,22 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 900,
-          parameters: [
-            {
-              name: 'size',
-              type: 'select',
-              required: true,
-              options: ['small', 'medium', 'large'],
-              defaultValue: 'medium',
-            },
-          ],
           requiredComponents: [],
           conditionalComponents: [
             {
-              condition: "parameters.size === 'small'",
+              condition: "size == 'S'",
               componentId: componentMap.get('MAT-STRAP-SMALL'),
               quantity: 1,
               consumeOnComplete: true,
             },
             {
-              condition: "parameters.size === 'medium'",
+              condition: "size == 'M'",
               componentId: componentMap.get('MAT-STRAP-MEDIUM'),
               quantity: 1,
               consumeOnComplete: true,
             },
             {
-              condition: "parameters.size === 'large'",
+              condition: "size == 'L'",
               componentId: componentMap.get('MAT-STRAP-LARGE'),
               quantity: 1,
               consumeOnComplete: true,
@@ -165,31 +156,22 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           type: 'ResourceConsumption',
           requiredRole: 'Technician',
           estimatedDuration: 900,
-          parameters: [
-            {
-              name: 'size',
-              type: 'select',
-              required: true,
-              options: ['small', 'medium', 'large'],
-              defaultValue: 'medium',
-            },
-          ],
           requiredComponents: [],
           conditionalComponents: [
             {
-              condition: "parameters.size === 'small'",
+              condition: "size == 'S'",
               componentId: componentMap.get('MAT-STRAP-SMALL'),
               quantity: 1,
               consumeOnComplete: true,
             },
             {
-              condition: "parameters.size === 'medium'",
+              condition: "size == 'M'",
               componentId: componentMap.get('MAT-STRAP-MEDIUM'),
               quantity: 1,
               consumeOnComplete: true,
             },
             {
-              condition: "parameters.size === 'large'",
+              condition: "size == 'L'",
               componentId: componentMap.get('MAT-STRAP-LARGE'),
               quantity: 1,
               consumeOnComplete: true,
