@@ -39,6 +39,28 @@ export interface CompletedInventoryItem {
   workflowName: string;
   workflowVersion: number; // Version of the workflow used
   pcbSerialNumbers?: string[]; // PCB serial numbers assigned to the strap
+  // Story 5.7: Sign-out tracking fields
+  isSignedOut?: boolean;
+  signedOutBy?: string | null;
+  signedOutAt?: Date | null;
+  signOutReason?: string | null;
+  // Completion metrics for metrics dialog
+  completionMetrics?: {
+    totalDurationMs: number;
+    stepDurations: Array<{
+      stepIndex: number;
+      stepName: string;
+      durationMs: number;
+      startedAt: Date;
+      completedAt: Date;
+    }>;
+    resourcesConsumed: Array<{
+      componentId: string;
+      componentName: string;
+      quantity: number;
+    }>;
+    bottleneckSteps: number[];
+  };
 }
 
 /**

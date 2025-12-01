@@ -11,7 +11,9 @@ import {
   InventoryAvailability,
   ChangeHistoryEntry,
   Customer,
-  ShippingInfo
+  ShippingInfo,
+  UnmetOrderDemand,
+  DemandByWorkflow
 } from '@shared/types';
 import { AppError } from '../utils/errors';
 
@@ -484,6 +486,134 @@ export class OrderService {
         total,
         totalPages: Math.ceil(total / limit),
       },
+    };
+  }
+
+  // ============================================================================
+  // Story 5.6: Kanban Enhancements - AC #9
+  // ============================================================================
+
+  /**
+   * Get unmet order demand aggregated by workflow
+   * Story 5.6 AC #9: Returns quantities needed to meet all pending orders
+   *
+   * Calculates:
+   * 1. Total straps requested across all confirmed/partially allocated orders
+   * 2. Currently allocated straps per product type
+   * 3. Available finished straps (completed but not allocated)
+   * 4. Shortfall = requested - allocated - available
+   */
+  async getUnmetDemand(): Promise<UnmetOrderDemand> {
+    // Get all orders that need fulfillment (Draft excluded as not committed)
+    const pendingOrders = await this.prisma.order.findMany({
+      where: {
+        status: {
+          in: [OrderStatus.Confirmed, OrderStatus.PartiallyAllocated],
+        },
+      },
+      select: {
+        items: true,
+        allocatedStraps: true,
+      },
+    });
+
+    // Aggregate demand by product type (workflow)
+    const demandMap = new Map<string, { requested: number; allocated: number }>();
+
+    for (const order of pendingOrders) {
+      const items = order.items as unknown as OrderItem[];
+      const allocatedCount = (order.allocatedStraps as string[] || []).length;
+
+      // For simplicity, distribute allocated straps proportionally
+      // In real implementation, we'd track allocation per item
+      let remainingAllocated = allocatedCount;
+
+      for (const item of items) {
+        const current = demandMap.get(item.productType) || { requested: 0, allocated: 0 };
+        current.requested += item.quantity;
+
+        // Simple allocation distribution - allocate to first item first
+        const allocatedToItem = Math.min(remainingAllocated, item.quantity);
+        current.allocated += allocatedToItem;
+        remainingAllocated -= allocatedToItem;
+
+        demandMap.set(item.productType, current);
+      }
+    }
+
+    // Get available finished straps by workflow (productLine)
+    const availableByWorkflow = await this.prisma.finishedStrap.groupBy({
+      by: ['strapUid'],
+      where: {
+        isAvailableForOrders: true,
+        strap: {
+          orderId: null, // Not allocated to any order
+        },
+      },
+    });
+
+    // Get workflow info for available straps
+    const availableStraps = await this.prisma.strap.findMany({
+      where: {
+        uid: { in: availableByWorkflow.map((s) => s.strapUid) },
+      },
+      select: {
+        uid: true,
+        workflowSnapshot: true,
+      },
+    });
+
+    const availableMap = new Map<string, number>();
+    for (const strap of availableStraps) {
+      const snapshot = strap.workflowSnapshot as any;
+      const productLine = snapshot?.productLine || 'Unknown';
+      availableMap.set(productLine, (availableMap.get(productLine) || 0) + 1);
+    }
+
+    // Get active workflows to map to proper names
+    const workflows = await this.prisma.workflow.findMany({
+      where: { isActive: true },
+      select: {
+        id: true,
+        name: true,
+        productLine: true,
+      },
+    });
+
+    const workflowByProductLine = new Map<string, { id: string; name: string }>();
+    for (const wf of workflows) {
+      // Take the first workflow per product line (in case of multiple)
+      if (!workflowByProductLine.has(wf.productLine)) {
+        workflowByProductLine.set(wf.productLine, { id: wf.id, name: wf.name });
+      }
+    }
+
+    // Build response
+    const demandByWorkflow: DemandByWorkflow[] = [];
+    let totalShortfall = 0;
+
+    for (const [productType, { requested, allocated }] of demandMap) {
+      const available = availableMap.get(productType) || 0;
+      const shortfall = Math.max(0, requested - allocated - available);
+      totalShortfall += shortfall;
+
+      const wfInfo = workflowByProductLine.get(productType);
+
+      demandByWorkflow.push({
+        workflowId: wfInfo?.id || '',
+        workflowName: wfInfo?.name || productType,
+        productLine: productType,
+        totalRequested: requested,
+        currentlyAllocated: allocated,
+        availableFinished: available,
+        shortfall,
+      });
+    }
+
+    return {
+      demandByWorkflow,
+      totalShortfall,
+      generatedAt: new Date(),
     };
   }
 }

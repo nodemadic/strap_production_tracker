@@ -219,3 +219,25 @@ export async function checkAvailability(
     next(error);
   }
 }
+
+/**
+ * GET /api/v1/orders/unmet-demand
+ * Get unmet order demand aggregated by workflow
+ * Story 5.6: Kanban Enhancements - AC #9
+ */
+export async function getUnmetDemand(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const demand = await orderService.getUnmetDemand();
+
+    res.status(200).json({
+      success: true,
+      data: demand,
+    });
+  } catch (error) {
+    next(error);
+  }
+}

@@ -224,6 +224,20 @@ export interface FinishedStrap {
   quarantineReason: string | null; // If quarantined (AC #7)
   quarantinedAt: Date | null; // Timestamp of quarantine (AC #7)
   createdAt: Date;
+  // Story 5.7: Sign-out tracking fields
+  isSignedOut?: boolean; // Whether strap is currently signed out
+  signedOutBy?: string | null; // User ID who signed out the strap
+  signedOutAt?: Date | null; // Timestamp of sign-out
+  signOutReason?: string | null; // Reason for sign-out
+  expectedReturnDate?: Date | null; // Expected return date
+  // Optional relation for UI display
+  strap?: {
+    uid: string;
+    workflowSnapshot?: {
+      name?: string;
+      productLine?: string;
+    };
+  };
 }
 
 // Completion request (AC #2)

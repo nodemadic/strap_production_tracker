@@ -15,6 +15,7 @@ import {
   getOrderById,
   getOrders,
   checkAvailability,
+  getUnmetDemand,
 } from '../../controllers/order.controller';
 import {
   getAvailableStraps,
@@ -37,6 +38,20 @@ router.post(
   authenticate,
   authorize(['OrderManagement', 'Admin']),
   checkAvailability
+);
+
+/**
+ * GET /v1/orders/unmet-demand
+ * Get unmet order demand aggregated by workflow
+ * Story 5.6: Kanban Enhancements - AC #9
+ * Authorization: Technicians can view to queue straps
+ * IMPORTANT: Must come BEFORE /:id routes to avoid path conflicts
+ */
+router.get(
+  '/unmet-demand',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'OrderManagement', 'Admin']),
+  getUnmetDemand
 );
 
 /**

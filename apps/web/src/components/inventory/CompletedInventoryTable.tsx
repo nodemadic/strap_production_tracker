@@ -22,6 +22,9 @@ import {
 import { DataGrid, GridColDef, GridPaginationModel, GridRenderCellParams } from '@mui/x-data-grid';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import DeleteIcon from '@mui/icons-material/Delete';
+import ExitToAppIcon from '@mui/icons-material/ExitToApp';
+import AssessmentIcon from '@mui/icons-material/Assessment';
+import InventoryIcon from '@mui/icons-material/Inventory';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
@@ -30,7 +33,10 @@ import { useProductionUpdates } from '@/hooks/useProductionUpdates';
 import { useAuthStore } from '@/stores/authStore';
 import strapService from '@/services/api/strapService';
 import ScrapStrapDialog, { ScrapFormData } from '@/components/strap/ScrapStrapDialog';
-import type { CompletedInventoryItem, ScrapReason } from '@strap-tracker/shared/types';
+import SignOutDialog from '@/components/strap/SignOutDialog';
+import CompletionMetricsDialog from '@/components/kanban/CompletionMetricsDialog';
+import { StrapComponentPopup } from '@/components/kanban/StrapComponentPopup';
+import type { CompletedInventoryItem, ScrapReason, CompletionMetrics } from '@strap-tracker/shared/types';
 
 /**
  * Story 4.5.2 - Phase 2: AC #1, #2, #3, #9
@@ -56,6 +62,19 @@ export const CompletedInventoryTable = () => {
   // Scrap dialog state
   const [scrapDialogOpen, setScrapDialogOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<CompletedInventoryItem | null>(null);
+
+  // Sign-out dialog state (Story 5.7)
+  const [signOutDialogOpen, setSignOutDialogOpen] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  // Metrics dialog state
+  const [metricsDialogOpen, setMetricsDialogOpen] = useState(false);
+  const [selectedMetrics, setSelectedMetrics] = useState<CompletionMetrics | null>(null);
+  const [selectedMetricsUid, setSelectedMetricsUid] = useState<string>('');
+
+  // Component popup state
+  const [componentPopupAnchorEl, setComponentPopupAnchorEl] = useState<HTMLElement | null>(null);
+  const [componentPopupStrapUid, setComponentPopupStrapUid] = useState<string>('');
 
   // Get user for permission check
   const user = useAuthStore((state) => state.user);
@@ -196,21 +215,64 @@ export const CompletedInventoryTable = () => {
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 100,
+      width: 150,
       sortable: false,
       renderCell: (params: GridRenderCellParams<CompletedInventoryItem>) => {
-        if (!canScrap) return null;
+        const item = params.row;
+        const canSignOut = canScrap && !item.isSignedOut;
 
         return (
-          <Tooltip title="Mark as scrapped">
-            <IconButton
-              size="small"
-              onClick={() => handleScrapClick(params.row)}
-              color="error"
-            >
-              <DeleteIcon fontSize="small" />
-            </IconButton>
-          </Tooltip>
+          <Stack direction="row" spacing={0.5}>
+            {/* Components button */}
+            <Tooltip title="View Components">
+              <IconButton
+                size="small"
+                onClick={(e) => handleComponentsClick(e, item.uid)}
+                color="primary"
+              >
+                <InventoryIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+
+            {/* Metrics button */}
+            {item.completionMetrics && (
+              <Tooltip title="View Metrics">
+                <IconButton
+                  size="small"
+                  onClick={() => handleViewMetrics(item)}
+                  color="info"
+                >
+                  <AssessmentIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+
+            {/* Sign-out button (Story 5.7) */}
+            {canSignOut && (
+              <Tooltip title="Sign Out for Testing">
+                <IconButton
+                  size="small"
+                  onClick={() => handleSignOutClick(item)}
+                  color="secondary"
+                >
+                  <ExitToAppIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+
+            {/* Scrap button */}
+            {canScrap && (
+              <Tooltip title="Mark as scrapped">
+                <IconButton
+                  size="small"
+                  onClick={() => handleScrapClick(item)}
+                  color="error"
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+          </Stack>
         );
       },
     },
@@ -255,6 +317,52 @@ export const CompletedInventoryTable = () => {
         'Failed to scrap item'
       );
     }
+  };
+
+  // Handle sign-out action (Story 5.7)
+  const handleSignOutClick = (item: CompletedInventoryItem) => {
+    setSelectedItem(item);
+    setSignOutDialogOpen(true);
+  };
+
+  const handleSignOutSubmit = async (reason: string, expectedReturnDate?: string) => {
+    if (!selectedItem) return;
+
+    setIsSigningOut(true);
+    try {
+      await strapService.signOutStrap(selectedItem.uid, { reason, expectedReturnDate });
+      await fetchInventory();
+      setSignOutDialogOpen(false);
+      setSelectedItem(null);
+    } catch (err: any) {
+      console.error('Failed to sign out item:', err);
+      setError(
+        err.response?.data?.error?.message ||
+        'Failed to sign out strap'
+      );
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
+
+  // Handle metrics view
+  const handleViewMetrics = (item: CompletedInventoryItem) => {
+    if (item.completionMetrics) {
+      setSelectedMetrics(item.completionMetrics);
+      setSelectedMetricsUid(item.uid);
+      setMetricsDialogOpen(true);
+    }
+  };
+
+  // Handle component popup
+  const handleComponentsClick = (event: React.MouseEvent<HTMLElement>, uid: string) => {
+    setComponentPopupAnchorEl(event.currentTarget);
+    setComponentPopupStrapUid(uid);
+  };
+
+  const handleComponentPopupClose = () => {
+    setComponentPopupAnchorEl(null);
+    setComponentPopupStrapUid('');
   };
 
   return (
@@ -409,6 +517,40 @@ export const CompletedInventoryTable = () => {
           }
         />
       )}
+
+      {/* Sign-Out Dialog (Story 5.7) */}
+      <SignOutDialog
+        open={signOutDialogOpen}
+        onClose={() => {
+          setSignOutDialogOpen(false);
+          setSelectedItem(null);
+        }}
+        onSubmit={handleSignOutSubmit}
+        strapUid={selectedItem?.uid}
+        isLoading={isSigningOut}
+      />
+
+      {/* Completion Metrics Dialog */}
+      {selectedMetrics && (
+        <CompletionMetricsDialog
+          metrics={selectedMetrics}
+          strapUid={selectedMetricsUid}
+          open={metricsDialogOpen}
+          onClose={() => {
+            setMetricsDialogOpen(false);
+            setSelectedMetrics(null);
+            setSelectedMetricsUid('');
+          }}
+        />
+      )}
+
+      {/* Component Popup */}
+      <StrapComponentPopup
+        strapUid={componentPopupStrapUid}
+        anchorEl={componentPopupAnchorEl}
+        open={Boolean(componentPopupAnchorEl)}
+        onClose={handleComponentPopupClose}
+      />
     </Box>
   );
 };

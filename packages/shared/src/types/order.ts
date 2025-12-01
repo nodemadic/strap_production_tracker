@@ -186,3 +186,40 @@ export interface AvailableStrapsQuery {
   limit?: number;
   offset?: number;
 }
+
+// ============================================================================
+// Story 5.6: Kanban Enhancements - AC #9 (Demand-based Strap Queuing)
+// ============================================================================
+
+/** Demand information per workflow */
+export interface DemandByWorkflow {
+  workflowId: string;
+  workflowName: string;
+  productLine: string;
+  totalRequested: number;
+  currentlyAllocated: number;
+  availableFinished: number;
+  shortfall: number;
+}
+
+/** Response from GET /orders/unmet-demand */
+export interface UnmetOrderDemand {
+  demandByWorkflow: DemandByWorkflow[];
+  totalShortfall: number;
+  generatedAt: Date;
+}
+
+/** Request for POST /straps/batch-queue */
+export interface BatchQueueStrapsRequest {
+  workflowId: string;
+  quantity: number;
+  priority?: 'Normal' | 'High' | 'Urgent';
+  notes?: string;
+}
+
+/** Response from POST /straps/batch-queue */
+export interface BatchQueueStrapsResponse {
+  queuedCount: number;
+  strapUids: string[];
+  workflowName: string;
+}

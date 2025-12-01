@@ -37,11 +37,13 @@ import {
   ShoppingCart as AllocateIcon,
   FileDownload as ExportIcon,
   Refresh as RefreshIcon,
+  ExitToApp as SignOutIcon,
 } from '@mui/icons-material';
 import { format } from 'date-fns';
 import strapService from '@/services/api/strapService';
 import { FinishedStrap } from '@strap-tracker/shared/types';
 import CompletionMetricsDialog from '@/components/kanban/CompletionMetricsDialog';
+import SignOutDialog from '@/components/strap/SignOutDialog';
 
 /**
  * Finished Inventory View Component
@@ -64,6 +66,8 @@ export const FinishedInventory = () => {
   // Dialogs
   const [selectedStrap, setSelectedStrap] = useState<FinishedStrap | null>(null);
   const [showMetricsDialog, setShowMetricsDialog] = useState(false);
+  const [showSignOutDialog, setShowSignOutDialog] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   // Load finished inventory
   const loadInventory = async () => {
@@ -107,6 +111,28 @@ export const FinishedInventory = () => {
   const handleAllocateToOrder = (strap: FinishedStrap) => {
     // TODO: Implement order allocation flow
     console.log('Allocate to order:', strap.strapUid);
+  };
+
+  // Handle sign-out
+  const handleSignOutClick = (strap: FinishedStrap) => {
+    setSelectedStrap(strap);
+    setShowSignOutDialog(true);
+  };
+
+  const handleSignOutSubmit = async (reason: string, expectedReturnDate?: string) => {
+    if (!selectedStrap) return;
+
+    setIsSigningOut(true);
+    try {
+      await strapService.signOutStrap(selectedStrap.strapUid, { reason, expectedReturnDate });
+      setShowSignOutDialog(false);
+      setSelectedStrap(null);
+      await loadInventory(); // Refresh the list
+    } catch (err: any) {
+      setError(err.response?.data?.error?.message || 'Failed to sign out strap');
+    } finally {
+      setIsSigningOut(false);
+    }
   };
 
   // Handle export
@@ -217,6 +243,19 @@ export const FinishedInventory = () => {
           );
         }
 
+        if (strap.isSignedOut) {
+          return (
+            <Tooltip title={`Signed out: ${strap.signOutReason || 'No reason provided'}`}>
+              <Chip
+                icon={<SignOutIcon />}
+                label="Signed Out"
+                color="secondary"
+                size="small"
+              />
+            </Tooltip>
+          );
+        }
+
         if (strap.isAvailableForOrders) {
           return (
             <Chip
@@ -240,10 +279,11 @@ export const FinishedInventory = () => {
     {
       field: 'actions',
       headerName: 'Actions',
-      width: 150,
+      width: 180,
       sortable: false,
       renderCell: (params: GridRenderCellParams<FinishedStrap>) => {
         const strap = params.row;
+        const canSignOut = strap.isAvailableForOrders && !strap.quarantineReason && !strap.isSignedOut;
 
         return (
           <Stack direction="row" spacing={0.5}>
@@ -259,7 +299,20 @@ export const FinishedInventory = () => {
               </Tooltip>
             )}
 
-            {strap.isAvailableForOrders && !strap.quarantineReason && (
+            {canSignOut && (
+              <Tooltip title="Sign Out for Testing">
+                <IconButton
+                  size="small"
+                  onClick={() => handleSignOutClick(strap)}
+                  aria-label="Sign out strap"
+                  color="secondary"
+                >
+                  <SignOutIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+
+            {strap.isAvailableForOrders && !strap.quarantineReason && !strap.isSignedOut && (
               <Tooltip title="Allocate to Order">
                 <IconButton
                   size="small"
@@ -445,6 +498,18 @@ export const FinishedInventory = () => {
           }}
         />
       )}
+
+      {/* Sign-Out Dialog */}
+      <SignOutDialog
+        open={showSignOutDialog}
+        onClose={() => {
+          setShowSignOutDialog(false);
+          setSelectedStrap(null);
+        }}
+        onSubmit={handleSignOutSubmit}
+        strapUid={selectedStrap?.strapUid}
+        isLoading={isSigningOut}
+      />
     </Box>
   );
 };

@@ -10,6 +10,7 @@ import type {
   AllocationResult,
   AllocationHistoryEntry,
   AllocationStrategy,
+  UnmetOrderDemand,
 } from '@shared/types';
 
 /**
@@ -255,5 +256,18 @@ export const orderService = {
       `/orders/${orderId}/allocation-history`
     );
     return response.data.data;
+  },
+
+  // ============================================================================
+  // Story 5.6: Kanban Enhancements - Demand-based Strap Queuing (AC #9)
+  // ============================================================================
+
+  /**
+   * Get unmet order demand aggregated by workflow
+   * @returns Demand information grouped by workflow with shortfall calculations
+   */
+  async getUnmetDemand(): Promise<UnmetOrderDemand> {
+    const response = await apiClient.get<UnmetOrderDemand>('/orders/unmet-demand');
+    return response.data;
   },
 };

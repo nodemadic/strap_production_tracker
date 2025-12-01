@@ -389,12 +389,6 @@ export const StrapCard: React.FC<StrapCardProps> = ({
             )}
           </Stack>
 
-          {/* Assigned To */}
-          {strap.assignedTo && (
-            <Typography variant="caption" color="text.secondary" display="block" mt={1}>
-              Assigned: {strap.assignedTo}
-            </Typography>
-          )}
         </CardContent>
       </Card>
 

@@ -16,7 +16,7 @@ export const DashboardPage = () => {
       p: 3
     }}>
       <Typography variant="h4" gutterBottom>
-        Dashboard - Completed Inventory
+        Completed Straps
       </Typography>
       <Typography variant="body1" color="text.secondary" sx={{ mb: 3 }}>
         View all completed end products (straps that finished workflows)
