@@ -26,6 +26,7 @@ import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import SearchIcon from '@mui/icons-material/Search';
 import FactoryIcon from '@mui/icons-material/Factory';
 import LogoutIcon from '@mui/icons-material/Logout';
+import ExitToAppIcon from '@mui/icons-material/ExitToApp';
 import { useAuthStore } from '@/stores/authStore';
 import { authService } from '@/services/api/authService';
 import { DevBadge } from '@/components/common/DevBadge';
@@ -35,63 +36,70 @@ const DRAWER_WIDTH = 240;
 
 interface MenuItem {
   label: string;
-  path: string;
+  path?: string;
   icon: React.ReactNode;
   allowedRoles: UserRole[];
+  children?: MenuItem[];
 }
 
 const menuItems: MenuItem[] = [
   {
-    label: 'Dashboard',
+    label: 'Completed Straps',
     path: '/',
     icon: <DashboardIcon />,
     allowedRoles: ['Engineer', 'OrderManagement', 'Technician', 'Admin'],
+    children: [
+      {
+        label: 'Search Straps',
+        path: '/search',
+        icon: <SearchIcon />,
+        allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
+      },
+      {
+        label: 'Signed-Out Straps',
+        path: '/signed-out-straps',
+        icon: <ExitToAppIcon />,
+        allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
+      },
+    ],
   },
   {
     label: 'Production',
     path: '/production',
     icon: <ViewKanbanIcon />,
     allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
-  },
-  {
-    label: 'Components',
-    path: '/components',
-    icon: <CategoryIcon />,
-    allowedRoles: ['Engineer', 'Admin'],
-  },
-  {
-    label: 'PCB Flashing',
-    path: '/inventory/pcb-flashing',
-    icon: <FlashOnIcon />,
-    allowedRoles: ['Engineer', 'Admin'],
-  },
-  // Story 4.5.4: Removed "Workflows" menu item (AC #1)
-  // Users should access workflows through Production page or Workflow Library
-  {
-    label: 'Workflow Library',
-    path: '/workflows/library',
-    icon: <LibraryBooksIcon />,
-    allowedRoles: ['Engineer', 'Admin'],
-  },
-  // Story 5.4: Product Line Management - accessible to all authenticated users
-  {
-    label: 'Product Lines',
-    path: '/product-lines',
-    icon: <FactoryIcon />,
-    allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
+    children: [
+      {
+        label: 'Product Lines',
+        path: '/product-lines',
+        icon: <FactoryIcon />,
+        allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
+      },
+      {
+        label: 'Workflow Library',
+        path: '/workflows/library',
+        icon: <LibraryBooksIcon />,
+        allowedRoles: ['Engineer', 'Admin'],
+      },
+      {
+        label: 'Components',
+        path: '/components',
+        icon: <CategoryIcon />,
+        allowedRoles: ['Engineer', 'Admin'],
+      },
+      {
+        label: 'PCB Flashing',
+        path: '/inventory/pcb-flashing',
+        icon: <FlashOnIcon />,
+        allowedRoles: ['Engineer', 'Admin'],
+      },
+    ],
   },
   {
     label: 'Orders',
     path: '/orders',
     icon: <ShoppingCartIcon />,
     allowedRoles: ['OrderManagement', 'Admin'],
-  },
-  // Story 5.3: Advanced Component Search - accessible to all authenticated users
-  {
-    label: 'Search Straps',
-    path: '/search',
-    icon: <SearchIcon />,
-    allowedRoles: ['Technician', 'Engineer', 'OrderManagement', 'Admin'],
   },
 ];
 
@@ -114,8 +122,33 @@ export const MainLayout = () => {
   };
 
   // Filter menu items based on user role
-  const visibleMenuItems = menuItems.filter((item) =>
-    user ? item.allowedRoles.includes(user.role) : false
+  const filterByRole = (items: MenuItem[]): MenuItem[] => {
+    return items
+      .filter((item) => (user ? item.allowedRoles.includes(user.role) : false))
+      .map((item) => ({
+        ...item,
+        children: item.children ? filterByRole(item.children) : undefined,
+      }))
+      .filter((item) => !item.children || item.children.length > 0 || item.path);
+  };
+
+  const visibleMenuItems = filterByRole(menuItems);
+
+  const renderMenuItem = (item: MenuItem, nested = false) => (
+    <ListItem key={item.path || item.label} disablePadding>
+      <ListItemButton
+        onClick={() => item.path && handleNavigation(item.path)}
+        sx={{ pl: nested ? 4 : 2 }}
+      >
+        <ListItemIcon sx={{ minWidth: nested ? 36 : 40 }}>{item.icon}</ListItemIcon>
+        <ListItemText
+          primary={item.label}
+          primaryTypographyProps={{
+            fontSize: nested ? '0.875rem' : '1rem',
+          }}
+        />
+      </ListItemButton>
+    </ListItem>
   );
 
   const drawer = (
@@ -128,12 +161,10 @@ export const MainLayout = () => {
       <Divider />
       <List>
         {visibleMenuItems.map((item) => (
-          <ListItem key={item.path} disablePadding>
-            <ListItemButton onClick={() => handleNavigation(item.path)}>
-              <ListItemIcon>{item.icon}</ListItemIcon>
-              <ListItemText primary={item.label} />
-            </ListItemButton>
-          </ListItem>
+          <Box key={item.path || item.label}>
+            {renderMenuItem(item)}
+            {item.children?.map((child) => renderMenuItem(child, true))}
+          </Box>
         ))}
       </List>
     </Box>

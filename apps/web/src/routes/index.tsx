@@ -14,6 +14,7 @@ import { KanbanBoard } from '@/pages/Production/KanbanBoard';
 import { OrderList } from '@/pages/Orders/OrderList';
 import { OrderDetail } from '@/pages/Orders/OrderDetail';
 import { StrapSearchPage } from '@/pages/Search/StrapSearchPage';
+import { SignedOutStrapsPage } from '@/pages/SignedOutStraps';
 import { ProductLineList, ProductLineDetail, ProductLineCreate } from '@/pages/ProductLines';
 import { PlaceholderPage } from '@/components/common/PlaceholderPage';
 import { AuthGuard } from './guards/AuthGuard';
@@ -55,6 +56,8 @@ export const AppRouter = () => {
             <Route path="/inventory/compatibility" element={<CompatibilityPage />} />
             {/* Story 5.3: Advanced Component Search - accessible to all authenticated users */}
             <Route path="/search" element={<StrapSearchPage />} />
+            {/* Story 5.7: Signed-Out Straps Dashboard - accessible to all authenticated users */}
+            <Route path="/signed-out-straps" element={<SignedOutStrapsPage />} />
           </Route>
 
           {/* Workflow routes - Engineer/Admin only */}

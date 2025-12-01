@@ -8,6 +8,7 @@ import compatibilityRoutes from './compatibility.routes';
 import workflowRoutes from './workflow.routes';
 import strapRoutes from './strap.routes';
 import strapSearchRoutes from './strap-search.routes';
+import strapSignOutRoutes from './strap-sign-out.routes';
 import savedSearchRoutes from './saved-search.routes';
 import userRoutes from './user.routes';
 import productionRoutes from './production.routes';
@@ -26,6 +27,7 @@ router.use('/components', componentRoutes);
 router.use('/pcbs', pcbRoutes);
 router.use('/compatibility', compatibilityRoutes);
 router.use('/workflows', workflowRoutes);
+router.use('/straps', strapSignOutRoutes); // Story 5.7: Sign-out routes (must be before strapRoutes)
 router.use('/straps', strapRoutes);
 router.use('/straps/search', strapSearchRoutes);
 router.use('/saved-searches', savedSearchRoutes);

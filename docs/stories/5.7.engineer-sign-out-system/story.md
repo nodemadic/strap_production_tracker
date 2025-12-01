@@ -1,8 +1,5 @@
 # Story 5.7: Engineer Sign-Out System
 
-## Status
-Draft
-
 ## Story
 
 **As an** engineer,
