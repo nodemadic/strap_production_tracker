@@ -1,3 +1,10 @@
+/**
+ * KanbanFilters Component
+ * Story 5.6: Kanban Enhancements - AC #1 (Color Consistency)
+ *
+ * Updated to use centralized status colors for filter chips.
+ */
+
 import React from 'react';
 import {
   Box,
@@ -16,6 +23,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import ClearIcon from '@mui/icons-material/Clear';
 import type { KanbanFilters, StrapStatus, StrapPriority } from '@strap-tracker/shared/types';
+import { getStatusChipColor, getPriorityChipColor } from '../../utils/statusColors';
 
 interface KanbanFiltersProps {
   filters: KanbanFilters;
@@ -129,7 +137,12 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
             renderValue={(selected) => (
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                 {selected.map((value) => (
-                  <Chip key={value} label={value} size="small" />
+                  <Chip
+                    key={value}
+                    label={value}
+                    size="small"
+                    color={getStatusChipColor(value as StrapStatus)}
+                  />
                 ))}
               </Box>
             )}
@@ -152,7 +165,12 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
             renderValue={(selected) => (
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                 {selected.map((value) => (
-                  <Chip key={value} label={value} size="small" />
+                  <Chip
+                    key={value}
+                    label={value}
+                    size="small"
+                    color={getPriorityChipColor(value as StrapPriority)}
+                  />
                 ))}
               </Box>
             )}

@@ -9,7 +9,7 @@ import {
   Snackbar,
   Button,
 } from '@mui/material';
-import { Add as AddIcon } from '@mui/icons-material';
+import { Add as AddIcon, PlaylistAdd as QueueIcon } from '@mui/icons-material';
 import { useParams } from 'react-router-dom';
 import {
   DndContext,
@@ -28,6 +28,7 @@ import { PCBAssignmentDialog } from '../../components/production/PCBAssignmentDi
 import { PCBConflictDialog } from '../../components/production/PCBConflictDialog';
 import { ManualStrapEntryDialog } from '../../components/production/ManualStrapEntryDialog';
 import { BatchStrapCreateDialog } from '../../components/production/BatchStrapCreateDialog';
+import { AddToMeetOrdersDialog } from '../../components/kanban/AddToMeetOrdersDialog';
 import { useKanbanStore } from '../../stores/kanbanStore';
 import { useKanbanWebSocket } from '../../hooks/useKanbanWebSocket';
 import { useAuthStore } from '../../stores/authStore';
@@ -51,6 +52,9 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
 
   // Batch creation state (Story 4.2)
   const [batchDialogOpen, setBatchDialogOpen] = useState(false);
+
+  // Add to Meet Orders state (Story 5.6 AC #9)
+  const [addToMeetOrdersOpen, setAddToMeetOrdersOpen] = useState(false);
 
   // PCB Assignment state
   const [pcbAssignmentOpen, setPCBAssignmentOpen] = useState(false);
@@ -230,6 +234,16 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     setSaveNotification(true);
   };
 
+  // Add to Meet Orders handlers (Story 5.6 AC #9)
+  const handleAddToMeetOrdersSuccess = (result: { queuedCount: number; strapUids: string[]; workflowName: string }) => {
+    console.log(`Queued ${result.queuedCount} straps to meet order demand`);
+    // Reload kanban data to show new straps
+    if (workflowId) {
+      loadKanbanData(workflowId, filters);
+    }
+    setSaveNotification(true);
+  };
+
   if (isLoading) {
     return (
       <Box
@@ -340,6 +354,17 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
                     onClick={() => setBatchDialogOpen(true)}
                   >
                     Create Batch
+                  </Button>
+                )}
+                {/* Story 5.6 AC #9: Add to Meet Orders Button */}
+                {workflow && (
+                  <Button
+                    variant="outlined"
+                    color="secondary"
+                    startIcon={<QueueIcon />}
+                    onClick={() => setAddToMeetOrdersOpen(true)}
+                  >
+                    Add All to Meet Orders
                   </Button>
                 )}
                 {user?.id && <BoardSettingsMenu userId={user.id} />}
@@ -457,6 +482,17 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
         onClose={() => setBatchDialogOpen(false)}
         onSuccess={handleBatchSuccess}
       />
+
+      {/* Add to Meet Orders Dialog - Story 5.6 AC #9 */}
+      {workflow && workflowId && (
+        <AddToMeetOrdersDialog
+          open={addToMeetOrdersOpen}
+          workflowId={workflowId}
+          workflowName={workflow.name}
+          onClose={() => setAddToMeetOrdersOpen(false)}
+          onSuccess={handleAddToMeetOrdersSuccess}
+        />
+      )}
     </DndContext>
   );
 };

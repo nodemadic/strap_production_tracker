@@ -10,6 +10,8 @@ import { kanbanFiltersSchema, moveStrapSchema } from '../schemas/strap.schema';
 import {
   getKanbanData,
   moveStrapToStep,
+  getStrapComponents,
+  batchQueueStraps,
 } from '../services/strap.service';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -79,5 +81,64 @@ export async function moveStrapHandler(
     } else {
       next(error);
     }
+  }
+}
+
+/**
+ * GET /straps/:uid/components
+ * Story 5.6: Kanban Enhancements - AC #4
+ * Get component consumption details for a strap
+ */
+export async function getStrapComponentsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { uid } = req.params;
+
+    const componentData = await getStrapComponents(uid);
+
+    res.status(200).json(componentData);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /straps/batch-queue
+ * Story 5.6: Kanban Enhancements - AC #9
+ * Batch queue straps to meet order demand
+ */
+export async function batchQueueStrapsHandler(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const userId = (req as any).user?.id;
+
+    if (!userId) {
+      throw new AppError('User not authenticated', 401);
+    }
+
+    const { workflowId, quantity, priority, notes } = req.body;
+
+    if (!workflowId) {
+      throw new AppError('workflowId is required', 400);
+    }
+
+    if (!quantity || typeof quantity !== 'number') {
+      throw new AppError('quantity must be a number', 400);
+    }
+
+    const result = await batchQueueStraps(
+      { workflowId, quantity, priority, notes },
+      userId
+    );
+
+    res.status(201).json(result);
+  } catch (error) {
+    next(error);
   }
 }

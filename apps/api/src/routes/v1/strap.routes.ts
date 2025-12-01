@@ -9,6 +9,8 @@ import { authenticate, authorize } from '../../middleware/auth.middleware';
 import {
   getKanbanDataHandler,
   moveStrapHandler,
+  getStrapComponentsHandler,
+  batchQueueStrapsHandler,
   create,
   createBatchHandler,
   assignPCBHandler,
@@ -85,6 +87,20 @@ router.post(
 );
 
 /**
+ * POST /v1/straps/batch-queue
+ * Batch queue straps to meet order demand
+ * Story 5.6: Kanban Enhancements - AC #9
+ * Authorization: Technicians can queue straps to meet demand
+ * IMPORTANT: Must come BEFORE /:uid routes to avoid path conflicts
+ */
+router.post(
+  '/batch-queue',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'Admin']),
+  batchQueueStrapsHandler
+);
+
+/**
  * GET /v1/straps/finished
  * Get finished inventory with filtering
  * Story 4.5: Strap Completion and Inventory Entry - AC #3, #5
@@ -108,6 +124,20 @@ router.get(
   authenticate,
   authorize(['Technician', 'Engineer', 'OrderManagement', 'Admin']),
   getKanbanDataHandler
+);
+
+/**
+ * GET /v1/straps/:uid/components
+ * Get component consumption details for a strap
+ * Story 5.6: Kanban Enhancements - AC #4
+ * Authorization: All authenticated users can view
+ * IMPORTANT: Must come BEFORE /:uid/move to avoid path conflicts
+ */
+router.get(
+  '/:uid/components',
+  authenticate,
+  authorize(['Technician', 'Engineer', 'OrderManagement', 'Admin']),
+  getStrapComponentsHandler
 );
 
 /**

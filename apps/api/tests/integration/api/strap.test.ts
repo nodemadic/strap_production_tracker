@@ -1421,4 +1421,308 @@ describe('Strap/Kanban API', () => {
       expect(response.body.currentStepIndex).toBe(1);
     });
   });
+
+  // Story 5.6: Kanban Enhancements - GET /straps/:uid/components Tests
+  describe('GET /api/v1/straps/:uid/components - Story 5.6', () => {
+    let testComponent: any;
+    let testStrap: any;
+    let testWorkflowComp: any;
+    let testPCB: any;
+
+    beforeEach(async () => {
+      // Create test component
+      testComponent = await prisma.component.create({
+        data: {
+          sku: 'TEST-COMP-56',
+          name: 'Test Component for Story 5.6',
+          category: 'Other',
+          currentStock: 100,
+          reorderThreshold: 10,
+          unitOfMeasure: 'pcs',
+          unitCost: 5.0,
+          isActive: true,
+          createdBy: engineerUser.id,
+        },
+      });
+
+      // Create workflow with component requirements
+      testWorkflowComp = await prisma.workflow.create({
+        data: {
+          name: 'Test Component Workflow',
+          version: 1,
+          productLine: 'Respiration',
+          description: 'Test workflow for component popup',
+          isActive: true,
+          isDefault: false,
+          createdBy: engineerUser.id,
+          steps: [
+            {
+              id: 'step-1',
+              order: 0,
+              name: 'Assembly Step',
+              type: 'ResourceConsumption',
+              requiredComponents: [
+                {
+                  componentId: testComponent.id,
+                  quantity: 2,
+                  consumeOnComplete: true,
+                },
+              ],
+              estimatedDuration: 30,
+            },
+            {
+              id: 'step-2',
+              order: 1,
+              name: 'Testing Step',
+              type: 'QualityGate',
+              requiredComponents: [],
+              estimatedDuration: 15,
+            },
+          ],
+        },
+      });
+
+      // Create PCB for the test (serialNumber is Char(6))
+      testPCB = await prisma.pCB.create({
+        data: {
+          serialNumber: '560001',
+          componentId: testComponent.id,
+          status: 'InUse',
+          firmwareVersion: '1.0.0',
+          testStatus: 'Pass',
+          testResults: {},
+          history: [],
+          createdBy: engineerUser.id,
+        },
+      });
+
+      // Create test strap with consumed and pre-allocated components
+      testStrap = await prisma.strap.create({
+        data: {
+          uid: 'TEST-COMP-56-001',
+          workflowId: testWorkflowComp.id,
+          workflowVersion: testWorkflowComp.version,
+          currentStepIndex: 1,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflowComp,
+          pcbId: testPCB.id,
+          components: [
+            {
+              componentId: testComponent.id,
+              quantity: 2,
+              consumedAt: new Date(Date.now() - 3600000), // Consumed 1 hour ago
+            },
+          ],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(Date.now() - 7200000),
+              completedAt: new Date(Date.now() - 3600000),
+              completedBy: technicianUser.id,
+              notes: 'Assembly completed',
+            },
+            {
+              stepIndex: 1,
+              startedAt: new Date(Date.now() - 3600000),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(Date.now() - 7200000),
+          createdBy: technicianUser.id,
+        },
+      });
+
+      // Update PCB to reference strap
+      await prisma.pCB.update({
+        where: { id: testPCB.id },
+        data: { currentStrapId: testStrap.uid },
+      });
+    });
+
+    afterEach(async () => {
+      // Cleanup in FK-safe order
+      if (testPCB) {
+        await prisma.pCB.update({
+          where: { id: testPCB.id },
+          data: { currentStrapId: null },
+        }).catch(() => {});
+      }
+      if (testStrap) {
+        await prisma.strap.delete({ where: { uid: testStrap.uid } }).catch(() => {});
+      }
+      if (testPCB) {
+        await prisma.pCB.delete({ where: { id: testPCB.id } }).catch(() => {});
+      }
+      if (testWorkflowComp) {
+        await prisma.workflow.delete({ where: { id: testWorkflowComp.id } }).catch(() => {});
+      }
+      if (testComponent) {
+        await prisma.inventoryAdjustment.deleteMany({
+          where: { componentId: testComponent.id },
+        }).catch(() => {});
+        await prisma.component.delete({ where: { id: testComponent.id } }).catch(() => {});
+      }
+    });
+
+    it('should return component details for valid strap (AC #4)', async () => {
+      const response = await request(app)
+        .get(`/api/v1/straps/${testStrap.uid}/components`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(200);
+
+      expect(response.body).toMatchObject({
+        strapUid: testStrap.uid,
+        workflowName: 'Test Component Workflow',
+        currentStep: 'Testing Step',
+      });
+
+      // Verify consumed components
+      expect(response.body.consumed).toHaveLength(1);
+      expect(response.body.consumed[0]).toMatchObject({
+        componentName: 'Test Component for Story 5.6',
+        quantity: 2,
+        stepName: 'Assembly Step',
+      });
+      expect(response.body.consumed[0].consumedAt).toBeDefined();
+
+      // Verify PCB data
+      expect(response.body.pcb).toBeDefined();
+      expect(response.body.pcb.serialNumber).toBe('560001');
+      expect(response.body.pcb.status).toBe('InUse');
+    });
+
+    it('should return 404 for non-existent strap', async () => {
+      const response = await request(app)
+        .get('/api/v1/straps/INVALID-UID-999/components')
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(404);
+
+      expect(response.body.error.message).toContain('STRAP_NOT_FOUND');
+    });
+
+    it('should allow all roles to access (authorization test)', async () => {
+      // Technician
+      await request(app)
+        .get(`/api/v1/straps/${testStrap.uid}/components`)
+        .set('Authorization', `Bearer ${technicianToken}`)
+        .expect(200);
+
+      // Engineer
+      await request(app)
+        .get(`/api/v1/straps/${testStrap.uid}/components`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .expect(200);
+
+      // OrderManagement
+      await request(app)
+        .get(`/api/v1/straps/${testStrap.uid}/components`)
+        .set('Authorization', `Bearer ${orderMgmtToken}`)
+        .expect(200);
+
+      // Admin
+      await request(app)
+        .get(`/api/v1/straps/${testStrap.uid}/components`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+    });
+
+    it('should return 401 without authentication', async () => {
+      await request(app)
+        .get(`/api/v1/straps/${testStrap.uid}/components`)
+        .expect(401);
+    });
+
+    it('should handle strap without PCB', async () => {
+      // Create strap without PCB
+      const strapNoPCB = await prisma.strap.create({
+        data: {
+          uid: 'TEST-NO-PCB-001',
+          workflowId: testWorkflowComp.id,
+          workflowVersion: testWorkflowComp.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflowComp,
+          components: [],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+
+      try {
+        const response = await request(app)
+          .get(`/api/v1/straps/${strapNoPCB.uid}/components`)
+          .set('Authorization', `Bearer ${technicianToken}`)
+          .expect(200);
+
+        expect(response.body.strapUid).toBe(strapNoPCB.uid);
+        expect(response.body.pcb).toBeUndefined();
+      } finally {
+        await prisma.strap.delete({ where: { uid: strapNoPCB.uid } }).catch(() => {});
+      }
+    });
+
+    it('should return pre-allocated components for straps at first step', async () => {
+      // Create strap at step 0 with pre-allocated components (not consumed yet)
+      const strapPreAlloc = await prisma.strap.create({
+        data: {
+          uid: 'TEST-PREALLOC-001',
+          workflowId: testWorkflowComp.id,
+          workflowVersion: testWorkflowComp.version,
+          currentStepIndex: 0,
+          status: 'InProgress',
+          priority: 'Normal',
+          workflowSnapshot: testWorkflowComp,
+          components: [
+            {
+              componentId: testComponent.id,
+              quantity: 2,
+              consumedAt: null, // Pre-allocated, not consumed
+            },
+          ],
+          stepHistory: [
+            {
+              stepIndex: 0,
+              startedAt: new Date(),
+              completedAt: null,
+              completedBy: null,
+              notes: null,
+            },
+          ],
+          startedAt: new Date(),
+          createdBy: technicianUser.id,
+        },
+      });
+
+      try {
+        const response = await request(app)
+          .get(`/api/v1/straps/${strapPreAlloc.uid}/components`)
+          .set('Authorization', `Bearer ${technicianToken}`)
+          .expect(200);
+
+        expect(response.body.strapUid).toBe(strapPreAlloc.uid);
+        expect(response.body.consumed).toHaveLength(0);
+        expect(response.body.preAllocated).toHaveLength(1);
+        expect(response.body.preAllocated[0]).toMatchObject({
+          componentName: 'Test Component for Story 5.6',
+          quantity: 2,
+          stepName: 'Assembly Step',
+        });
+      } finally {
+        await prisma.strap.delete({ where: { uid: strapPreAlloc.uid } }).catch(() => {});
+      }
+    });
+  });
 });

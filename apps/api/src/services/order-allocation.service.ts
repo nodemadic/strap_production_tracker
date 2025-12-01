@@ -104,6 +104,12 @@ export class OrderAllocationService {
         path: ['productLine'],
         equals: lineItem.productType,
       },
+      // Story 5.7: Filter via finishedStrap relation to exclude signed-out and quarantined straps
+      finishedStrap: {
+        isAvailableForOrders: true,
+        isSignedOut: false,
+        quarantineReason: null,
+      },
     };
 
     // Size match (if specified in specifications)

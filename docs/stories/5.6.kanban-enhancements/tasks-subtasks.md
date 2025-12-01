@@ -143,3 +143,115 @@
 - [ ] 9.7 Manual test color consistency (AC: 2)
   - [ ] 9.7.1 Kanban card colors match filter colors
   - [ ] 9.7.2 Status badges use same colors throughout app
+
+## Task 10: Add Workflow Display to StrapCard (AC: 8)
+
+- [ ] 10.1 Modify `apps/web/src/components/kanban/StrapCard.tsx`
+  - [ ] 10.1.1 Access workflow name from `strap.workflowSnapshot.name` or via workflow relation
+  - [ ] 10.1.2 Add workflow name display below strap UID (smaller font, muted color)
+  - [ ] 10.1.3 Truncate long workflow names with ellipsis (max ~20 chars)
+  - [ ] 10.1.4 Add tooltip showing full workflow name on hover
+- [ ] 10.2 Verify workflow name displays correctly for all straps
+- [ ] 10.3 Test responsive behavior (card width variations)
+
+## Task 11: Implement Unmet Order Demand API (AC: 9)
+
+**Backend endpoint to calculate straps needed to fulfill confirmed orders**
+
+- [ ] 11.1 Add `getUnmetOrderDemand()` service method to `apps/api/src/services/order.service.ts`
+  - [ ] 11.1.1 Query all orders with status IN ('Confirmed', 'InProduction')
+  - [ ] 11.1.2 For each order item, calculate: `needed = quantity - allocatedQuantity`
+  - [ ] 11.1.3 Group demand by (productLine, size, workflowId)
+  - [ ] 11.1.4 For each group, subtract count of unallocated Complete straps matching criteria
+  - [ ] 11.1.5 Return array of { productLineId, size, workflowId, workflowName, demandCount }
+  - [ ] 11.1.6 Only include entries where demandCount > 0
+- [ ] 11.2 Add `getUnmetOrderDemandHandler` to `apps/api/src/controllers/order.controller.ts`
+  - [ ] 11.2.1 Call orderService.getUnmetOrderDemand()
+  - [ ] 11.2.2 Return 200 OK with demand array
+- [ ] 11.3 Add route to `apps/api/src/routes/v1/order.routes.ts`
+  - [ ] 11.3.1 GET /orders/unmet-demand
+  - [ ] 11.3.2 Apply authenticate middleware
+  - [ ] 11.3.3 Apply authorize middleware (Technician, Engineer, OrderManagement, Admin)
+- [ ] 11.4 Add integration tests to `apps/api/tests/integration/api/order.test.ts`
+  - [ ] 11.4.1 Test with no orders (returns empty array)
+  - [ ] 11.4.2 Test with fully allocated orders (returns empty array)
+  - [ ] 11.4.3 Test with partially allocated orders (returns correct demand)
+  - [ ] 11.4.4 Test that completed unallocated straps reduce demand count
+  - [ ] 11.4.5 Test grouping by productLine + size + workflow
+
+## Task 12: Implement Batch Queue Straps API (AC: 9)
+
+**Backend endpoint to queue multiple straps based on demand**
+
+- [ ] 12.1 Add `batchQueueStraps(items: QueueStrapItem[])` service method to `apps/api/src/services/strap.service.ts`
+  - [ ] 12.1.1 Accept array of { productLineId, size, workflowId, count }
+  - [ ] 12.1.2 Validate each workflow exists and is Published
+  - [ ] 12.1.3 Validate productLine exists and is active
+  - [ ] 12.1.4 Create straps in batch using Prisma createMany or transaction
+  - [ ] 12.1.5 Generate UIDs using existing UID generation logic
+  - [ ] 12.1.6 Set initial status to 'Queued'
+  - [ ] 12.1.7 Return array of created strap UIDs
+- [ ] 12.2 Add `batchQueueStrapsHandler` to `apps/api/src/controllers/strap.controller.ts`
+  - [ ] 12.2.1 Validate request body with Zod schema
+  - [ ] 12.2.2 Call strapService.batchQueueStraps()
+  - [ ] 12.2.3 Return 201 Created with { createdCount, strapUids }
+- [ ] 12.3 Add Zod schema to `apps/api/src/schemas/strap.schema.ts`
+  - [ ] 12.3.1 BatchQueueStrapsRequest: array of { productLineId, size, workflowId, count }
+  - [ ] 12.3.2 Validate count > 0 and <= 100 (prevent abuse)
+- [ ] 12.4 Add route to `apps/api/src/routes/v1/strap.routes.ts`
+  - [ ] 12.4.1 POST /straps/batch-queue
+  - [ ] 12.4.2 Apply authenticate middleware
+  - [ ] 12.4.3 Apply authorize middleware (Technician, Engineer, Admin) - NOT OrderManagement
+- [ ] 12.5 Add integration tests
+  - [ ] 12.5.1 Test successful batch creation
+  - [ ] 12.5.2 Test validation errors (invalid workflowId, invalid productLine)
+  - [ ] 12.5.3 Test authorization (OrderManagement should be denied)
+  - [ ] 12.5.4 Test count limits (reject > 100 per item)
+
+## Task 13: Add "Add All to Meet Orders" Button to Kanban (AC: 9)
+
+**Frontend implementation of demand-based strap queuing**
+
+- [ ] 13.1 Add types to shared package `packages/shared/src/types/order.ts`
+  - [ ] 13.1.1 UnmetDemandItem: { productLineId, productLineName, size, workflowId, workflowName, demandCount }
+  - [ ] 13.1.2 BatchQueueRequest: { items: { productLineId, size, workflowId, count }[] }
+  - [ ] 13.1.3 BatchQueueResponse: { createdCount, strapUids }
+  - [ ] 13.1.4 Export from index.ts and rebuild shared package
+- [ ] 13.2 Add API methods to `apps/web/src/services/api/orderService.ts`
+  - [ ] 13.2.1 getUnmetOrderDemand(): Promise<UnmetDemandItem[]>
+  - [ ] 13.2.2 Add to strapService: batchQueueStraps(request): Promise<BatchQueueResponse>
+- [ ] 13.3 Create `apps/web/src/components/kanban/AddToMeetOrdersDialog.tsx`
+  - [ ] 13.3.1 Fetch unmet demand on dialog open using TanStack Query
+  - [ ] 13.3.2 Display table: Product Line | Size | Workflow | Straps to Queue
+  - [ ] 13.3.3 Show total count at bottom
+  - [ ] 13.3.4 Allow user to modify counts (optional enhancement)
+  - [ ] 13.3.5 Confirm button calls batchQueueStraps API
+  - [ ] 13.3.6 Show success/error notification
+  - [ ] 13.3.7 Invalidate kanban queries on success to refresh board
+- [ ] 13.4 Add button to Kanban page `apps/web/src/pages/Kanban/KanbanPage.tsx`
+  - [ ] 13.4.1 Add "Add All to Meet Orders" button in toolbar/header area
+  - [ ] 13.4.2 Button opens AddToMeetOrdersDialog
+  - [ ] 13.4.3 Disable button if user lacks permission (check role)
+  - [ ] 13.4.4 Show badge with total unmet demand count (optional enhancement)
+- [ ] 13.5 Manual testing
+  - [ ] 13.5.1 Verify button appears for authorized roles
+  - [ ] 13.5.2 Verify dialog shows correct demand calculation
+  - [ ] 13.5.3 Verify straps are created with correct workflow/size
+  - [ ] 13.5.4 Verify kanban board refreshes after creation
+  - [ ] 13.5.5 Verify edge case: no unmet demand shows appropriate message
+
+## Task 14: Manual Testing for AC 8-9
+
+- [ ] 14.1 Test workflow display on cards (AC: 8)
+  - [ ] 14.1.1 Cards show workflow name
+  - [ ] 14.1.2 Long workflow names truncate with tooltip
+  - [ ] 14.1.3 Different workflows display distinctly
+- [ ] 14.2 Test "Add All to Meet Orders" button (AC: 9)
+  - [ ] 14.2.1 Button visible on Kanban page
+  - [ ] 14.2.2 Dialog shows demand breakdown by product/size/workflow
+  - [ ] 14.2.3 Calculation matches: (ordered - allocated) - unallocated_complete
+  - [ ] 14.2.4 Confirm creates correct number of straps
+  - [ ] 14.2.5 Created straps appear in Queued column
+  - [ ] 14.2.6 Test with no orders (should show "No unmet demand")
+  - [ ] 14.2.7 Test with fully allocated orders (should show "No unmet demand")
+  - [ ] 14.2.8 Test example scenario: 7 complete, 10 ordered, 5 allocated → queues 5

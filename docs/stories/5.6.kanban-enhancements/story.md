@@ -39,6 +39,9 @@ These enhancements improve at-a-glance understanding of production status and en
 
 - Story 4.1: Kanban Board Interface (existing kanban implementation)
 - Story 4.4: Production Step Execution (component consumption tracking)
+- Story 5.1: Order Entry and Management (order data model for AC 9)
+- Story 5.2: Inventory Allocation to Orders (allocation tracking for AC 9)
+- Story 5.4: Product Line Management (product line entity for AC 9)
 
 ## Out of Scope
 
@@ -54,3 +57,4 @@ These enhancements improve at-a-glance understanding of production status and en
 | 2025-11-29 | 0.1 | Initial story draft | Bob (SM Agent) |
 | 2025-11-30 | 0.2 | PO validation corrections - fixed API endpoint hallucination, added backend implementation specs, reordered tasks, enhanced dev notes | Sarah (PO Agent) |
 | 2025-11-30 | 0.3 | Added AC 8 (workflow display on cards) and AC 9 (Add All to Meet Orders button) per PO request | Bob (SM Agent) |
+| 2025-11-30 | 0.4 | Added Tasks 10-14 for AC 8-9, API specifications, business logic, updated dependencies | Bob (SM Agent) |

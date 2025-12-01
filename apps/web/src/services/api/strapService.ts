@@ -21,6 +21,14 @@ import {
   BulkScrapResult,
   UnscrapStrapRequest,
   StrapStatus,
+  StrapComponentsResponse,
+  BatchQueueStrapsRequest,
+  BatchQueueStrapsResponse,
+  SignOutStrapRequest,
+  SignInStrapRequest,
+  SignedOutStrapListItem,
+  SignedOutStrapsFilter,
+  StrapSignOutLog,
 } from '@shared/types';
 
 /**
@@ -273,6 +281,92 @@ export async function changeStatus(
   return response.data;
 }
 
+/**
+ * Story 5.6: Get strap component consumption details
+ * AC #4 - Shows consumed and pre-allocated components in popup
+ */
+export async function getComponents(uid: string): Promise<StrapComponentsResponse> {
+  const response = await apiClient.get<StrapComponentsResponse>(
+    `/straps/${uid}/components`
+  );
+  return response.data;
+}
+
+/**
+ * Story 5.6: Batch queue straps to meet order demand
+ * AC #9 - "Add All to Meet Orders" functionality
+ */
+export async function batchQueueStraps(
+  request: BatchQueueStrapsRequest
+): Promise<BatchQueueStrapsResponse> {
+  const response = await apiClient.post<BatchQueueStrapsResponse>(
+    '/straps/batch-queue',
+    request
+  );
+  return response.data;
+}
+
+/**
+ * Story 5.7: Sign out a strap for engineer borrowing
+ * AC #1, #2
+ */
+export async function signOutStrap(
+  uid: string,
+  data: SignOutStrapRequest
+): Promise<FinishedStrap> {
+  const response = await apiClient.post<{ data: FinishedStrap }>(
+    `/straps/${uid}/sign-out`,
+    data
+  );
+  return response.data.data;
+}
+
+/**
+ * Story 5.7: Sign in a previously signed-out strap
+ * AC #4, #5
+ */
+export async function signInStrap(
+  uid: string,
+  data?: SignInStrapRequest
+): Promise<FinishedStrap> {
+  const response = await apiClient.post<{ data: FinishedStrap }>(
+    `/straps/${uid}/sign-in`,
+    data || {}
+  );
+  return response.data.data;
+}
+
+/**
+ * Story 5.7: Get list of signed-out straps
+ * AC #7, #8
+ */
+export async function getSignedOutStraps(
+  filters?: SignedOutStrapsFilter
+): Promise<{
+  items: SignedOutStrapListItem[];
+  pagination: { total: number; page: number; limit: number; totalPages: number };
+}> {
+  const response = await apiClient.get<{
+    data: SignedOutStrapListItem[];
+    pagination: { total: number; page: number; limit: number; totalPages: number };
+  }>('/straps/signed-out', { params: filters });
+  return {
+    items: response.data.data,
+    pagination: response.data.pagination,
+  };
+}
+
+/**
+ * Story 5.7: Get sign-out history for a specific strap
+ * AC #6
+ */
+export async function getSignOutHistory(uid: string): Promise<StrapSignOutLog[]> {
+  const response = await apiClient.get<{ data: StrapSignOutLog[] }>(
+    `/straps/${uid}/sign-out-history`
+  );
+  return response.data.data;
+}
+
 const strapService = {
   create,
   createBatch,
@@ -290,6 +384,12 @@ const strapService = {
   quarantineStrap,
   getFinishedInventory,
   changeStatus,
+  getComponents,
+  batchQueueStraps,
+  signOutStrap,
+  signInStrap,
+  getSignedOutStraps,
+  getSignOutHistory,
 };
 
 export default strapService;

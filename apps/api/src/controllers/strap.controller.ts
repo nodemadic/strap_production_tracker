@@ -15,6 +15,8 @@
 export {
   getKanbanDataHandler,
   moveStrapHandler,
+  getStrapComponentsHandler,
+  batchQueueStrapsHandler,
 } from './strap-kanban.controller';
 
 // Creation Operations

@@ -299,3 +299,95 @@ export interface BulkScrapResult {
 export interface UnscrapStrapRequest {
   reason: string;
 }
+
+// Story 5.6: Kanban Enhancements - Component Popup Types (AC #4)
+
+/** Consumed component in a strap */
+export interface ConsumedComponent {
+  componentName: string;
+  quantity: number;
+  consumedAt: Date;
+  stepName: string;
+}
+
+/** Pre-allocated component in a strap (not yet consumed) */
+export interface PreAllocatedComponent {
+  componentName: string;
+  quantity: number;
+  stepName: string;
+}
+
+/** Response from GET /api/v1/straps/:uid/components */
+export interface StrapComponentsResponse {
+  strapUid: string;
+  workflowName: string;
+  currentStep: string;
+  pcb?: {
+    serialNumber: string;
+    status: string;
+    assignedAt: Date;
+  };
+  consumed: ConsumedComponent[];
+  preAllocated: PreAllocatedComponent[];
+}
+
+// Story 5.7: Engineer Sign-Out System Types
+
+/** Request body for POST /api/v1/straps/:uid/sign-out */
+export interface SignOutStrapRequest {
+  reason: string;
+  expectedReturnDate?: string;
+}
+
+/** Request body for POST /api/v1/straps/:uid/sign-in */
+export interface SignInStrapRequest {
+  notes?: string;
+}
+
+/** Sign-out/sign-in log entry type */
+export interface StrapSignOutLog {
+  id: string;
+  strapUid: string;
+  action: 'SIGN_OUT' | 'SIGN_IN';
+  performedBy: string;
+  performedAt: string;
+  reason?: string;
+  expectedReturn?: string;
+  notes?: string;
+  user: {
+    id: string;
+    name: string;
+    email: string;
+  };
+}
+
+/** List item type for signed-out straps dashboard */
+export interface SignedOutStrapListItem {
+  strapUid: string;
+  signedOutBy: string;
+  signedOutAt: string;
+  signOutReason: string;
+  expectedReturnDate?: string;
+  borrower: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  strap: {
+    uid: string;
+    serialNumber?: string;
+    productLine?: {
+      id: string;
+      name: string;
+    };
+  };
+}
+
+/** Query parameters for GET /api/v1/straps/signed-out */
+export interface SignedOutStrapsFilter {
+  engineerId?: string;
+  fromDate?: string;
+  toDate?: string;
+  page?: number;
+  limit?: number;
+}

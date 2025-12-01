@@ -546,3 +546,447 @@ All roles can view strap component details.
 - `STRAP_NOT_FOUND` - 404 error when strap UID doesn't exist
 - Network errors handled by TanStack Query error states in popup
 - Focus management edge cases (popup close/reopen)
+
+---
+
+## AC 8: Workflow Display on Cards
+
+### Implementation Details
+
+**Data Source:**
+The workflow name is available from the strap's `workflowSnapshot` field which contains a frozen copy of the workflow at the time the strap was created.
+
+```typescript
+// Access pattern in StrapCard.tsx
+const workflowName = (strap.workflowSnapshot as { name: string }).name;
+```
+
+**UI Specification:**
+- Display workflow name below the strap UID
+- Use smaller font size (0.75rem / 12px) with muted color (gray-500)
+- Truncate with ellipsis if > 20 characters
+- Add MUI Tooltip for full name on hover
+
+**Example Card Layout:**
+```
+┌─────────────────────────────┐
+│ RESP-2024-0042         [⋮] │
+│ Respiration v2.1           │  ← Workflow name (new)
+│ Size: M                    │
+│ ┌─────┐ [PCB: 000123]     │
+│ │ ◉ │ InProgress          │
+│ └─────┘                    │
+└─────────────────────────────┘
+```
+
+---
+
+## AC 9: Add All to Meet Orders Button
+
+### Business Logic Specification
+
+**Demand Calculation Formula:**
+
+For each unique combination of (productLine, size, workflowId):
+
+```
+unmetDemand = totalOrderedQuantity - totalAllocatedQuantity - unallocatedCompletedStraps
+```
+
+Where:
+- `totalOrderedQuantity` = Sum of `quantity` from all OrderItems matching this combination across Confirmed/InProduction orders
+- `totalAllocatedQuantity` = Sum of `allocatedQuantity` from those same OrderItems
+- `unallocatedCompletedStraps` = Count of straps WHERE status='Complete' AND orderId IS NULL AND matches (productLine, size, workflowId)
+
+**Order Status Filter:**
+Only consider orders with status IN ('Confirmed', 'InProduction'). Exclude:
+- Draft (not yet confirmed)
+- Fulfilled/ReadyToShip/Shipped/Delivered (already handled)
+- Cancelled
+
+**Workflow Version Resolution:**
+When calculating demand, the workflow to queue straps for is determined by:
+1. If OrderItem.workflowVersionMode = 'specific' → Use OrderItem.workflowVersionRequired
+2. If OrderItem.workflowVersionMode = 'inherit' → Use Order.workflowVersionDefault
+3. If OrderItem.workflowVersionMode = 'any' OR no constraint → Use the default Published workflow for that productLine
+
+**Example Calculation:**
+
+```
+Given:
+- Order A (Confirmed): 10x M Respiration straps (workflowId: wf-123)
+  - 5 already allocated (allocatedQuantity = 5)
+
+- Order B (InProduction): 8x M Respiration straps (workflowId: wf-123)
+  - 3 already allocated (allocatedQuantity = 3)
+
+- Completed unallocated straps matching (Respiration, M, wf-123): 7
+
+Calculation:
+  totalOrdered = 10 + 8 = 18
+  totalAllocated = 5 + 3 = 8
+  unallocatedComplete = 7
+
+  unmetDemand = 18 - 8 - 7 = 3 straps to queue
+```
+
+---
+
+### API Specifications for AC 9
+
+#### GET /api/v1/orders/unmet-demand
+
+**Purpose:** Calculate unmet order demand for strap production
+
+**Authorization:** All authenticated users (Technician, Engineer, OrderManagement, Admin)
+
+**Response Format:**
+```json
+{
+  "items": [
+    {
+      "productLineId": "pl-uuid-1",
+      "productLineName": "Respiration",
+      "productLineCode": "RESP",
+      "size": "M",
+      "workflowId": "wf-uuid-1",
+      "workflowName": "Respiration Workflow v2",
+      "demandCount": 5
+    },
+    {
+      "productLineId": "pl-uuid-1",
+      "productLineName": "Respiration",
+      "productLineCode": "RESP",
+      "size": "L",
+      "workflowId": "wf-uuid-1",
+      "workflowName": "Respiration Workflow v2",
+      "demandCount": 3
+    }
+  ],
+  "totalDemand": 8
+}
+```
+
+**Service Implementation:**
+```typescript
+// apps/api/src/services/order.service.ts
+
+interface UnmetDemandItem {
+  productLineId: string;
+  productLineName: string;
+  productLineCode: string;
+  size: string;
+  workflowId: string;
+  workflowName: string;
+  demandCount: number;
+}
+
+async getUnmetOrderDemand(): Promise<{ items: UnmetDemandItem[]; totalDemand: number }> {
+  // Step 1: Get all active orders with their items
+  const orders = await prisma.order.findMany({
+    where: {
+      status: { in: ['Confirmed', 'InProduction'] }
+    },
+    select: {
+      id: true,
+      items: true,
+      workflowVersionDefault: true
+    }
+  });
+
+  // Step 2: Aggregate demand by (productLine, size, workflowId)
+  const demandMap = new Map<string, {
+    productLineId: string;
+    productLineName: string;
+    productLineCode: string;
+    size: string;
+    workflowId: string;
+    workflowName: string;
+    neededCount: number;
+  }>();
+
+  for (const order of orders) {
+    const items = order.items as OrderItem[];
+    for (const item of items) {
+      const needed = item.quantity - (item.allocatedQuantity || 0);
+      if (needed <= 0) continue;
+
+      // Resolve workflow
+      const workflowId = resolveWorkflowId(order, item);
+      const workflow = await getWorkflowWithProductLine(workflowId);
+
+      const key = `${workflow.productLineId}:${item.strapSize}:${workflowId}`;
+      const existing = demandMap.get(key);
+
+      if (existing) {
+        existing.neededCount += needed;
+      } else {
+        demandMap.set(key, {
+          productLineId: workflow.productLineId,
+          productLineName: workflow.productLine.name,
+          productLineCode: workflow.productLine.code,
+          size: item.strapSize,
+          workflowId: workflowId,
+          workflowName: workflow.name,
+          neededCount: needed
+        });
+      }
+    }
+  }
+
+  // Step 3: Subtract unallocated completed straps
+  const items: UnmetDemandItem[] = [];
+
+  for (const [key, demand] of demandMap) {
+    const unallocatedComplete = await prisma.strap.count({
+      where: {
+        status: 'Complete',
+        orderId: null,
+        workflowId: demand.workflowId,
+        size: demand.size,
+        workflowSnapshot: {
+          path: ['productLine'],
+          equals: demand.productLineName
+        }
+      }
+    });
+
+    const demandCount = demand.neededCount - unallocatedComplete;
+    if (demandCount > 0) {
+      items.push({
+        productLineId: demand.productLineId,
+        productLineName: demand.productLineName,
+        productLineCode: demand.productLineCode,
+        size: demand.size,
+        workflowId: demand.workflowId,
+        workflowName: demand.workflowName,
+        demandCount
+      });
+    }
+  }
+
+  return {
+    items,
+    totalDemand: items.reduce((sum, item) => sum + item.demandCount, 0)
+  };
+}
+```
+
+---
+
+#### POST /api/v1/straps/batch-queue
+
+**Purpose:** Create multiple straps in Queued status based on demand
+
+**Authorization:** Technician, Engineer, Admin (NOT OrderManagement - they manage orders, not production)
+
+**Request Body:**
+```json
+{
+  "items": [
+    {
+      "productLineId": "pl-uuid-1",
+      "size": "M",
+      "workflowId": "wf-uuid-1",
+      "count": 5
+    },
+    {
+      "productLineId": "pl-uuid-1",
+      "size": "L",
+      "workflowId": "wf-uuid-1",
+      "count": 3
+    }
+  ]
+}
+```
+
+**Validation Rules:**
+- `count` must be > 0 and <= 100 per item
+- `workflowId` must reference a Published workflow
+- `productLineId` must reference an active ProductLine
+- `size` must be valid for the ProductLine's sizeOption
+
+**Response Format:**
+```json
+{
+  "createdCount": 8,
+  "strapUids": [
+    "RESP-2024-0043",
+    "RESP-2024-0044",
+    "RESP-2024-0045",
+    "RESP-2024-0046",
+    "RESP-2024-0047",
+    "RESP-2024-0048",
+    "RESP-2024-0049",
+    "RESP-2024-0050"
+  ]
+}
+```
+
+**Error Responses:**
+- `400 VALIDATION_ERROR` - Invalid request body
+- `400 WORKFLOW_NOT_PUBLISHED` - Workflow is not in Published status
+- `400 PRODUCT_LINE_NOT_ACTIVE` - ProductLine is not active
+- `400 INVALID_SIZE` - Size not valid for ProductLine
+- `403 FORBIDDEN` - User lacks permission
+
+**Service Implementation Pattern:**
+```typescript
+// apps/api/src/services/strap.service.ts
+
+interface QueueStrapItem {
+  productLineId: string;
+  size: string;
+  workflowId: string;
+  count: number;
+}
+
+async batchQueueStraps(
+  items: QueueStrapItem[],
+  userId: string
+): Promise<{ createdCount: number; strapUids: string[] }> {
+  const strapUids: string[] = [];
+
+  await prisma.$transaction(async (tx) => {
+    for (const item of items) {
+      // Validate workflow
+      const workflow = await tx.workflow.findUnique({
+        where: { id: item.workflowId },
+        include: { productLine: true }
+      });
+
+      if (!workflow || workflow.status !== 'Published') {
+        throw new BadRequestError('WORKFLOW_NOT_PUBLISHED',
+          `Workflow ${item.workflowId} is not published`);
+      }
+
+      if (!workflow.productLine.isActive) {
+        throw new BadRequestError('PRODUCT_LINE_NOT_ACTIVE',
+          `Product line ${workflow.productLine.name} is not active`);
+      }
+
+      // Create straps
+      for (let i = 0; i < item.count; i++) {
+        const uid = await generateStrapUid(tx, workflow.productLine.code);
+
+        const strap = await tx.strap.create({
+          data: {
+            uid,
+            workflowId: item.workflowId,
+            workflowVersion: workflow.version,
+            workflowSnapshot: workflow, // Freeze workflow state
+            size: item.size,
+            status: 'Queued',
+            priority: 'Normal',
+            currentStepIndex: 0,
+            createdBy: userId,
+            startedAt: new Date(),
+            components: [],
+            stepHistory: []
+          }
+        });
+
+        strapUids.push(strap.uid);
+      }
+    }
+  });
+
+  return {
+    createdCount: strapUids.length,
+    strapUids
+  };
+}
+```
+
+---
+
+### Frontend Component Specifications for AC 9
+
+#### AddToMeetOrdersDialog Component
+
+**File:** `apps/web/src/components/kanban/AddToMeetOrdersDialog.tsx`
+
+**Props:**
+```typescript
+interface AddToMeetOrdersDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onSuccess?: () => void; // Callback to refresh kanban
+}
+```
+
+**UI Layout:**
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Add Straps to Meet Orders                              [X]  │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│ The following straps are needed to fulfill confirmed orders:│
+│                                                             │
+│ ┌─────────────┬──────┬─────────────────────┬───────────┐   │
+│ │ Product Line│ Size │ Workflow            │ To Queue  │   │
+│ ├─────────────┼──────┼─────────────────────┼───────────┤   │
+│ │ Respiration │ M    │ Respiration v2.1    │ 5         │   │
+│ │ Respiration │ L    │ Respiration v2.1    │ 3         │   │
+│ │ Blast       │ M    │ Blast Standard v1   │ 2         │   │
+│ └─────────────┴──────┴─────────────────────┴───────────┘   │
+│                                                             │
+│                                    Total: 10 straps         │
+│                                                             │
+├─────────────────────────────────────────────────────────────┤
+│                              [Cancel]  [Queue 10 Straps]    │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**Empty State:**
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Add Straps to Meet Orders                              [X]  │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│         ✓ All confirmed orders are fulfilled!               │
+│                                                             │
+│    There are no additional straps needed at this time.      │
+│                                                             │
+├─────────────────────────────────────────────────────────────┤
+│                                                    [Close]  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+**State Management:**
+- Use TanStack Query to fetch unmet demand on dialog open
+- Use mutation for batch queue action
+- Invalidate `['straps']` and `['kanban']` queries on success
+
+---
+
+### File Locations for AC 8-9
+
+| File Path | Action | Description |
+|-----------|--------|-------------|
+| `apps/web/src/components/kanban/StrapCard.tsx` | Modify | Add workflow name display (AC 8) |
+| `apps/api/src/services/order.service.ts` | Modify | Add `getUnmetOrderDemand()` method |
+| `apps/api/src/controllers/order.controller.ts` | Modify | Add handler for unmet demand endpoint |
+| `apps/api/src/routes/v1/order.routes.ts` | Modify | Add GET /orders/unmet-demand route |
+| `apps/api/src/services/strap.service.ts` | Modify | Add `batchQueueStraps()` method |
+| `apps/api/src/controllers/strap.controller.ts` | Modify | Add handler for batch queue endpoint |
+| `apps/api/src/routes/v1/strap.routes.ts` | Modify | Add POST /straps/batch-queue route |
+| `apps/api/src/schemas/strap.schema.ts` | Modify | Add BatchQueueStrapsRequest schema |
+| `packages/shared/src/types/order.ts` | Modify | Add UnmetDemandItem, BatchQueueRequest/Response types |
+| `apps/web/src/services/api/orderService.ts` | Modify | Add getUnmetOrderDemand() method |
+| `apps/web/src/services/api/strapService.ts` | Modify | Add batchQueueStraps() method |
+| `apps/web/src/components/kanban/AddToMeetOrdersDialog.tsx` | Create | Dialog for demand review and confirmation |
+| `apps/web/src/pages/Kanban/KanbanPage.tsx` | Modify | Add "Add All to Meet Orders" button |
+| `apps/api/tests/integration/api/order.test.ts` | Modify | Add tests for unmet demand endpoint |
+| `apps/api/tests/integration/api/strap.test.ts` | Modify | Add tests for batch queue endpoint |
+
+---
+
+### Authorization Matrix for AC 9
+
+| Endpoint | Technician | Engineer | OrderManagement | Admin |
+|----------|------------|----------|-----------------|-------|
+| GET /orders/unmet-demand | Yes | Yes | Yes | Yes |
+| POST /straps/batch-queue | Yes | Yes | No | Yes |
+
+**Rationale:** OrderManagement role manages orders and allocations but does not create production items. Technicians and Engineers who work on production can queue straps.

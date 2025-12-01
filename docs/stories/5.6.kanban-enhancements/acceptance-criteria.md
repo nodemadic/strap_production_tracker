@@ -55,3 +55,32 @@
 **Given** the popup opens
 **When** focus is managed
 **Then** focus moves to the popup content and returns to the card when closed
+
+## AC-8: Workflow Display on Cards
+**Given** a strap card is displayed on the kanban board
+**When** viewing the card
+**Then** the workflow name is displayed on the card
+
+## AC-9: Add All to Meet Orders Button
+**Given** the Kanban page is displayed
+**When** there are confirmed orders with unallocated demand
+**Then** an "Add All to Meet Orders" button is visible
+
+**Given** the "Add All to Meet Orders" button is clicked
+**When** the system calculates unallocated order demand
+**Then** the system:
+- Calculates for each (product line/workflow, size) combination with confirmed orders
+- Determines unallocated quantity = confirmed order quantity - currently allocated completed straps
+- Ignores completed straps that are not allocated to orders
+- Queues new strap cards equal to the unallocated quantity
+- Groups by product line/workflow and size for accurate demand calculation
+
+**Example Scenario:**
+**Given** the following inventory state:
+- 7 completed M respiration straps in finished inventory (not allocated)
+- 1 confirmed order for 10 M respiration straps
+- 5 M respiration straps allocated to the order
+**When** the "Add All to Meet Orders" button is clicked
+**Then** 5 new M respiration strap cards are queued to production
+- Calculation: 10 (ordered) - 5 (allocated) = 5 (to queue)
+- The 7 unallocated completed straps are ignored in this calculation
