@@ -4,7 +4,6 @@
 
 import { prisma } from '../../src/utils/prisma';
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcrypt';
 
 /**
  * Clean up database before tests
@@ -34,17 +33,16 @@ export async function cleanupDatabase() {
 
 /**
  * Create a test user
+ * Story 6.0.2: Updated to use cognitoSub instead of passwordHash for Cognito auth
  */
 export async function createTestUser(
   email: string = 'test@example.com',
-  password: string = 'Test123!'
+  cognitoSub?: string
 ) {
-  const hashedPassword = await bcrypt.hash(password, 10);
-
   const user = await prisma.user.create({
     data: {
       email,
-      passwordHash: hashedPassword,
+      cognitoSub: cognitoSub || `cognito-sub-${Date.now()}`,
       name: 'Test User',
       role: 'Technician',
       isActive: true,

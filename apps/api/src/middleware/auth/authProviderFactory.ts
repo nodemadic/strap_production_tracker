@@ -7,12 +7,14 @@
  * Supported providers:
  * - 'local': Local JWT authentication with bcrypt password verification
  * - 'mock-company': Mock external auth provider for testing SSO migration
+ * - 'cognito': AWS Cognito User Pools authentication
  * - 'sso': (Future) Single Sign-On provider
  */
 
 import { AuthProvider } from './AuthProvider';
 import { LocalAuthProvider } from './LocalAuthProvider';
 import { MockCompanyAuthProvider } from './MockCompanyAuthProvider';
+import { CognitoAuthProvider } from './CognitoAuthProvider';
 import { config } from '../../utils/config';
 import { logger } from '../../utils/logger';
 
@@ -44,9 +46,14 @@ export function getAuthProvider(): AuthProvider {
       authProviderInstance = new MockCompanyAuthProvider();
       return authProviderInstance;
 
+    case 'cognito':
+      logger.info('Using CognitoAuthProvider for authentication');
+      authProviderInstance = new CognitoAuthProvider();
+      return authProviderInstance;
+
     case 'sso':
       // Placeholder for future SSO implementation
-      throw new Error('SSO provider not yet implemented. Please use "local" or "mock-company".');
+      throw new Error('SSO provider not yet implemented. Please use "local", "mock-company", or "cognito".');
 
     default:
       logger.warn(`Unknown auth provider "${providerType}", falling back to LocalAuthProvider`);

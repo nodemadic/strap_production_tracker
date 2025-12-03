@@ -100,7 +100,7 @@ model User {
   id           String    @id @default(uuid())
   email        String    @unique
   name         String
-  passwordHash String    @map("password_hash")
+  cognitoSub   String?   @unique @map("cognito_sub")
   role         UserRole  @default(Technician)
   isActive     Boolean   @default(true) @map("is_active")
   preferences  Json?     // Story 4.1 Task 5: User board preferences (kanban layout, filters, etc.)

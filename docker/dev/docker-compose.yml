@@ -59,7 +59,10 @@ services:
       JWT_SECRET: dev-secret-key-change-in-production
       JWT_EXPIRES_IN: 1d
       JWT_REFRESH_EXPIRES_IN: 7d
-      AUTH_PROVIDER: local
+      AUTH_PROVIDER: cognito
+      COGNITO_USER_POOL_ID: us-east-1_8HPD2lyJL
+      COGNITO_CLIENT_ID: 77j9i1840c42bv2l8sa2gt66pl
+      COGNITO_REGION: us-east-1
       LOG_LEVEL: debug
       ENABLE_METRICS: "true"
       API_RATE_LIMIT: 100

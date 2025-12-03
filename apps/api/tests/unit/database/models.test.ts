@@ -6,7 +6,6 @@
  */
 
 import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, Prisma } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
 import { cleanupDatabase } from '../../integration/helpers';
 
 const prisma = new PrismaClient();
@@ -23,13 +22,12 @@ describe('Database Models', () => {
 
   describe('User Model', () => {
     it('should create a user with required fields', async () => {
-      const passwordHash = await bcrypt.hash('testpassword', 10);
-
+      // Story 6.0.2: passwordHash removed, using cognitoSub instead for Cognito auth
       const user = await prisma.user.create({
         data: {
           email: 'test@example.com',
           name: 'Test User',
-          passwordHash,
+          cognitoSub: 'cognito-sub-test-001',
           role: UserRole.Technician,
         },
       });
@@ -37,6 +35,7 @@ describe('Database Models', () => {
       expect(user.id).toBeDefined();
       expect(user.email).toBe('test@example.com');
       expect(user.name).toBe('Test User');
+      expect(user.cognitoSub).toBe('cognito-sub-test-001');
       expect(user.role).toBe(UserRole.Technician);
       expect(user.isActive).toBe(true); // Default value
       expect(user.createdAt).toBeInstanceOf(Date);
@@ -44,14 +43,12 @@ describe('Database Models', () => {
     });
 
     it('should enforce unique email constraint', async () => {
-      const passwordHash = await bcrypt.hash('testpassword', 10);
-
       await expect(
         prisma.user.create({
           data: {
             email: 'test@example.com', // Duplicate email
             name: 'Another User',
-            passwordHash,
+            cognitoSub: 'cognito-sub-test-002',
             role: UserRole.Engineer,
           },
         })
@@ -59,13 +56,11 @@ describe('Database Models', () => {
     });
 
     it('should populate audit fields automatically', async () => {
-      const passwordHash = await bcrypt.hash('testpassword', 10);
-
       const user = await prisma.user.create({
         data: {
           email: 'audit-test@example.com',
           name: 'Audit Test',
-          passwordHash,
+          cognitoSub: 'cognito-sub-audit-test',
           role: UserRole.Admin,
         },
       });

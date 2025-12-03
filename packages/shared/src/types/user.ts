@@ -11,6 +11,7 @@ export interface User {
   email: string;
   name: string;
   role: UserRole;
+  cognitoSub?: string | null;
   createdAt: Date;
   lastLoginAt: Date | null;
 }

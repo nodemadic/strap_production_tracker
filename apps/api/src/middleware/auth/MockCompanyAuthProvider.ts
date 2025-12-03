@@ -221,11 +221,12 @@ export class MockCompanyAuthProvider implements AuthProvider {
 
     if (!user) {
       // Create new user from SSO data
+      // Story 6.0.2: Using cognitoSub instead of passwordHash
       user = await prisma.user.create({
         data: {
           email: ssoResponse.email,
           name: ssoResponse.name,
-          passwordHash: '', // No password for SSO users
+          cognitoSub: `mock-sso-${ssoResponse.email}`, // Mock SSO identifier
           role: ssoResponse.role as any,
           isActive: true,
         },

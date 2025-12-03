@@ -26,6 +26,11 @@ export const config = {
   jwtExpiry: process.env.JWT_EXPIRY || '15m',
   refreshTokenExpiry: process.env.REFRESH_TOKEN_EXPIRY || '7d',
 
+  // Cognito Configuration (required when AUTH_PROVIDER=cognito)
+  cognitoUserPoolId: process.env.COGNITO_USER_POOL_ID || '',
+  cognitoClientId: process.env.COGNITO_CLIENT_ID || '',
+  cognitoRegion: process.env.COGNITO_REGION || 'us-east-1',
+
   // Logging
   logLevel: process.env.LOG_LEVEL || 'info',
 
