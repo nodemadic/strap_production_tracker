@@ -5,15 +5,13 @@
  * the AUTH_PROVIDER environment variable.
  *
  * Supported providers:
- * - 'local': Local JWT authentication with bcrypt password verification
- * - 'mock-company': Mock external auth provider for testing SSO migration
  * - 'cognito': AWS Cognito User Pools authentication
- * - 'sso': (Future) Single Sign-On provider
+ *
+ * Note: LocalAuthProvider and MockCompanyAuthProvider were removed in Story 6.0.3
+ * as part of eliminating native binary dependencies (bcrypt, redis) for Lambda deployment.
  */
 
 import { AuthProvider } from './AuthProvider';
-import { LocalAuthProvider } from './LocalAuthProvider';
-import { MockCompanyAuthProvider } from './MockCompanyAuthProvider';
 import { CognitoAuthProvider } from './CognitoAuthProvider';
 import { config } from '../../utils/config';
 import { logger } from '../../utils/logger';
@@ -35,31 +33,15 @@ export function getAuthProvider(): AuthProvider {
 
   const providerType = config.authProvider;
 
-  switch (providerType) {
-    case 'local':
-      logger.info('Using LocalAuthProvider for authentication');
-      authProviderInstance = new LocalAuthProvider();
-      return authProviderInstance;
-
-    case 'mock-company':
-      logger.info('Using MockCompanyAuthProvider for authentication');
-      authProviderInstance = new MockCompanyAuthProvider();
-      return authProviderInstance;
-
-    case 'cognito':
-      logger.info('Using CognitoAuthProvider for authentication');
-      authProviderInstance = new CognitoAuthProvider();
-      return authProviderInstance;
-
-    case 'sso':
-      // Placeholder for future SSO implementation
-      throw new Error('SSO provider not yet implemented. Please use "local", "mock-company", or "cognito".');
-
-    default:
-      logger.warn(`Unknown auth provider "${providerType}", falling back to LocalAuthProvider`);
-      authProviderInstance = new LocalAuthProvider();
-      return authProviderInstance;
+  if (providerType !== 'cognito') {
+    throw new Error(
+      `Unsupported auth provider "${providerType}". Only "cognito" is supported.`
+    );
   }
+
+  logger.info('Using CognitoAuthProvider for authentication');
+  authProviderInstance = new CognitoAuthProvider();
+  return authProviderInstance;
 }
 
 /**

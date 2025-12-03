@@ -12,54 +12,43 @@
  */
 
 import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, StrapStatus, StrapPriority, WorkflowStatus, TrackingMode } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
 import { getWorkflowDefinitions } from './seed-workflows';
 
 const prisma = new PrismaClient();
 
-const SALT_ROUNDS = 10;
-
-/**
- * Hash password for seed users
- */
-async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, SALT_ROUNDS);
-}
-
 /**
  * Seed Users
+ *
+ * Note: With Cognito authentication (Story 6.0.2), users authenticate via AWS Cognito
+ * and are synced to the local database on first login. These seed users exist for
+ * development/testing purposes and to maintain referential integrity for straps
+ * and other records that require a user reference.
  */
 async function seedUsers() {
   console.log('Seeding users...');
-
-  const defaultPassword = await hashPassword('Password123!');
 
   const users = [
     {
       email: 'admin@straptracker.local',
       name: 'Admin User',
-      passwordHash: defaultPassword,
       role: UserRole.Admin,
       isActive: true,
     },
     {
       email: 'engineer@straptracker.local',
       name: 'John Engineer',
-      passwordHash: defaultPassword,
       role: UserRole.Engineer,
       isActive: true,
     },
     {
       email: 'tech@straptracker.local',
       name: 'Sarah Technician',
-      passwordHash: defaultPassword,
       role: UserRole.Technician,
       isActive: true,
     },
     {
       email: 'ordermgmt@straptracker.local',
       name: 'Mike OrderMgmt',
-      passwordHash: defaultPassword,
       role: UserRole.OrderManagement,
       isActive: true,
     },
@@ -1034,10 +1023,9 @@ async function main() {
     await seedStandingInventory();
 
     console.log('\n✅ Database seeding completed successfully!');
-    console.log('\nDefault user credentials:');
-    console.log('  Email: admin@straptracker.local');
-    console.log('  Password: Password123!');
-    console.log('\n  (Same password for all seed users)');
+    console.log('\nNote: Users are seeded for development/testing purposes.');
+    console.log('Authentication is handled via AWS Cognito (Story 6.0.2).');
+    console.log('Create users in Cognito to authenticate - they will be synced on first login.');
   } catch (error) {
     console.error('❌ Error during seeding:', error);
     throw error;

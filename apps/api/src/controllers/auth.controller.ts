@@ -90,10 +90,9 @@ export async function logout(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    // Story 6.0.2: Logout is now handled client-side for Cognito
-    // The client should clear stored tokens. For local auth (deprecated),
-    // refresh token revocation was done server-side in Redis.
-    // With Cognito, we just acknowledge the logout request.
+    // Story 6.0.2: Logout is handled client-side for Cognito
+    // The client should clear stored tokens.
+    // We just acknowledge the logout request.
     const { refreshToken: _refreshToken } = validationResult.data;
 
     logger.info('User logged out successfully');

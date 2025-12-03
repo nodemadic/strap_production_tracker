@@ -10,7 +10,7 @@ const router = Router();
  */
 router.get('/', async (_req: Request, res: Response) => {
   try {
-    // TODO: Add database and Redis connectivity checks in future stories
+    // TODO: Add database connectivity check in future stories
     const healthData = {
       status: 'healthy',
       timestamp: new Date().toISOString(),

@@ -2,6 +2,7 @@
  * Jest Test Setup
  * Story 1.2: Database Schema and Migration System
  * Story 1.3: Authentication System Tests
+ * Story 6.0.3: Removed Redis references (Cognito-only auth)
  */
 
 // Configure test environment variables BEFORE any imports
@@ -9,13 +10,16 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret-key-for-jest';
 process.env.JWT_EXPIRY = '15m';
 process.env.REFRESH_TOKEN_EXPIRY = '7d';
-process.env.AUTH_PROVIDER = 'local';
+process.env.AUTH_PROVIDER = 'cognito';
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://postgres:password@localhost:5432/strap_tracker_test';
-process.env.REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379';
+
+// Cognito test configuration (mocked in tests)
+process.env.COGNITO_USER_POOL_ID = 'us-east-1_test';
+process.env.COGNITO_CLIENT_ID = 'test-client-id';
+process.env.COGNITO_REGION = 'us-east-1';
 
 // Use Prisma singleton from utils to prevent connection pool exhaustion
 import { prisma } from '../src/utils/prisma';
-import { redisClient } from '../src/utils/redis';
 
 // Setup before all tests
 beforeAll(async () => {
@@ -29,15 +33,6 @@ beforeAll(async () => {
 afterAll(async () => {
   // Disconnect Prisma
   await prisma.$disconnect();
-
-  // Disconnect Redis to prevent hanging
-  try {
-    if (redisClient.isOpen) {
-      await redisClient.disconnect();
-    }
-  } catch (error) {
-    console.error('Error disconnecting Redis:', error);
-  }
 });
 
 export { prisma };

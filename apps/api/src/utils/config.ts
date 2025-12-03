@@ -11,11 +11,8 @@ export const config = {
   // Database
   databaseUrl: process.env.DATABASE_URL || '',
 
-  // Redis
-  redisUrl: process.env.REDIS_URL || 'redis://localhost:6379',
-
   // Authentication
-  authProvider: process.env.AUTH_PROVIDER || 'local',
+  authProvider: process.env.AUTH_PROVIDER || 'cognito',
   jwtSecret:
     process.env.JWT_SECRET ||
     (process.env.NODE_ENV === 'production'
