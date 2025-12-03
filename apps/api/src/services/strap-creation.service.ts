@@ -21,7 +21,7 @@ import { StrapRepository } from '../repositories/strap.repository';
 import { formatStrapResponse } from './helpers/strap-formatting.helper';
 import { broadcastStrapCreated, broadcastStrapBatchCreated } from './helpers/strap-websocket.helper';
 import { checkInventoryAvailabilityWithTx, formatMissingComponents, allocateComponents } from './helpers/strap-inventory.helper';
-import { getWebSocketServer } from './strap.service';
+import { getBroadcaster } from './strap.service';
 
 /**
  * Generate unique strap UID in format "STR-{YYYY}-{###}"
@@ -206,9 +206,9 @@ export async function createStrap(
     });
 
     // Broadcast WebSocket event
-    const ioInstance = getWebSocketServer();
-    if (ioInstance) {
-      broadcastStrapCreated(ioInstance, workflow.id, strap);
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      broadcastStrapCreated(broadcaster, workflow.id, strap);
     }
 
     // Return formatted strap
@@ -319,9 +319,9 @@ export async function createStrapBatch(
     });
 
     // Broadcast batch creation event
-    const ioInstance = getWebSocketServer();
-    if (ioInstance) {
-      broadcastStrapBatchCreated(ioInstance, workflow.id, result.successful.length, result.successful);
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      broadcastStrapBatchCreated(broadcaster, workflow.id, result.successful.length, result.successful);
     }
 
     return {

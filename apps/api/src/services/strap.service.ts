@@ -21,30 +21,30 @@ import {
   MoveStrapResponse,
   Workflow,
 } from '@strap-tracker/shared/types';
-import type { Server as SocketIOServer } from 'socket.io';
+import type { WebSocketBroadcaster } from '../websocket/broadcaster.interface';
 import { formatStrapResponse, formatStrapForKanban } from './helpers/strap-formatting.helper';
 import { broadcastStrapMoved } from './helpers/strap-websocket.helper';
 import { validateStepIndex } from './helpers/strap-validation.helper';
 
 // ============================================================================
-// WebSocket Server Management
+// WebSocket Broadcaster Management
 // ============================================================================
 
-let ioInstance: SocketIOServer | null = null;
+let broadcasterInstance: WebSocketBroadcaster | null = null;
 
 /**
- * Set the WebSocket server instance
+ * Set the WebSocket broadcaster instance
  * Called from index.ts after initialization
  */
-export function setWebSocketServer(io: SocketIOServer) {
-  ioInstance = io;
+export function setBroadcaster(broadcaster: WebSocketBroadcaster) {
+  broadcasterInstance = broadcaster;
 }
 
 /**
- * Get the WebSocket server instance
+ * Get the WebSocket broadcaster instance
  */
-export function getWebSocketServer(): SocketIOServer | null {
-  return ioInstance;
+export function getBroadcaster(): WebSocketBroadcaster | null {
+  return broadcasterInstance;
 }
 
 // ============================================================================
@@ -284,8 +284,8 @@ export async function moveStrapToStep(
     logger.info(`Strap ${uid} moved from step ${fromStep} to step ${toStep} by user ${userId}`);
 
     // Broadcast WebSocket event if available
-    if (ioInstance) {
-      broadcastStrapMoved(ioInstance, strap.workflowId, uid, fromStep, toStep, userId);
+    if (broadcasterInstance) {
+      broadcastStrapMoved(broadcasterInstance, strap.workflowId, uid, fromStep, toStep, userId);
     }
 
     return {
@@ -372,7 +372,7 @@ export async function scrapStrap(
   notes?: string,
   tx?: any
 ): Promise<Strap> {
-  return _scrapStrap(uid, reason, salvagePCB, userId, ioInstance, salvageComponentIds, notes, tx);
+  return _scrapStrap(uid, reason, salvagePCB, userId, broadcasterInstance, salvageComponentIds, notes, tx);
 }
 
 export async function bulkScrapStraps(
@@ -382,7 +382,7 @@ export async function bulkScrapStraps(
   userId: string,
   notes?: string
 ) {
-  return _bulkScrapStraps(strapUids, reason, salvagePCB, userId, ioInstance, notes);
+  return _bulkScrapStraps(strapUids, reason, salvagePCB, userId, broadcasterInstance, notes);
 }
 
 export async function unscrapStrap(
@@ -390,7 +390,7 @@ export async function unscrapStrap(
   reason: string,
   userId: string
 ): Promise<Strap> {
-  return _unscrapStrap(uid, reason, userId, ioInstance);
+  return _unscrapStrap(uid, reason, userId, broadcasterInstance);
 }
 
 // Step Operations Service
@@ -415,7 +415,7 @@ export async function completeStrap(
   verifiedBy: string,
   notes?: string
 ): Promise<Strap> {
-  return _completeStrap(uid, qualityCheckConfirmed, verifiedBy, ioInstance, notes);
+  return _completeStrap(uid, qualityCheckConfirmed, verifiedBy, broadcasterInstance, notes);
 }
 
 export async function quarantineStrap(
@@ -425,7 +425,7 @@ export async function quarantineStrap(
   quarantinedBy: string,
   salvagedPcb?: boolean
 ): Promise<Strap> {
-  return _quarantineStrap(uid, reason, issueDescription, quarantinedBy, ioInstance, salvagedPcb);
+  return _quarantineStrap(uid, reason, issueDescription, quarantinedBy, broadcasterInstance, salvagedPcb);
 }
 
 export { getFinishedInventory };

@@ -10,7 +10,7 @@ import { logger } from '../utils/logger';
 import { PCBStatus } from '@prisma/client';
 import { PCBService } from './pcb.service';
 import { broadcastPCBAssigned } from './helpers/strap-websocket.helper';
-import { getWebSocketServer } from './strap.service';
+import { getBroadcaster } from './strap.service';
 
 /**
  * Story 4.3: Assign PCB to strap
@@ -85,9 +85,9 @@ export async function assignPCB(
     logger.info('PCB assigned to strap', { uid, pcbId: pcb.id, pcbSerialNumber: assignment.pcbSerialNumber, userId });
 
     // Emit WebSocket event for UI updates
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastPCBAssigned(io, uid, pcb.id);
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      broadcastPCBAssigned(broadcaster, uid, pcb.id);
     }
 
     return { strap: updatedStrap, pcb: updatedPcb };

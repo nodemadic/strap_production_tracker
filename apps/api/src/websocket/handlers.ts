@@ -2,6 +2,7 @@ import { Server as SocketIOServer, Socket } from 'socket.io';
 import { logger } from '../utils/logger';
 import { prisma } from '../utils/prisma';
 import { getWorkflowRoom } from './server';
+import type { WebSocketBroadcaster } from './broadcaster.interface';
 import type {
   StrapMovedEvent,
   StrapUpdatedEvent,
@@ -16,6 +17,7 @@ import type {
 
 /**
  * Register kanban-related event handlers for a socket connection
+ * Note: Room join/leave handlers use Socket.io directly (client-facing operations)
  * @param _io Socket.IO server instance (unused in handlers, used by broadcast functions)
  * @param socket Connected socket
  */
@@ -105,17 +107,17 @@ export const registerKanbanHandlers = (_io: SocketIOServer, socket: Socket) => {
 
 /**
  * Broadcast strap moved event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Strap moved event data
  */
 export const broadcastStrapMoved = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapMovedEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.moved', event);
+  broadcaster.broadcastToRoom(room, 'strap.moved', event);
 
   logger.debug('Broadcast strap.moved event', {
     workflowId,
@@ -128,17 +130,17 @@ export const broadcastStrapMoved = (
 
 /**
  * Broadcast strap updated event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Strap updated event data
  */
 export const broadcastStrapUpdated = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapUpdatedEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.updated', event);
+  broadcaster.broadcastToRoom(room, 'strap.updated', event);
 
   logger.debug('Broadcast strap.updated event', {
     workflowId,
@@ -150,17 +152,17 @@ export const broadcastStrapUpdated = (
 
 /**
  * Broadcast strap created event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Strap created event data
  */
 export const broadcastStrapCreated = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapCreatedEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.created', event);
+  broadcaster.broadcastToRoom(room, 'strap.created', event);
 
   logger.debug('Broadcast strap.created event', {
     workflowId,
@@ -171,17 +173,17 @@ export const broadcastStrapCreated = (
 
 /**
  * Broadcast strap scrapped event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Strap scrapped event data
  */
 export const broadcastStrapScrapped = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapScrappedEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.scrapped', event);
+  broadcaster.broadcastToRoom(room, 'strap.scrapped', event);
 
   logger.debug('Broadcast strap.scrapped event', {
     workflowId,
@@ -198,17 +200,17 @@ export const broadcastStrapScrapped = (
 
 /**
  * Broadcast step completed event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Step completed event data
  */
 export const broadcastStepCompleted = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapStepCompletedEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.step.completed', event);
+  broadcaster.broadcastToRoom(room, 'strap.step.completed', event);
 
   logger.debug('Broadcast strap.step.completed event', {
     workflowId,
@@ -221,17 +223,17 @@ export const broadcastStepCompleted = (
 
 /**
  * Broadcast strap blocked event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Strap blocked event data
  */
 export const broadcastStrapBlocked = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapBlockedEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.blocked', event);
+  broadcaster.broadcastToRoom(room, 'strap.blocked', event);
 
   logger.debug('Broadcast strap.blocked event', {
     workflowId,
@@ -243,17 +245,17 @@ export const broadcastStrapBlocked = (
 
 /**
  * Broadcast strap unblocked event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Strap unblocked event data
  */
 export const broadcastStrapUnblocked = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapUnblockedEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.unblocked', event);
+  broadcaster.broadcastToRoom(room, 'strap.unblocked', event);
 
   logger.debug('Broadcast strap.unblocked event', {
     workflowId,
@@ -265,17 +267,17 @@ export const broadcastStrapUnblocked = (
 
 /**
  * Broadcast step skipped event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Step skipped event data
  */
 export const broadcastStepSkipped = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapStepSkippedEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.step.skipped', event);
+  broadcaster.broadcastToRoom(room, 'strap.step.skipped', event);
 
   logger.debug('Broadcast strap.step.skipped event', {
     workflowId,
@@ -288,17 +290,17 @@ export const broadcastStepSkipped = (
 
 /**
  * Broadcast step undone event to workflow room
- * @param io Socket.IO server instance
+ * @param broadcaster WebSocketBroadcaster instance
  * @param workflowId Workflow ID
  * @param event Step undone event data
  */
 export const broadcastStepUndone = (
-  io: SocketIOServer,
+  broadcaster: WebSocketBroadcaster,
   workflowId: string,
   event: StrapStepUndoneEvent
 ) => {
   const room = getWorkflowRoom(workflowId);
-  io.to(room).emit('strap.step.undone', event);
+  broadcaster.broadcastToRoom(room, 'strap.step.undone', event);
 
   logger.debug('Broadcast strap.step.undone event', {
     workflowId,

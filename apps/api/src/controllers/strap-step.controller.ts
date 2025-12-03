@@ -11,7 +11,7 @@ import {
   unblockStrap,
   skipStep,
   undoStep,
-  getWebSocketServer,
+  getBroadcaster,
 } from '../services/strap.service';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -64,12 +64,12 @@ export async function completeStepHandler(
     const strap = await completeStep(uid, notes, consumptionOverrides, userId);
 
     // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
       const stepHistory = strap.stepHistory as any[];
       const lastEntry = stepHistory[stepHistory.length - 1];
 
-      broadcastStepCompleted(io, strap.workflowId, {
+      broadcastStepCompleted(broadcaster, strap.workflowId, {
         type: 'strap.step.completed',
         strapUid: strap.uid,
         stepIndex: lastEntry?.stepIndex || 0,
@@ -121,9 +121,9 @@ export async function blockStrapHandler(
     const strap = await blockStrap(uid, reason, userId);
 
     // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastStrapBlocked(io, strap.workflowId, {
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      broadcastStrapBlocked(broadcaster, strap.workflowId, {
         type: 'strap.blocked',
         strapUid: strap.uid,
         reason,
@@ -173,9 +173,9 @@ export async function unblockStrapHandler(
     const strap = await unblockStrap(uid, notes, userId);
 
     // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastStrapUnblocked(io, strap.workflowId, {
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      broadcastStrapUnblocked(broadcaster, strap.workflowId, {
         type: 'strap.unblocked',
         strapUid: strap.uid,
         notes,
@@ -231,9 +231,9 @@ export async function skipStepHandler(
     const strap = await skipStep(uid, reason, userId, userRole);
 
     // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastStepSkipped(io, strap.workflowId, {
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      broadcastStepSkipped(broadcaster, strap.workflowId, {
         type: 'strap.step.skipped',
         strapUid: strap.uid,
         stepIndex: strap.currentStepIndex - 1, // Step was already advanced
@@ -296,9 +296,9 @@ export async function undoStepHandler(
     const strap = await undoStep(uid, reason, userId);
 
     // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastStepUndone(io, strap.workflowId, {
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      broadcastStepUndone(broadcaster, strap.workflowId, {
         type: 'strap.step.undone',
         strapUid: strap.uid,
         fromStepIndex,
@@ -390,9 +390,9 @@ export async function changeStatusHandler(
     };
 
     // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      io.to(`workflow:${strapBefore.workflowId}`).emit('strap.status.changed', {
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      broadcaster.broadcastToRoom(`workflow:${strapBefore.workflowId}`, 'strap.status.changed', {
         type: 'strap.status.changed',
         strapUid: uid,
         previousStatus,

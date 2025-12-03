@@ -4,7 +4,8 @@ import app from './app';
 import { logger } from './utils/logger';
 import { config } from './utils/config';
 import { initializeWebSocketServer } from './websocket/server';
-import { setWebSocketServer } from './services/strap.service';
+import { createBroadcaster } from './websocket/broadcaster-factory';
+import { setBroadcaster } from './services/strap.service';
 
 // Load environment variables
 dotenv.config();
@@ -12,15 +13,16 @@ dotenv.config();
 // Create HTTP server
 const httpServer = createServer(app);
 
-// Initialize WebSocket server
+// Initialize WebSocket server and broadcaster
 let io: ReturnType<typeof initializeWebSocketServer> | null = null;
 if (config.nodeEnv !== 'test') {
   io = initializeWebSocketServer(httpServer);
-  // Set WebSocket instance in strap service for broadcasting
-  setWebSocketServer(io);
+  // Create broadcaster from factory and inject into services
+  const broadcaster = createBroadcaster(io);
+  setBroadcaster(broadcaster);
 }
 
-// Export io instance for use in controllers/services
+// Export io instance for use in controllers/services (if needed for direct socket operations)
 export { io };
 
 // Start server only if not in test mode

@@ -34,4 +34,7 @@ export const config = {
 
   // Rate Limiting
   apiRateLimit: parseInt(process.env.API_RATE_LIMIT || '100', 10),
+
+  // WebSocket
+  websocketProvider: process.env.WEBSOCKET_PROVIDER || 'socketio',
 };

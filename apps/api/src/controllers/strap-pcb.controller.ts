@@ -13,7 +13,7 @@ import {
   assignPCB as assignPCBService,
   scrapStrap,
   getByIdForUpdate,
-  getWebSocketServer,
+  getBroadcaster,
 } from '../services/strap.service';
 import { PCBService } from '../services/pcb.service';
 import { AppError } from '../utils/errors';
@@ -149,10 +149,10 @@ export async function assignPCBHandler(
     });
 
     // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
       const room = `workflow:${result.strap.workflowId}`;
-      io.to(room).emit('strap.pcb_assigned', {
+      broadcaster.broadcastToRoom(room, 'strap.pcb_assigned', {
         type: 'strap.pcb_assigned',
         strapUid: result.strap.uid,
         pcbSerialNumber: result.pcb.serialNumber,
@@ -322,10 +322,10 @@ export async function bulkAssignPCBsHandler(
           successful.push({ strapUid, pcbSerialNumber });
 
           // Broadcast WebSocket event (after successful assignment)
-          const io = getWebSocketServer();
-          if (io) {
+          const broadcaster = getBroadcaster();
+          if (broadcaster) {
             const room = `workflow:${strap.workflowId}`;
-            io.to(room).emit('strap.pcb_assigned', {
+            broadcaster.broadcastToRoom(room, 'strap.pcb_assigned', {
               type: 'strap.pcb_assigned',
               strapUid: strap.uid,
               pcbSerialNumber,

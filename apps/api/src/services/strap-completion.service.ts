@@ -19,7 +19,7 @@ import {
   validateQualityCheck,
 } from './helpers/strap-validation.helper';
 import standingInventoryService from './standing-inventory.service';
-import type { Server as SocketIOServer } from 'socket.io';
+import type { WebSocketBroadcaster } from '../websocket/broadcaster.interface';
 
 /**
  * Story 4.5: Strap Completion and Inventory Entry - Task 4
@@ -29,7 +29,7 @@ export async function completeStrap(
   uid: string,
   qualityCheckConfirmed: boolean,
   verifiedBy: string,
-  ioInstance: SocketIOServer | null,
+  broadcaster: WebSocketBroadcaster | null,
   notes?: string
 ): Promise<Strap> {
   try {
@@ -192,9 +192,9 @@ export async function completeStrap(
     });
 
     // Broadcast WebSocket event for completion
-    if (ioInstance) {
+    if (broadcaster) {
       broadcastStrapCompleted(
-        ioInstance,
+        broadcaster,
         result.updatedStrap.workflowId,
         uid,
         verifiedBy,
@@ -221,7 +221,7 @@ export async function quarantineStrap(
   reason: string,
   issueDescription: string,
   quarantinedBy: string,
-  ioInstance: SocketIOServer | null,
+  broadcaster: WebSocketBroadcaster | null,
   salvagedPcb?: boolean
 ): Promise<Strap> {
   try {
@@ -299,8 +299,8 @@ export async function quarantineStrap(
     });
 
     // Broadcast WebSocket event for quarantine
-    if (ioInstance) {
-      broadcastStrapQuarantined(ioInstance, result.workflowId, uid, reason, issueDescription, quarantinedBy);
+    if (broadcaster) {
+      broadcastStrapQuarantined(broadcaster, result.workflowId, uid, reason, issueDescription, quarantinedBy);
     }
 
     // Return formatted strap
