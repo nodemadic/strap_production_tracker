@@ -132,15 +132,28 @@ describe('WorkflowService', () => {
       );
     });
 
-    it('should call validateWorkflowSteps before creating (AC #1)', async () => {
-      mockWorkflowRepository.getLatestVersion.mockResolvedValue(null);
-      mockWorkflowRepository.create.mockResolvedValue({} as any);
+    it('should validate workflow steps before creating (AC #1)', async () => {
+      // Verify validation happens by testing that invalid steps throw before repository is called
+      const invalidData = {
+        ...validCreateData,
+        steps: [
+          {
+            id: 'step-1',
+            order: 0,
+            name: 'Invalid Step',
+            type: 'InvalidType', // Invalid type
+            estimatedDuration: 10,
+          },
+        ],
+      };
 
-      const validateSpy = jest.spyOn(workflowService, 'validateWorkflowSteps');
+      await expect(
+        workflowService.create(invalidData as any, 'user-123')
+      ).rejects.toThrow(ValidationError);
 
-      await workflowService.create(validCreateData as any, 'user-123');
-
-      expect(validateSpy).toHaveBeenCalledWith(validWorkflowSteps);
+      // Repository should NOT have been called since validation failed first
+      expect(mockWorkflowRepository.getLatestVersion).not.toHaveBeenCalled();
+      expect(mockWorkflowRepository.create).not.toHaveBeenCalled();
     });
 
     it('should throw ValidationError for invalid step structure', async () => {
