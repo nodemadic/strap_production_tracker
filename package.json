@@ -30,10 +30,13 @@
     "test:regression:3.5": "docker exec -w /app/apps/api strap-tracker-api npm test -- tests/integration/api/workflow.test.ts --testNamePattern=\"template|library\"",
     "bmad:refresh": "bmad-method install -f -i codex",
     "bmad:list": "bmad-method list:agents",
-    "bmad:validate": "bmad-method validate"
+    "bmad:validate": "bmad-method validate",
+    "sst:dev": "sst dev",
+    "sst:deploy": "sst deploy"
   },
   "devDependencies": {
-    "pnpm": "^8.14.1"
+    "pnpm": "^8.14.1",
+    "sst": "^3.17.24"
   },
   "engines": {
     "node": ">=20.0.0",

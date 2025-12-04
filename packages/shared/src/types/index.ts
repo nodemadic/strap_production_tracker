@@ -14,3 +14,4 @@ export * from './kanban';
 export * from './production';
 export * from './standing-inventory';
 export * from './order';
+export * from './websocket';

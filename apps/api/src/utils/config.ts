@@ -39,4 +39,8 @@ export const config = {
 
   // WebSocket
   websocketProvider: process.env.WEBSOCKET_PROVIDER || 'socketio',
+
+  // API Gateway WebSocket (when WEBSOCKET_PROVIDER=apigateway)
+  awsApiGatewayEndpoint: process.env.AWS_APIGATEWAY_ENDPOINT || '',
+  dynamoDbConnectionsTable: process.env.DYNAMODB_CONNECTIONS_TABLE || '',
 };
