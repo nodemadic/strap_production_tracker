@@ -3,11 +3,8 @@
  * Shared types for standing inventory management between frontend and backend
  */
 
-// Tracking mode enum - matches Prisma enum
-export enum TrackingMode {
-  TOTAL = 'TOTAL',
-  PER_SIZE = 'PER_SIZE'
-}
+// Tracking mode - matches Prisma
+export type TrackingMode = 'TOTAL' | 'PER_SIZE';
 
 // Standing Inventory interface
 export interface StandingInventory {

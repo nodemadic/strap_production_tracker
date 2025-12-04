@@ -3,19 +3,8 @@
  * Story 5.1: Order Entry and Management
  */
 
-// Order Status Enum (AC #2)
-// Updated to include Allocated and Fulfilled states
-export enum OrderStatus {
-  Draft = 'Draft',              // Order created but not confirmed
-  Confirmed = 'Confirmed',      // Order confirmed by customer
-  Allocated = 'Allocated',      // Inventory allocated to order (NEW - AC #2)
-  InProduction = 'InProduction', // Manufacturing in progress
-  Fulfilled = 'Fulfilled',      // Manufacturing complete, ready to ship (NEW - AC #2)
-  ReadyToShip = 'ReadyToShip',  // Packaged and ready for carrier pickup
-  Shipped = 'Shipped',          // Shipped to customer
-  Delivered = 'Delivered',      // Delivered to customer
-  Cancelled = 'Cancelled',      // Order cancelled
-}
+// Order Status (AC #2)
+export type OrderStatus = 'Draft' | 'Confirmed' | 'Allocated' | 'InProduction' | 'Fulfilled' | 'ReadyToShip' | 'Shipped' | 'Delivered' | 'Cancelled';
 
 // Customer Information (AC #1)
 export interface Customer {

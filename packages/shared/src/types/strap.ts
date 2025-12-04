@@ -5,31 +5,14 @@
 
 import { Workflow } from './workflow';
 
-// Strap Status Enum (AC #4)
-export enum StrapStatus {
-  Queued = 'Queued',
-  InProgress = 'InProgress',
-  Blocked = 'Blocked',
-  Testing = 'Testing',
-  Complete = 'Complete',
-  Scrapped = 'Scrapped',
-}
+// Strap Status (AC #4)
+export type StrapStatus = 'Queued' | 'InProgress' | 'Blocked' | 'Testing' | 'Complete' | 'Scrapped';
 
-// Strap Priority Enum
-export enum StrapPriority {
-  Low = 'Low',
-  Normal = 'Normal',
-  High = 'High',
-  Urgent = 'Urgent',
-}
+// Strap Priority
+export type StrapPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
 
-// Story 4.5.3: Strap Size Enum
-export enum StrapSize {
-  S = 'S',
-  M = 'M',
-  L = 'L',
-  NA = 'N/A',
-}
+// Story 4.5.3: Strap Size
+export type StrapSize = 'S' | 'M' | 'L' | 'N/A';
 
 // Component consumption tracking (AC #5)
 export interface StrapComponent {
@@ -249,17 +232,8 @@ export interface StrapCompletionRecord {
 
 // Story 4.6: Scrap and Salvage Operations
 
-// Scrap Reason Enum
-export enum ScrapReason {
-  DefectiveComponent = 'DefectiveComponent',
-  AssemblyError = 'AssemblyError',
-  QualityFailure = 'QualityFailure',
-  Damaged = 'Damaged',
-  IncorrectParts = 'IncorrectParts',
-  FiberIssue = 'FiberIssue',
-  PCBFailure = 'PCBFailure',
-  Other = 'Other',
-}
+// Scrap Reason
+export type ScrapReason = 'DefectiveComponent' | 'AssemblyError' | 'QualityFailure' | 'Damaged' | 'IncorrectParts' | 'FiberIssue' | 'PCBFailure' | 'Other';
 
 // Scrap request (AC #1, #2, #4)
 export interface ScrapStrapRequest {

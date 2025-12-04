@@ -6,14 +6,15 @@
  * and lead time calculations
  */
 
-import { PrismaClient, Order, OrderStatus } from '@prisma/client';
+import { PrismaClient, Order } from '@prisma/client';
 import {
   OrderItem,
   InventoryAvailability,
   LeadTimeCalculation,
   ChangeHistoryEntry,
   Customer,
-  ShippingInfo
+  ShippingInfo,
+  OrderStatus
 } from '@shared/types';
 import { AppError } from '../utils/errors';
 
@@ -202,8 +203,8 @@ export class OrderService {
         orderNumber,
         customer: customer as any, // JSON field
         items: items as any, // JSON field
-        allocatedStraps: [],
-        status: OrderStatus.Draft,
+        allocatedStraps: JSON.stringify([]), // SQLite: store as JSON string
+        status: 'Draft',
         requestedDelivery,
         estimatedDelivery: leadTimeCalc.estimatedDeliveryDate,
         changeHistory: [], // Empty array initially
@@ -348,16 +349,18 @@ export class OrderService {
         throw new AppError('Order not found', 404);
       }
 
-      if (order.status === OrderStatus.Cancelled) {
+      if (order.status === 'Cancelled') {
         throw new AppError('Order is already cancelled', 400);
       }
 
       // Release allocated straps (set orderId to null)
-      if (order.allocatedStraps && order.allocatedStraps.length > 0) {
+      // SQLite: allocatedStraps is stored as JSON string
+      const allocatedStraps = JSON.parse(order.allocatedStraps || '[]') as string[];
+      if (allocatedStraps.length > 0) {
         await tx.strap.updateMany({
           where: {
             uid: {
-              in: order.allocatedStraps,
+              in: allocatedStraps,
             },
           },
           data: {
@@ -373,7 +376,7 @@ export class OrderService {
         userName,
         changedFields: ['status'],
         oldValues: { status: order.status },
-        newValues: { status: OrderStatus.Cancelled },
+        newValues: { status: 'Cancelled' },
         reason,
       };
 
@@ -383,8 +386,8 @@ export class OrderService {
       await tx.order.update({
         where: { id: orderId },
         data: {
-          status: OrderStatus.Cancelled,
-          allocatedStraps: [], // Clear allocated straps array
+          status: 'Cancelled',
+          allocatedStraps: JSON.stringify([]), // SQLite: store as JSON string
           changeHistory: updatedHistory as any,
           updatedBy: userId,
         },
@@ -450,21 +453,10 @@ export class OrderService {
 
     if (filters.customer) {
       // Search in customer JSON field (name or email)
-      // PostgreSQL JSON query
-      where.OR = [
-        {
-          customer: {
-            path: ['name'],
-            string_contains: filters.customer,
-          },
-        },
-        {
-          customer: {
-            path: ['email'],
-            string_contains: filters.customer,
-          },
-        },
-      ];
+      // SQLite stores JSON as TEXT, use string_contains on the JSON string
+      where.customer = {
+        contains: filters.customer,
+      };
     }
 
     if (filters.fromDate || filters.toDate) {

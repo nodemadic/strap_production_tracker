@@ -6,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import { OrderStatus } from '../types/order';
+import { OrderStatusValues } from '../validators';
 
 // Customer Schema (AC #1)
 export const CustomerSchema = z.object({
@@ -59,7 +59,7 @@ export const UpdateOrderSchema = z.object({
   items: z.array(OrderItemSchema).min(1, { message: 'At least one item is required' }).optional(),
   requestedDelivery: z.coerce.date().optional(),
   notes: z.string().max(2000, { message: 'Notes must not exceed 2000 characters' }).optional(),
-  status: z.nativeEnum(OrderStatus).optional(),
+  status: z.enum(OrderStatusValues).optional(),
 }).refine(
   (data) => {
     // If requestedDelivery is provided, validate it's in the future
@@ -80,7 +80,7 @@ export const CancelOrderSchema = z.object({
 
 // Order Filter Schema (AC #7)
 export const OrderFilterSchema = z.object({
-  status: z.nativeEnum(OrderStatus).optional(),
+  status: z.enum(OrderStatusValues).optional(),
   customer: z.string().max(200, { message: 'Customer search must not exceed 200 characters' }).optional(),
   fromDate: z.coerce.date().optional(),
   toDate: z.coerce.date().optional(),

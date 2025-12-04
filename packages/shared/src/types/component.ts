@@ -3,13 +3,7 @@
  * Story 2.1: Component Type Management
  */
 
-export enum ComponentCategory {
-  Enclosure = 'Enclosure',
-  PCB = 'PCB',
-  Fiber = 'Fiber',
-  Material = 'Material',
-  Other = 'Other',
-}
+export type ComponentCategory = 'Enclosure' | 'PCB' | 'Fiber' | 'Material' | 'Other';
 
 export interface Component {
   id: string;

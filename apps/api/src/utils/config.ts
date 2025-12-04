@@ -3,13 +3,21 @@
  * NEVER access process.env directly in business logic
  */
 
+/**
+ * Validate SQLite database URL format
+ * Accepts: file:./path.db, file:./dev.db, etc.
+ */
+export function isValidSQLiteUrl(url: string): boolean {
+  return url.startsWith('file:');
+}
+
 export const config = {
   // Server
   port: parseInt(process.env.PORT || '3001', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
 
-  // Database
-  databaseUrl: process.env.DATABASE_URL || '',
+  // Database (SQLite for local development)
+  databaseUrl: process.env.DATABASE_URL || 'file:./dev.db',
 
   // Authentication
   authProvider: process.env.AUTH_PROVIDER || 'cognito',

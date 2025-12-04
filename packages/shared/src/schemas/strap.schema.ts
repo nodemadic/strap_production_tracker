@@ -6,15 +6,18 @@
  */
 
 import { z } from 'zod';
-import { StrapPriority, StrapSize } from '../types/strap';
+import { StrapPriorityValues } from '../validators';
+
+// Strap Size values for Zod schema
+const StrapSizeValues = ['S', 'M', 'L', 'N/A'] as const;
 
 // Strap Creation Schema (AC: 1, 2, 3, 5, 6, 7)
 export const StrapCreateSchema = z.object({
   workflowId: z.string().uuid({ message: 'Valid workflow ID is required' }),
-  priority: z.nativeEnum(StrapPriority).optional().default(StrapPriority.Normal),
+  priority: z.enum(StrapPriorityValues).optional().default('Normal'),
   orderId: z.string().uuid({ message: 'Valid order ID is required' }).optional(),
   notes: z.string().max(1000, { message: 'Notes must not exceed 1000 characters' }).optional(),
-  size: z.nativeEnum(StrapSize).optional(), // Story 4.5.3: Optional size field
+  size: z.enum(StrapSizeValues).optional(), // Story 4.5.3: Optional size field
 });
 
 // Batch Strap Creation Schema (AC: 4, 5)
@@ -24,10 +27,10 @@ export const StrapCreateBatchSchema = z.object({
     .int({ message: 'Quantity must be an integer' })
     .min(1, { message: 'Quantity must be at least 1' })
     .max(100, { message: 'Quantity cannot exceed 100' }),
-  priority: z.nativeEnum(StrapPriority).optional().default(StrapPriority.Normal),
+  priority: z.enum(StrapPriorityValues).optional().default('Normal'),
   orderId: z.string().uuid({ message: 'Valid order ID is required' }).optional(),
   notes: z.string().max(1000, { message: 'Notes must not exceed 1000 characters' }).optional(),
-  size: z.nativeEnum(StrapSize).optional(), // Story 4.5.3: Optional size field
+  size: z.enum(StrapSizeValues).optional(), // Story 4.5.3: Optional size field
 });
 
 // Export type inference for TypeScript

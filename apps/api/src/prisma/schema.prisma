@@ -6,102 +6,22 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
-}
-
-// ============================================================================
-// ENUMS
-// ============================================================================
-
-enum UserRole {
-  Engineer
-  OrderManagement
-  Technician
-  Admin
-}
-
-enum ComponentCategory {
-  Enclosure
-  PCB
-  Fiber
-  Material
-  Other
-}
-
-enum PCBStatus {
-  Unflashed
-  Flashed
-  Available
-  Assigned
-  InUse
-  Failed
-  Salvaged
-  Quarantined
-}
-
-enum TestStatus {
-  Pending
-  Pass
-  Fail
-}
-
-enum StrapStatus {
-  Queued
-  InProgress
-  Blocked
-  Testing
-  Complete
-  Scrapped
-}
-
-enum StrapPriority {
-  Low
-  Normal
-  High
-  Urgent
-}
-
-enum OrderStatus {
-  Draft
-  Confirmed
-  Allocated
-  InProduction
-  Fulfilled
-  ReadyToShip
-  Shipped
-  Delivered
-  Cancelled
-}
-
-enum WorkflowStatus {
-  Draft
-  Published
-  Archived
-}
-
-enum AdjustmentType {
-  Increment
-  Decrement
-  Recount
-  Consumption
-}
-
-enum TrackingMode {
-  TOTAL
-  PER_SIZE
 }
 
 // ============================================================================
 // MODELS
 // ============================================================================
+// Note: Enums converted to String fields for SQLite compatibility
+// Validation performed at application layer via @strap-tracker/shared validators
 
 model User {
   id           String    @id @default(uuid())
   email        String    @unique
   name         String
   cognitoSub   String?   @unique @map("cognito_sub")
-  role         UserRole  @default(Technician)
+  role         String    @default("Technician")
   isActive     Boolean   @default(true) @map("is_active")
   preferences  Json?     // Story 4.1 Task 5: User board preferences (kanban layout, filters, etc.)
 
@@ -141,14 +61,14 @@ model Component {
   id                 String            @id @default(uuid())
   sku                String            @unique
   name               String
-  category           ComponentCategory
+  category           String
   subCategory        String?           @map("sub_category")
   description        String?
   unitOfMeasure      String            @default("ea") @map("unit_of_measure")
-  currentStock       Decimal           @default(0) @db.Decimal(10, 2) @map("current_stock")
-  allocatedQuantity  Decimal           @default(0) @db.Decimal(10, 2) @map("allocated_quantity") // Story 4.5.3 ISSUE 3: Track pre-allocated inventory
-  reorderThreshold   Decimal           @default(10) @db.Decimal(10, 2) @map("reorder_threshold")
-  unitCost           Decimal?          @db.Decimal(10, 2) @map("unit_cost")
+  currentStock       Decimal           @default(0) @map("current_stock")
+  allocatedQuantity  Decimal           @default(0) @map("allocated_quantity") // Story 4.5.3 ISSUE 3: Track pre-allocated inventory
+  reorderThreshold   Decimal           @default(10) @map("reorder_threshold")
+  unitCost           Decimal?          @map("unit_cost")
   compatibilityRules Json?             @map("compatibility_rules")
   metadata           Json?
   isActive           Boolean           @default(true) @map("is_active")
@@ -175,18 +95,18 @@ model Component {
 
 model PCB {
   id               String     @id @default(uuid())
-  serialNumber     String     @unique @map("serial_number") @db.Char(6)
+  serialNumber     String     @unique @map("serial_number")
   componentId      String     @map("component_id")
-  status           PCBStatus  @default(Unflashed)
-  firmwareVersion  String?    @map("firmware_version") @db.VarChar(50)
-  testStatus       TestStatus? @map("test_status")
+  status           String     @default("Unflashed")
+  firmwareVersion  String?    @map("firmware_version")
+  testStatus       String?    @map("test_status")
   testResults      Json?      @map("test_results")
 
   // PCB can only be assigned to ONE strap at a time (unique constraint enforces this)
   // However, over its lifetime, a PCB may be used in multiple straps (tracked via strapHistory)
   currentStrapId   String?    @unique @map("current_strap_id")
   quarantineReason String?    @map("quarantine_reason")
-  history          Json       @default("[]")
+  history          String     @default("[]")
   notes            String?
 
   // Flash tracking
@@ -229,12 +149,12 @@ model Workflow {
   description    String?
 
   // Story 3.5: Library management fields
-  status         WorkflowStatus @default(Draft)
-  documentation  String?        @db.Text
-  tags           Json           @default("[]") // Array of strings
+  status         String         @default("Draft")
+  documentation  String?
+  tags           String         @default("[]") // Array of strings (JSON as string for SQLite)
 
   // Size configuration for straps created with this workflow
-  sizeConfiguration Json?       @map("size_configuration") @default("{\"option\":\"STANDARD\"}")
+  sizeConfiguration String?     @map("size_configuration") @default("{\"option\":\"STANDARD\"}")
 
   // Audit fields
   createdAt      DateTime       @default(now()) @map("created_at")
@@ -279,7 +199,7 @@ model WorkflowValidation {
 }
 
 model Strap {
-  uid              String        @id @db.VarChar(50)
+  uid              String        @id
   workflowId       String        @map("workflow_id")
   workflowVersion  Int           @map("workflow_version")
   orderId          String?       @map("order_id")
@@ -290,16 +210,16 @@ model Strap {
   pcbId            String?       @map("pcb_id")
 
   workflowSnapshot Json          @map("workflow_snapshot")
-  components       Json          @default("[]")
-  stepHistory      Json          @default("[]") @map("step_history")
-  status           StrapStatus   @default(Queued)
-  priority         StrapPriority @default(Normal)
+  components       String        @default("[]")
+  stepHistory      String        @default("[]") @map("step_history")
+  status           String        @default("Queued")
+  priority         String        @default("Normal")
   currentStepIndex Int           @default(0) @map("current_step_index")
   productionNotes  String?       @map("production_notes")
   assignedTo       String?       @map("assigned_to")
 
   // Story 4.5.3: Prototype Size System
-  size             String?       @db.VarChar(10) // "S", "M", "L", "N/A" - nullable for backward compatibility
+  size             String?       // "S", "M", "L", "N/A" - nullable for backward compatibility
 
   // Timestamps
   startedAt        DateTime?     @map("started_at")
@@ -337,12 +257,12 @@ model Order {
   orderNumber       String      @unique @map("order_number")
   customer          Json
   items             Json
-  allocatedStraps   String[]    @map("allocated_straps")
-  status            OrderStatus @default(Draft)
+  allocatedStraps   String      @default("[]") @map("allocated_straps")
+  status            String      @default("Draft")
   requestedDelivery DateTime?   @map("requested_delivery")
   estimatedDelivery DateTime?   @map("estimated_delivery")
   shippingInfo      Json?       @map("shipping_info")
-  changeHistory     Json        @default("[]") @map("change_history")
+  changeHistory     String      @default("[]") @map("change_history")
   notes             String?
 
   // Audit fields
@@ -365,10 +285,10 @@ model Order {
 model InventoryAdjustment {
   id               String         @id @default(uuid())
   componentId      String         @map("component_id")
-  adjustmentType   AdjustmentType @map("adjustment_type")
-  previousQuantity Decimal        @db.Decimal(10, 2) @map("previous_quantity")
-  newQuantity      Decimal        @db.Decimal(10, 2) @map("new_quantity")
-  quantityChange   Decimal        @db.Decimal(10, 2) @map("quantity_change")
+  adjustmentType   String         @map("adjustment_type")
+  previousQuantity Decimal        @map("previous_quantity")
+  newQuantity      Decimal        @map("new_quantity")
+  quantityChange   Decimal        @map("quantity_change")
   reason           String
   relatedStrapId   String?        @map("related_strap_id")
   performedBy      String         @map("performed_by")
@@ -387,7 +307,7 @@ model InventoryAdjustment {
 
 model InventorySnapshot {
   id           String   @id @default(uuid())
-  name         String   @db.VarChar(255)
+  name         String
   description  String?
   snapshotData Json     @map("snapshot_data")
   createdAt    DateTime @default(now()) @map("created_at")
@@ -445,7 +365,7 @@ model AuditLog {
 // Finished Straps Model (AC #3, #4, #5, #6, #7)
 model FinishedStrap {
   id                  String   @id @default(uuid())
-  strapUid            String   @unique @map("strap_uid") @db.VarChar(50) // FK to straps.uid (AC #4)
+  strapUid            String   @unique @map("strap_uid") // FK to straps.uid (AC #4)
   completedAt         DateTime @map("completed_at") // Timestamp of completion (AC #1)
   qualityVerifiedBy   String   @map("quality_verified_by") // User who confirmed quality check (AC #2)
   completionMetrics   Json     @map("completion_metrics") // Completion metrics (AC #6)
@@ -471,8 +391,8 @@ model StandingInventory {
   productLine     String         @map("product_line")
   targetCount     Int            @map("target_count")
   currentCount    Int            @default(0) @map("current_count")
-  trackingMode    TrackingMode   @map("tracking_mode") // TOTAL or PER_SIZE
-  size            String?        @db.VarChar(10) // S, M, L, XL - nullable, required if trackingMode=PER_SIZE
+  trackingMode    String         @map("tracking_mode") // TOTAL or PER_SIZE
+  size            String?        // S, M, L, XL - nullable, required if trackingMode=PER_SIZE
   isActive        Boolean        @default(true) @map("is_active")
 
   // Audit fields

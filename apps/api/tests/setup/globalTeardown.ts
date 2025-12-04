@@ -2,6 +2,7 @@
  * Jest Global Teardown
  * Runs once after all test suites complete
  * Story 6.0.3: Removed Redis references (Cognito-only auth)
+ * Story 6.0.6: Updated for SQLite compatibility
  */
 
 import { PrismaClient } from '@prisma/client';
@@ -10,13 +11,17 @@ const prisma = new PrismaClient();
 
 /**
  * Cleanup test database - FK-aware deletion
+ * SQLite-compatible
  */
 async function cleanupDatabase(): Promise<void> {
   try {
-    // Disable FK checks for faster deletion (PostgreSQL)
-    await prisma.$executeRaw`SET session_replication_role = 'replica';`;
+    // SQLite: Disable FK checks
+    await prisma.$executeRawUnsafe('PRAGMA foreign_keys = OFF;');
 
     // Delete in FK dependency order (children first)
+    await prisma.standingInventoryAdjustment.deleteMany({});
+    await prisma.standingInventory.deleteMany({});
+    await prisma.finishedStrap.deleteMany({});
     await prisma.auditLog.deleteMany({});
     await prisma.inventorySnapshot.deleteMany({});
     await prisma.inventoryAdjustment.deleteMany({});
@@ -32,14 +37,14 @@ async function cleanupDatabase(): Promise<void> {
     await prisma.component.deleteMany({});
     await prisma.user.deleteMany({});
 
-    // Re-enable FK checks
-    await prisma.$executeRaw`SET session_replication_role = 'origin';`;
+    // SQLite: Re-enable FK checks
+    await prisma.$executeRawUnsafe('PRAGMA foreign_keys = ON;');
 
     console.log('✅ Test database cleaned');
   } catch (error) {
     console.error('⚠️  Database cleanup failed:', error);
     // Re-enable FK checks even on error
-    await prisma.$executeRaw`SET session_replication_role = 'origin';`;
+    await prisma.$executeRawUnsafe('PRAGMA foreign_keys = ON;');
   }
 }
 

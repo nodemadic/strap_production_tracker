@@ -13,5 +13,8 @@ export type Environment = 'development' | 'production' | 'test';
 // Export types
 export * from './types';
 
+// Export validators
+export * from './validators';
+
 // Export schemas
 export * from './schemas/strap.schema';

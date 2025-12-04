@@ -4,19 +4,10 @@
  */
 
 // Step Types (AC #2)
-export enum StepType {
-  Manual = 'Manual',
-  ResourceConsumption = 'ResourceConsumption',
-  QualityGate = 'QualityGate',
-  PCBAssignment = 'PCBAssignment',
-}
+export type StepType = 'Manual' | 'ResourceConsumption' | 'QualityGate' | 'PCBAssignment';
 
-// Product Line Enum
-export enum ProductLine {
-  Respiration = 'Respiration',
-  Blast = 'Blast',
-  Internal = 'Internal',
-}
+// Product Line
+export type ProductLine = 'Respiration' | 'Blast' | 'Internal';
 
 // Required Component for workflow steps (AC #5)
 // Story 3.3: Enhanced with formula and conditional support
@@ -49,12 +40,7 @@ export interface WorkflowStep {
 }
 
 // Size configuration for workflows
-export enum SizeOption {
-  NoSizes = 'NO_SIZES',      // One size fits all
-  Standard = 'STANDARD',      // S, M, L
-  Extended = 'EXTENDED',      // XS, S, M, L, XL
-  Custom = 'CUSTOM'          // Custom sizes defined in customSizes
-}
+export type SizeOption = 'NO_SIZES' | 'STANDARD' | 'EXTENDED' | 'CUSTOM';
 
 export interface SizeConfiguration {
   option: SizeOption;
@@ -298,11 +284,7 @@ export interface ValidationHistoryFilters {
 // Story 3.5: Workflow Library Management Types
 
 // Workflow Status (AC #3)
-export enum WorkflowStatus {
-  Draft = 'Draft',
-  Published = 'Published',
-  Archived = 'Archived',
-}
+export type WorkflowStatus = 'Draft' | 'Published' | 'Archived';
 
 // Extend Workflow interface with library management fields (AC #3, #7)
 export interface WorkflowLibraryFields {
