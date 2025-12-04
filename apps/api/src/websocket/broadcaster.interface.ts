@@ -2,7 +2,7 @@
  * WebSocket Broadcaster Interface
  *
  * Defines the contract for broadcasting real-time events to connected clients.
- * This abstraction allows swapping implementations (Socket.io, API Gateway WebSocket, etc.)
+ * This abstraction allows swapping implementations (API Gateway WebSocket, NoOp, etc.)
  * without modifying business logic.
  *
  * @module websocket/broadcaster.interface
@@ -11,16 +11,16 @@
 /**
  * Interface for WebSocket broadcasting operations.
  *
- * Implementations should handle the actual transport mechanism (Socket.io, API Gateway, etc.)
+ * Implementations should handle the actual transport mechanism (API Gateway WebSocket, NoOp)
  * while consumers use this interface for a transport-agnostic API.
  *
  * @example
  * ```typescript
- * // Using with Socket.io
- * const broadcaster: WebSocketBroadcaster = new SocketIOBroadcaster(io);
+ * // Using with API Gateway WebSocket (production)
+ * const broadcaster: WebSocketBroadcaster = new ApiGatewayBroadcaster(config);
  * await broadcaster.broadcastToRoom('workflow:123', 'strap.moved', eventData);
  *
- * // Using no-op for testing
+ * // Using no-op for local development/testing
  * const broadcaster: WebSocketBroadcaster = new NoOpBroadcaster();
  * await broadcaster.broadcastToRoom('workflow:123', 'strap.moved', eventData); // Does nothing
  * ```

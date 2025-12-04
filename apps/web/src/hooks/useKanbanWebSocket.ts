@@ -1,12 +1,10 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { io, Socket } from 'socket.io-client';
 import { useKanbanStore } from '../stores/kanbanStore';
 import { Snackbar, Alert } from '@mui/material';
 import type {
   StrapMovedEvent,
   StrapUpdatedEvent,
   StrapCreatedEvent,
-  StrapScrappedEvent,
   StrapPCBAssignedEvent,
   StrapStepCompletedEvent,
   StrapBlockedEvent,
@@ -24,21 +22,19 @@ interface UseKanbanWebSocketOptions {
   enabled?: boolean;
 }
 
-// Detect WebSocket provider from environment
-const wsProvider = import.meta.env.VITE_WS_PROVIDER || 'socketio';
+// WebSocket URL from environment (defaults to localhost for local dev with noop broadcaster)
 const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:3000';
 
 /**
- * Native WebSocket message structure from API Gateway
+ * WebSocket message structure from API Gateway
  */
-interface ApiGatewayMessage {
+interface WebSocketMessage {
   event: string;
   data: unknown;
 }
 
 export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKanbanWebSocketOptions) => {
-  const socketRef = useRef<Socket | null>(null);
-  const nativeWsRef = useRef<WebSocket | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
   const retryCountRef = useRef(0);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -47,7 +43,7 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
   const handleStepExecutionEvent = useKanbanStore(state => state.handleStepExecutionEvent);
   const handleCompletionEvent = useKanbanStore(state => state.handleCompletionEvent);
 
-  // State for toast notifications (AC #7)
+  // State for toast notifications
   const [notification, setNotification] = useState<{
     open: boolean;
     message: string;
@@ -58,8 +54,8 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
     severity: 'info',
   });
 
-  // Connection state for native WebSocket
-  const [isNativeConnected, setIsNativeConnected] = useState(false);
+  // Connection state
+  const [isConnected, setIsConnected] = useState(false);
 
   const showNotification = useCallback((message: string, severity: 'success' | 'info' | 'warning' | 'error' = 'info') => {
     setNotification({ open: true, message, severity });
@@ -70,7 +66,7 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
   }, []);
 
   /**
-   * Handle incoming WebSocket events (used by both Socket.io and native WebSocket)
+   * Handle incoming WebSocket events
    */
   const handleEvent = useCallback((eventType: string, eventData: unknown) => {
     console.log(`Received ${eventType} event:`, eventData);
@@ -277,7 +273,7 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
         const completedEvent = eventData as StrapCompletedEvent;
         handleCompletionEvent(completedEvent);
 
-        // Format metrics summary for notification (AC #6)
+        // Format metrics summary for notification
         const metrics = (completedEvent as any).metrics;
         const durationMinutes = Math.round((metrics?.totalDurationMs || 0) / 60000);
         const metricsText = metrics ? ` - Duration: ${durationMinutes}m` : '';
@@ -354,147 +350,79 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
       }
     };
 
-    // Use API Gateway WebSocket (native WebSocket)
-    if (wsProvider === 'apigateway') {
-      const connectNativeWebSocket = () => {
-        console.log('Connecting to API Gateway WebSocket...');
+    const connectWebSocket = () => {
+      console.log('Connecting to WebSocket...');
 
-        // Connect with token in query string (required by API Gateway)
-        const ws = new WebSocket(`${wsUrl}?token=${token}`);
-        nativeWsRef.current = ws;
+      // Connect with token in query string (required by API Gateway)
+      const ws = new WebSocket(`${wsUrl}?token=${token}`);
+      wsRef.current = ws;
 
-        ws.onopen = () => {
-          console.log('API Gateway WebSocket connected');
-          retryCountRef.current = 0;
-          setIsNativeConnected(true);
+      ws.onopen = () => {
+        console.log('WebSocket connected');
+        retryCountRef.current = 0;
+        setIsConnected(true);
 
-          // Send joinRoom action (API Gateway uses message-based routing)
-          ws.send(JSON.stringify({
-            action: 'joinRoom',
-            roomId: `workflow:${workflowId}`,
-          }));
-        };
-
-        ws.onmessage = (event) => {
-          try {
-            const message = JSON.parse(event.data) as ApiGatewayMessage;
-
-            if (message.event && message.data) {
-              handleEvent(message.event, message.data);
-            } else {
-              console.warn('Received message without event/data structure:', message);
-            }
-          } catch (error) {
-            console.error('Failed to parse WebSocket message:', error);
-          }
-        };
-
-        ws.onclose = (event) => {
-          console.log('API Gateway WebSocket disconnected', { code: event.code, reason: event.reason });
-          setIsNativeConnected(false);
-          nativeWsRef.current = null;
-
-          // Reconnect with exponential backoff (unless component is unmounting)
-          if (enabled) {
-            const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 30000);
-            console.log(`Reconnecting in ${delay}ms...`);
-
-            reconnectTimeoutRef.current = setTimeout(() => {
-              retryCountRef.current++;
-              connectNativeWebSocket();
-            }, delay);
-          }
-        };
-
-        ws.onerror = (error) => {
-          console.error('API Gateway WebSocket error:', error);
-        };
+        // Send joinRoom action (API Gateway uses message-based routing)
+        ws.send(JSON.stringify({
+          action: 'joinRoom',
+          roomId: `workflow:${workflowId}`,
+        }));
       };
 
-      connectNativeWebSocket();
+      ws.onmessage = (event) => {
+        try {
+          const message = JSON.parse(event.data) as WebSocketMessage;
 
-      // Cleanup
-      return () => {
-        clearReconnectTimeout();
-        if (nativeWsRef.current) {
-          // Send leaveRoom before disconnecting
-          if (nativeWsRef.current.readyState === WebSocket.OPEN) {
-            nativeWsRef.current.send(JSON.stringify({ action: 'leaveRoom' }));
+          if (message.event && message.data) {
+            handleEvent(message.event, message.data);
+          } else {
+            console.warn('Received message without event/data structure:', message);
           }
-          nativeWsRef.current.close();
-          nativeWsRef.current = null;
+        } catch (error) {
+          console.error('Failed to parse WebSocket message:', error);
         }
       };
-    }
 
-    // Use Socket.io (existing implementation)
-    const socket = io(wsUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-    });
+      ws.onclose = (event) => {
+        console.log('WebSocket disconnected', { code: event.code, reason: event.reason });
+        setIsConnected(false);
+        wsRef.current = null;
 
-    socketRef.current = socket;
+        // Reconnect with exponential backoff (unless component is unmounting)
+        if (enabled) {
+          const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 30000);
+          console.log(`Reconnecting in ${delay}ms...`);
 
-    // Connection handlers
-    socket.on('connect', () => {
-      console.log('WebSocket connected');
-      // Join workflow room
-      socket.emit('join-workflow', workflowId);
-    });
+          reconnectTimeoutRef.current = setTimeout(() => {
+            retryCountRef.current++;
+            connectWebSocket();
+          }, delay);
+        }
+      };
 
-    socket.on('disconnect', () => {
-      console.log('WebSocket disconnected');
-    });
+      ws.onerror = (error) => {
+        console.error('WebSocket error:', error);
+      };
+    };
 
-    socket.on('connect_error', (error) => {
-      console.error('WebSocket connection error:', error);
-    });
+    connectWebSocket();
 
-    // Register event handlers using the unified handler
-    // All 16 event types from Story 6.0.4
-    const eventTypes = [
-      'strap.moved',
-      'strap.updated',
-      'strap.created',
-      'strap.scrapped',
-      'strap.pcb_assigned',
-      'strap.step.completed',
-      'strap.blocked',
-      'strap.unblocked',
-      'strap.step.skipped',
-      'strap.step.undone',
-      'strap.completed',
-      'strap.quarantined',
-      'strap.batch.created',
-      'strap.bulk-scrapped',
-      'strap.unscrapped',
-      'strap.status.changed',
-    ];
-
-    eventTypes.forEach((eventType) => {
-      socket.on(eventType, (data: unknown) => handleEvent(eventType, data));
-    });
-
-    // Cleanup on unmount or when dependencies change
+    // Cleanup
     return () => {
       clearReconnectTimeout();
-      if (socket) {
-        socket.emit('leave-workflow', workflowId);
-        socket.disconnect();
+      if (wsRef.current) {
+        // Send leaveRoom before disconnecting
+        if (wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({ action: 'leaveRoom' }));
+        }
+        wsRef.current.close();
+        wsRef.current = null;
       }
     };
   }, [workflowId, token, enabled, handleEvent]);
 
-  // Determine connection status based on provider
-  const getIsConnected = () => {
-    if (wsProvider === 'apigateway') {
-      return isNativeConnected;
-    }
-    return socketRef.current?.connected ?? false;
-  };
-
   return {
-    isConnected: getIsConnected(),
+    isConnected,
     NotificationComponent: React.createElement(
       Snackbar,
       {

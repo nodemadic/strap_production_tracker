@@ -37,8 +37,8 @@ export const config = {
   // Rate Limiting
   apiRateLimit: parseInt(process.env.API_RATE_LIMIT || '100', 10),
 
-  // WebSocket
-  websocketProvider: process.env.WEBSOCKET_PROVIDER || 'socketio',
+  // WebSocket (valid values: 'noop' for local dev/testing, 'apigateway' for production)
+  websocketProvider: process.env.WEBSOCKET_PROVIDER || 'noop',
 
   // API Gateway WebSocket (when WEBSOCKET_PROVIDER=apigateway)
   awsApiGatewayEndpoint: process.env.AWS_APIGATEWAY_ENDPOINT || '',

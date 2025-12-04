@@ -22,7 +22,7 @@ import {
   broadcastStrapUnblocked,
   broadcastStepSkipped,
   broadcastStepUndone
-} from '../websocket/handlers';
+} from '../services/helpers/strap-websocket.helper';
 import {
   completeStepSchema,
   blockStrapSchema,
@@ -68,16 +68,18 @@ export async function completeStepHandler(
     if (broadcaster) {
       const stepHistory = strap.stepHistory as any[];
       const lastEntry = stepHistory[stepHistory.length - 1];
+      const workflowSnapshot = strap.workflowSnapshot as any;
+      const stepName = workflowSnapshot?.steps?.[lastEntry?.stepIndex]?.name || 'Unknown Step';
 
-      broadcastStepCompleted(broadcaster, strap.workflowId, {
-        type: 'strap.step.completed',
-        strapUid: strap.uid,
-        stepIndex: lastEntry?.stepIndex || 0,
-        duration: lastEntry?.duration || 0,
-        notes: notes,
-        completedBy: userId,
-        timestamp: new Date()
-      });
+      broadcastStepCompleted(
+        broadcaster,
+        strap.workflowId,
+        strap.uid,
+        lastEntry?.stepIndex || 0,
+        stepName,
+        userId,
+        lastEntry?.duration || 0
+      );
     }
 
     logger.info(`Step completed for strap ${uid} by user ${userId}`);
@@ -123,13 +125,14 @@ export async function blockStrapHandler(
     // Broadcast WebSocket event
     const broadcaster = getBroadcaster();
     if (broadcaster) {
-      broadcastStrapBlocked(broadcaster, strap.workflowId, {
-        type: 'strap.blocked',
-        strapUid: strap.uid,
+      broadcastStrapBlocked(
+        broadcaster,
+        strap.workflowId,
+        strap.uid,
+        strap.currentStepIndex,
         reason,
-        blockedBy: userId,
-        timestamp: new Date()
-      });
+        userId
+      );
     }
 
     logger.info(`Strap ${uid} blocked by user ${userId}. Reason: ${reason}`);
@@ -175,13 +178,13 @@ export async function unblockStrapHandler(
     // Broadcast WebSocket event
     const broadcaster = getBroadcaster();
     if (broadcaster) {
-      broadcastStrapUnblocked(broadcaster, strap.workflowId, {
-        type: 'strap.unblocked',
-        strapUid: strap.uid,
-        notes,
-        unblockedBy: userId,
-        timestamp: new Date()
-      });
+      broadcastStrapUnblocked(
+        broadcaster,
+        strap.workflowId,
+        strap.uid,
+        strap.currentStepIndex,
+        userId
+      );
     }
 
     logger.info(`Strap ${uid} unblocked by user ${userId}`);
@@ -233,14 +236,14 @@ export async function skipStepHandler(
     // Broadcast WebSocket event
     const broadcaster = getBroadcaster();
     if (broadcaster) {
-      broadcastStepSkipped(broadcaster, strap.workflowId, {
-        type: 'strap.step.skipped',
-        strapUid: strap.uid,
-        stepIndex: strap.currentStepIndex - 1, // Step was already advanced
+      broadcastStepSkipped(
+        broadcaster,
+        strap.workflowId,
+        strap.uid,
+        strap.currentStepIndex - 1, // Step was already advanced
         reason,
-        skippedBy: userId,
-        timestamp: new Date()
-      });
+        userId
+      );
     }
 
     logger.info(`Step skipped for strap ${uid} by user ${userId}. Reason: ${reason}`);
@@ -298,15 +301,14 @@ export async function undoStepHandler(
     // Broadcast WebSocket event
     const broadcaster = getBroadcaster();
     if (broadcaster) {
-      broadcastStepUndone(broadcaster, strap.workflowId, {
-        type: 'strap.step.undone',
-        strapUid: strap.uid,
+      broadcastStepUndone(
+        broadcaster,
+        strap.workflowId,
+        strap.uid,
         fromStepIndex,
-        toStepIndex: strap.currentStepIndex,
         reason,
-        undoneBy: userId,
-        timestamp: new Date()
-      });
+        userId
+      );
     }
 
     logger.info(`Step undone for strap ${uid} by user ${userId}. Reason: ${reason}`);

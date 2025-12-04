@@ -1,19 +1,14 @@
 /**
  * Integration Tests for PCB Assignment
  * Story 4.3: PCB Assignment at Production Stage
+ * Updated Story 6.0.5: Removed Socket.io WebSocket tests (now using API Gateway WebSocket)
  */
 
 import request from 'supertest';
 import { prisma } from '../../../src/utils/prisma';
-import { io as ioClient, Socket } from 'socket.io-client';
 import { createTestUser, generateTestToken, cleanupDatabase } from '../helpers';
 import { StrapStatus, StepType } from '@strap-tracker/shared/src/types';
 import { PCBStatus } from '@prisma/client';
-import {
-  initializeWebSocketTestServer,
-  getWebSocketUrl,
-  WebSocketTestServer
-} from '../helpers/websocket-test-server';
 
 // Import the app
 import app from '../../../src/app';
@@ -26,8 +21,6 @@ describe('PCB Assignment Integration Tests', () => {
   let strapId: string;
   let strapUid: string;
   let pcbId: string;
-  let wsClient: Socket;
-  let wsServer: WebSocketTestServer;
   let testRunId: string; // Unique identifier for this test run
   let pcbSerial1: string;
   let pcbSerial2: string;
@@ -161,12 +154,6 @@ describe('PCB Assignment Integration Tests', () => {
   });
 
   afterAll(async () => {
-    if (wsClient) {
-      wsClient.disconnect();
-    }
-    if (wsServer) {
-      await wsServer.close();
-    }
     await cleanupDatabase();
     await prisma.$disconnect();
   });
@@ -553,83 +540,7 @@ describe('PCB Assignment Integration Tests', () => {
     });
   });
 
-  describe('WebSocket Events for PCB Assignment', () => {
-    beforeAll(async () => {
-      // Initialize WebSocket test server
-      wsServer = await initializeWebSocketTestServer();
-    });
-
-    beforeEach((done) => {
-      // Connect to the WebSocket test server
-      wsClient = ioClient(getWebSocketUrl(wsServer.port), {
-        auth: { token: authToken },
-        transports: ['websocket'],
-      });
-
-      wsClient.on('connect', () => {
-        wsClient.emit('join-workflow', workflowId);
-        done();
-      });
-
-      wsClient.on('connect_error', (error) => {
-        done(error);
-      });
-    });
-
-    afterEach(() => {
-      if (wsClient) {
-        wsClient.disconnect();
-      }
-    });
-
-    it('should broadcast strap.pcb_assigned event on successful assignment', (done) => {
-      wsClient.on('strap.pcb_assigned', (event) => {
-        expect(event.strapUid).toBeDefined();
-        expect(event.pcbSerialNumber).toBeDefined();
-        expect(event.workflowId).toBe(workflowId);
-        done();
-      });
-
-      // Create a new PCB first
-      const pcbSerial11 = generatePcbSerial();
-      const component = prisma.component.findFirst({ where: { name: { contains: testRunId } } });
-      component.then((comp) => {
-        return prisma.pCB.create({
-          data: {
-            serialNumber: pcbSerial11,
-            firmwareVersion: '1.2.0',
-            componentId: comp!.id,
-            status: PCBStatus.Available,
-            testStatus: 'Pass',
-            history: [],
-            createdBy: userId,
-          },
-        });
-      }).then(() => {
-        // Create a new strap and assign PCB
-        return prisma.strap.create({
-          data: {
-            uid: `STR-${testRunId}-200`,
-            workflowId,
-            workflowVersion: 1,
-            workflowSnapshot: workflow as any,
-            status: StrapStatus.InProgress,
-            currentStepIndex: 2,
-            priority: 'Normal',
-            components: [],
-            stepHistory: [],
-            startedAt: new Date(),
-            createdBy: userId,
-          },
-        });
-      }).then((strap) => {
-        return request(app)
-          .post(`/api/v1/straps/${strap.uid}/assign-pcb`)
-          .set('Authorization', `Bearer ${authToken}`)
-          .send({
-            pcbSerialNumber: pcbSerial11,
-          });
-      });
-    });
-  });
+  // Note: WebSocket event tests removed in Story 6.0.5
+  // WebSocket broadcasting is now tested via unit tests with mocked NoOpBroadcaster
+  // Production WebSocket events are handled by API Gateway WebSocket (Story 6.0.4)
 });

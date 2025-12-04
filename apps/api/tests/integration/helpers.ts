@@ -198,17 +198,6 @@ export async function waitFor(
   throw new Error('Timeout waiting for condition');
 }
 
-/**
- * Setup WebSocket client for testing
- */
-export function setupWebSocketClient(port: number = 3001): any {
-  const io = require('socket.io-client');
-  return io(`http://localhost:${port}`, {
-    transports: ['websocket'],
-    autoConnect: true,
-  });
-}
-
 export default {
   cleanupDatabase,
   createTestUser,
@@ -219,5 +208,4 @@ export default {
   createTestStrap,
   createTestOrder,
   waitFor,
-  setupWebSocketClient,
 };

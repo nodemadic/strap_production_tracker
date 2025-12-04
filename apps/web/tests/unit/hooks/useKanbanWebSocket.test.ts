@@ -1,45 +1,69 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, act } from '@testing-library/react';
 import { useKanbanWebSocket } from '../../../src/hooks/useKanbanWebSocket';
 import { useKanbanStore } from '../../../src/stores/kanbanStore';
-import { io } from 'socket.io-client';
 import type { StrapMovedEvent, StrapUpdatedEvent } from '@strap-tracker/shared/types';
-
-// Mock socket.io-client
-vi.mock('socket.io-client', () => ({
-  io: vi.fn(),
-}));
 
 /**
  * SKIPPED: Manual browser testing preferred for UI validation
  * Reason: User prefers manual testing over automated frontend tests
  * Review Date: 2025-11-22
+ * Updated: Story 6.0.5 - Now uses native WebSocket instead of Socket.io
  *
  * Tests remain in codebase for potential future reactivation.
  * See: .ai/frontend-test-review-task.md for full context
  */
 
-describe.skip('useKanbanWebSocket', () => {
-  let mockSocket: any;
+// Mock WebSocket
+class MockWebSocket {
+  static instances: MockWebSocket[] = [];
 
+  url: string;
+  readyState: number = WebSocket.CONNECTING;
+  onopen: ((event: Event) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+
+  send = vi.fn();
+  close = vi.fn();
+
+  constructor(url: string) {
+    this.url = url;
+    MockWebSocket.instances.push(this);
+  }
+
+  simulateOpen() {
+    this.readyState = WebSocket.OPEN;
+    this.onopen?.(new Event('open'));
+  }
+
+  simulateMessage(data: any) {
+    this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) }));
+  }
+
+  simulateClose(code = 1000, reason = '') {
+    this.readyState = WebSocket.CLOSED;
+    this.onclose?.(new CloseEvent('close', { code, reason }));
+  }
+
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+}
+
+describe.skip('useKanbanWebSocket', () => {
   beforeEach(() => {
     // Reset store
     useKanbanStore.getState().reset();
-
-    // Create mock socket
-    mockSocket = {
-      connected: false,
-      on: vi.fn(),
-      emit: vi.fn(),
-      disconnect: vi.fn(),
-    };
-
-    // Mock io to return our mock socket
-    vi.mocked(io).mockReturnValue(mockSocket as any);
+    MockWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', MockWebSocket);
   });
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('should not connect when workflowId is null', () => {
@@ -50,7 +74,7 @@ describe.skip('useKanbanWebSocket', () => {
       })
     );
 
-    expect(io).not.toHaveBeenCalled();
+    expect(MockWebSocket.instances).toHaveLength(0);
   });
 
   it('should not connect when token is null', () => {
@@ -61,7 +85,7 @@ describe.skip('useKanbanWebSocket', () => {
       })
     );
 
-    expect(io).not.toHaveBeenCalled();
+    expect(MockWebSocket.instances).toHaveLength(0);
   });
 
   it('should not connect when enabled is false', () => {
@@ -73,10 +97,10 @@ describe.skip('useKanbanWebSocket', () => {
       })
     );
 
-    expect(io).not.toHaveBeenCalled();
+    expect(MockWebSocket.instances).toHaveLength(0);
   });
 
-  it('should connect with correct configuration', () => {
+  it('should connect with token in query string', () => {
     renderHook(() =>
       useKanbanWebSocket({
         workflowId: 'workflow-1',
@@ -84,13 +108,11 @@ describe.skip('useKanbanWebSocket', () => {
       })
     );
 
-    expect(io).toHaveBeenCalledWith('ws://localhost:3000', {
-      auth: { token: 'test-token' },
-      transports: ['websocket', 'polling'],
-    });
+    expect(MockWebSocket.instances).toHaveLength(1);
+    expect(MockWebSocket.instances[0].url).toContain('token=test-token');
   });
 
-  it('should register event listeners', () => {
+  it('should send joinRoom action on connect', () => {
     renderHook(() =>
       useKanbanWebSocket({
         workflowId: 'workflow-1',
@@ -98,31 +120,18 @@ describe.skip('useKanbanWebSocket', () => {
       })
     );
 
-    expect(mockSocket.on).toHaveBeenCalledWith('connect', expect.any(Function));
-    expect(mockSocket.on).toHaveBeenCalledWith('disconnect', expect.any(Function));
-    expect(mockSocket.on).toHaveBeenCalledWith('connect_error', expect.any(Function));
-    expect(mockSocket.on).toHaveBeenCalledWith('strap.moved', expect.any(Function));
-    expect(mockSocket.on).toHaveBeenCalledWith('strap.updated', expect.any(Function));
-  });
+    const ws = MockWebSocket.instances[0];
+    ws.simulateOpen();
 
-  it('should join workflow room on connect', () => {
-    renderHook(() =>
-      useKanbanWebSocket({
-        workflowId: 'workflow-1',
-        token: 'test-token',
+    expect(ws.send).toHaveBeenCalledWith(
+      JSON.stringify({
+        action: 'joinRoom',
+        roomId: 'workflow:workflow-1',
       })
     );
-
-    // Get the connect handler
-    const connectHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'connect')[1];
-
-    // Simulate connection
-    connectHandler();
-
-    expect(mockSocket.emit).toHaveBeenCalledWith('join-workflow', 'workflow-1');
   });
 
-  it('should handle strap.moved events', () => {
+  it('should handle strap.moved events', async () => {
     // Setup store with initial strap
     useKanbanStore.setState({
       straps: new Map([
@@ -144,10 +153,9 @@ describe.skip('useKanbanWebSocket', () => {
       })
     );
 
-    // Get the strap.moved handler
-    const movedHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'strap.moved')[1];
+    const ws = MockWebSocket.instances[0];
+    ws.simulateOpen();
 
-    // Simulate event
     const event: StrapMovedEvent = {
       type: 'strap.moved',
       strapUid: 'STRAP-001',
@@ -157,14 +165,16 @@ describe.skip('useKanbanWebSocket', () => {
       timestamp: new Date(),
     };
 
-    movedHandler(event);
+    await act(async () => {
+      ws.simulateMessage({ event: 'strap.moved', data: event });
+    });
 
     // Verify store was updated
     const strap = useKanbanStore.getState().straps.get('STRAP-001');
     expect(strap?.currentStepIndex).toBe(1);
   });
 
-  it('should handle strap.updated events', () => {
+  it('should handle strap.updated events', async () => {
     // Setup store with initial strap
     useKanbanStore.setState({
       straps: new Map([
@@ -187,10 +197,9 @@ describe.skip('useKanbanWebSocket', () => {
       })
     );
 
-    // Get the strap.updated handler
-    const updatedHandler = mockSocket.on.mock.calls.find((call: any) => call[0] === 'strap.updated')[1];
+    const ws = MockWebSocket.instances[0];
+    ws.simulateOpen();
 
-    // Simulate event
     const event: StrapUpdatedEvent = {
       type: 'strap.updated',
       strapUid: 'STRAP-001',
@@ -202,7 +211,9 @@ describe.skip('useKanbanWebSocket', () => {
       timestamp: new Date(),
     };
 
-    updatedHandler(event);
+    await act(async () => {
+      ws.simulateMessage({ event: 'strap.updated', data: event });
+    });
 
     // Verify store was updated
     const strap = useKanbanStore.getState().straps.get('STRAP-001');
@@ -210,7 +221,7 @@ describe.skip('useKanbanWebSocket', () => {
     expect(strap?.priority).toBe('Urgent');
   });
 
-  it('should disconnect and leave room on unmount', () => {
+  it('should send leaveRoom and close on unmount', () => {
     const { unmount } = renderHook(() =>
       useKanbanWebSocket({
         workflowId: 'workflow-1',
@@ -218,10 +229,14 @@ describe.skip('useKanbanWebSocket', () => {
       })
     );
 
+    const ws = MockWebSocket.instances[0];
+    ws.simulateOpen();
+    ws.send.mockClear();
+
     unmount();
 
-    expect(mockSocket.emit).toHaveBeenCalledWith('leave-workflow', 'workflow-1');
-    expect(mockSocket.disconnect).toHaveBeenCalled();
+    expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ action: 'leaveRoom' }));
+    expect(ws.close).toHaveBeenCalled();
   });
 
   it('should reconnect when workflowId changes', () => {
@@ -236,32 +251,14 @@ describe.skip('useKanbanWebSocket', () => {
       }
     );
 
-    // First connection
-    expect(io).toHaveBeenCalledTimes(1);
+    const ws1 = MockWebSocket.instances[0];
+    ws1.simulateOpen();
 
     // Change workflowId
     rerender({ workflowId: 'workflow-2' });
 
-    // Should disconnect old and connect new
-    expect(mockSocket.disconnect).toHaveBeenCalled();
-    expect(io).toHaveBeenCalledTimes(2);
-  });
-
-  it('should use custom WS URL from environment', () => {
-    // Mock environment variable
-    const originalEnv = import.meta.env.VITE_WS_URL;
-    import.meta.env.VITE_WS_URL = 'https://custom-ws.example.com';
-
-    renderHook(() =>
-      useKanbanWebSocket({
-        workflowId: 'workflow-1',
-        token: 'test-token',
-      })
-    );
-
-    expect(io).toHaveBeenCalledWith('https://custom-ws.example.com', expect.any(Object));
-
-    // Restore
-    import.meta.env.VITE_WS_URL = originalEnv;
+    // Should close old and create new
+    expect(ws1.close).toHaveBeenCalled();
+    expect(MockWebSocket.instances).toHaveLength(2);
   });
 });

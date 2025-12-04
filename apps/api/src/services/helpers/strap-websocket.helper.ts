@@ -236,3 +236,152 @@ export function broadcastStrapQuarantined(
     timestamp: new Date(),
   });
 }
+
+/**
+ * Broadcast step completed event
+ */
+export function broadcastStepCompleted(
+  broadcaster: WebSocketBroadcaster,
+  workflowId: string,
+  strapUid: string,
+  stepIndex: number,
+  stepName: string,
+  completedBy: string,
+  duration: number
+): void {
+  const room = `workflow:${workflowId}`;
+  broadcaster.broadcastToRoom(room, 'strap.step.completed', {
+    type: 'strap.step.completed',
+    strapUid,
+    stepIndex,
+    stepName,
+    completedBy,
+    duration,
+    timestamp: new Date(),
+  });
+
+  logger.debug('Broadcast strap.step.completed event', {
+    workflowId,
+    room,
+    strapUid,
+    stepIndex,
+    duration,
+  });
+}
+
+/**
+ * Broadcast strap blocked event
+ */
+export function broadcastStrapBlocked(
+  broadcaster: WebSocketBroadcaster,
+  workflowId: string,
+  strapUid: string,
+  stepIndex: number,
+  reason: string,
+  blockedBy: string
+): void {
+  const room = `workflow:${workflowId}`;
+  broadcaster.broadcastToRoom(room, 'strap.blocked', {
+    type: 'strap.blocked',
+    strapUid,
+    stepIndex,
+    reason,
+    blockedBy,
+    timestamp: new Date(),
+  });
+
+  logger.debug('Broadcast strap.blocked event', {
+    workflowId,
+    room,
+    strapUid,
+    stepIndex,
+    reason,
+  });
+}
+
+/**
+ * Broadcast strap unblocked event
+ */
+export function broadcastStrapUnblocked(
+  broadcaster: WebSocketBroadcaster,
+  workflowId: string,
+  strapUid: string,
+  stepIndex: number,
+  unblockedBy: string
+): void {
+  const room = `workflow:${workflowId}`;
+  broadcaster.broadcastToRoom(room, 'strap.unblocked', {
+    type: 'strap.unblocked',
+    strapUid,
+    stepIndex,
+    unblockedBy,
+    timestamp: new Date(),
+  });
+
+  logger.debug('Broadcast strap.unblocked event', {
+    workflowId,
+    room,
+    strapUid,
+    stepIndex,
+  });
+}
+
+/**
+ * Broadcast step skipped event
+ */
+export function broadcastStepSkipped(
+  broadcaster: WebSocketBroadcaster,
+  workflowId: string,
+  strapUid: string,
+  stepIndex: number,
+  reason: string,
+  skippedBy: string
+): void {
+  const room = `workflow:${workflowId}`;
+  broadcaster.broadcastToRoom(room, 'strap.step.skipped', {
+    type: 'strap.step.skipped',
+    strapUid,
+    stepIndex,
+    reason,
+    skippedBy,
+    timestamp: new Date(),
+  });
+
+  logger.debug('Broadcast strap.step.skipped event', {
+    workflowId,
+    room,
+    strapUid,
+    stepIndex,
+    reason,
+  });
+}
+
+/**
+ * Broadcast step undone event
+ */
+export function broadcastStepUndone(
+  broadcaster: WebSocketBroadcaster,
+  workflowId: string,
+  strapUid: string,
+  stepIndex: number,
+  reason: string,
+  undoneBy: string
+): void {
+  const room = `workflow:${workflowId}`;
+  broadcaster.broadcastToRoom(room, 'strap.step.undone', {
+    type: 'strap.step.undone',
+    strapUid,
+    stepIndex,
+    reason,
+    undoneBy,
+    timestamp: new Date(),
+  });
+
+  logger.debug('Broadcast strap.step.undone event', {
+    workflowId,
+    room,
+    strapUid,
+    stepIndex,
+    reason,
+  });
+}

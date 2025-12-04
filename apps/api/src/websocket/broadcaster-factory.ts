@@ -6,11 +6,9 @@
  * @module websocket/broadcaster-factory
  */
 
-import { Server as SocketIOServer } from 'socket.io';
 import { config } from '../utils/config';
 import { logger } from '../utils/logger';
 import type { WebSocketBroadcaster } from './broadcaster.interface';
-import { SocketIOBroadcaster } from './socket-io-broadcaster';
 import { NoOpBroadcaster } from './noop-broadcaster';
 import { ApiGatewayBroadcaster } from './api-gateway-broadcaster';
 
@@ -18,66 +16,48 @@ import { ApiGatewayBroadcaster } from './api-gateway-broadcaster';
  * Create a WebSocketBroadcaster instance based on configuration.
  *
  * The factory determines which implementation to use:
- * - If WEBSOCKET_PROVIDER is 'apigateway', returns ApiGatewayBroadcaster
- * - If `io` server is provided and WEBSOCKET_PROVIDER is not 'noop', returns SocketIOBroadcaster
- * - If WEBSOCKET_PROVIDER environment variable is 'noop', returns NoOpBroadcaster
- * - If no `io` server is provided, returns NoOpBroadcaster
+ * - If WEBSOCKET_PROVIDER is 'noop', returns NoOpBroadcaster (default for local dev/testing)
+ * - If WEBSOCKET_PROVIDER is 'apigateway', returns ApiGatewayBroadcaster (production)
  *
- * @param io - Optional Socket.io Server instance
  * @returns Appropriate WebSocketBroadcaster implementation
+ * @throws Error if WEBSOCKET_PROVIDER is 'apigateway' but required config is missing
+ * @throws Error if WEBSOCKET_PROVIDER has an unknown value
  *
  * @example
  * ```typescript
- * // Normal usage with Socket.io
- * const io = new Server(httpServer);
- * const broadcaster = createBroadcaster(io);
- *
- * // Testing without WebSocket
+ * // Local development / testing (default)
  * process.env.WEBSOCKET_PROVIDER = 'noop';
- * const broadcaster = createBroadcaster(io); // Returns NoOpBroadcaster despite io being provided
- *
- * // When no io is available
  * const broadcaster = createBroadcaster(); // Returns NoOpBroadcaster
  *
- * // API Gateway WebSocket
+ * // API Gateway WebSocket (production)
  * process.env.WEBSOCKET_PROVIDER = 'apigateway';
+ * process.env.AWS_APIGATEWAY_ENDPOINT = 'wss://xxx.execute-api.us-east-1.amazonaws.com/prod';
+ * process.env.DYNAMODB_CONNECTIONS_TABLE = 'prod-strap-tracker-Connections';
  * const broadcaster = createBroadcaster(); // Returns ApiGatewayBroadcaster
  * ```
  */
-export function createBroadcaster(io?: SocketIOServer): WebSocketBroadcaster {
-  // Check environment variable override for testing
-  const websocketProvider = config.websocketProvider || process.env.WEBSOCKET_PROVIDER;
+export function createBroadcaster(): WebSocketBroadcaster {
+  const provider = config.websocketProvider;
 
-  if (websocketProvider === 'noop') {
+  if (provider === 'noop') {
     logger.info('Creating NoOpBroadcaster (WEBSOCKET_PROVIDER=noop)');
     return new NoOpBroadcaster();
   }
 
-  if (websocketProvider === 'apigateway') {
-    const endpoint = config.awsApiGatewayEndpoint || process.env.AWS_APIGATEWAY_ENDPOINT;
-    const tableName = config.dynamoDbConnectionsTable || process.env.DYNAMODB_CONNECTIONS_TABLE;
+  if (provider === 'apigateway') {
+    const endpoint = config.awsApiGatewayEndpoint;
+    const tableName = config.dynamoDbConnectionsTable;
+    const region = config.cognitoRegion;
 
     if (!endpoint || !tableName) {
-      logger.warn('ApiGatewayBroadcaster requested but missing config, falling back to NoOp', {
-        hasEndpoint: Boolean(endpoint),
-        hasTableName: Boolean(tableName),
-      });
-      return new NoOpBroadcaster();
+      throw new Error(
+        'ApiGatewayBroadcaster requires AWS_APIGATEWAY_ENDPOINT and DYNAMODB_CONNECTIONS_TABLE'
+      );
     }
 
-    logger.info('Creating ApiGatewayBroadcaster');
-    return new ApiGatewayBroadcaster({
-      endpoint,
-      tableName,
-      region: config.cognitoRegion || 'us-east-1',
-    });
+    logger.info('Creating ApiGatewayBroadcaster', { endpoint, tableName, region });
+    return new ApiGatewayBroadcaster({ endpoint, tableName, region });
   }
 
-  if (io) {
-    logger.info('Creating SocketIOBroadcaster');
-    return new SocketIOBroadcaster(io);
-  }
-
-  logger.info('Creating NoOpBroadcaster (no Socket.io server provided)');
-  return new NoOpBroadcaster();
+  throw new Error(`Unknown WEBSOCKET_PROVIDER: ${provider}. Valid values: 'noop', 'apigateway'`);
 }

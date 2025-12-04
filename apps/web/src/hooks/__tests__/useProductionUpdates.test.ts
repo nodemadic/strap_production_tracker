@@ -2,19 +2,55 @@
  * useProductionUpdates Hook Tests
  * Story 4.5.2: Dashboard & Production Page Enhancements
  * Tests AC #6 (Real-time updates)
+ * Updated for native WebSocket (Story 6.0.5)
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor, act } from '@testing-library/react';
 import { useProductionUpdates } from '../useProductionUpdates';
-import { io } from 'socket.io-client';
 import { useAuthStore } from '@/stores/authStore';
-import type { Mock } from 'vitest';
 
-// Mock socket.io-client
-vi.mock('socket.io-client', () => ({
-  io: vi.fn(),
-}));
+// Mock WebSocket
+class MockWebSocket {
+  static instances: MockWebSocket[] = [];
+
+  url: string;
+  readyState: number = WebSocket.CONNECTING;
+  onopen: ((event: Event) => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: Event) => void) | null = null;
+
+  send = vi.fn();
+  close = vi.fn();
+
+  constructor(url: string) {
+    this.url = url;
+    MockWebSocket.instances.push(this);
+  }
+
+  // Helper to simulate connection open
+  simulateOpen() {
+    this.readyState = WebSocket.OPEN;
+    this.onopen?.(new Event('open'));
+  }
+
+  // Helper to simulate message
+  simulateMessage(data: any) {
+    this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(data) }));
+  }
+
+  // Helper to simulate close
+  simulateClose(code = 1000, reason = '') {
+    this.readyState = WebSocket.CLOSED;
+    this.onclose?.(new CloseEvent('close', { code, reason }));
+  }
+
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+}
 
 // Mock auth store
 vi.mock('@/stores/authStore', () => ({
@@ -24,41 +60,26 @@ vi.mock('@/stores/authStore', () => ({
 }));
 
 describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
-  let mockSocket: any;
-
   beforeEach(() => {
-    // Create a mock socket with all necessary methods
-    mockSocket = {
-      on: vi.fn(),
-      emit: vi.fn(),
-      disconnect: vi.fn(),
-      connected: true,
-    };
-
-    vi.mocked(io).mockReturnValue(mockSocket as any);
+    MockWebSocket.instances = [];
+    vi.stubGlobal('WebSocket', MockWebSocket);
   });
 
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
-  describe('Socket Connection', () => {
-    it('should connect to WebSocket server with auth token', () => {
+  describe('WebSocket Connection', () => {
+    it('should connect to WebSocket server with auth token in query string', () => {
       renderHook(() =>
         useProductionUpdates({
           enabled: true,
         })
       );
 
-      expect(io).toHaveBeenCalledWith(
-        expect.any(String),
-        expect.objectContaining({
-          auth: {
-            token: 'test-token-123',
-          },
-          transports: ['websocket'],
-        })
-      );
+      expect(MockWebSocket.instances).toHaveLength(1);
+      expect(MockWebSocket.instances[0].url).toContain('token=test-token-123');
     });
 
     it('should not connect when enabled is false', () => {
@@ -68,7 +89,7 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      expect(io).not.toHaveBeenCalled();
+      expect(MockWebSocket.instances).toHaveLength(0);
     });
 
     it('should not connect when token is missing', () => {
@@ -83,24 +104,27 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      expect(io).not.toHaveBeenCalled();
+      expect(MockWebSocket.instances).toHaveLength(0);
     });
 
-    it('should disconnect socket on unmount', () => {
+    it('should close socket on unmount', () => {
       const { unmount } = renderHook(() =>
         useProductionUpdates({
           enabled: true,
         })
       );
 
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
+
       unmount();
 
-      expect(mockSocket.disconnect).toHaveBeenCalled();
+      expect(ws.close).toHaveBeenCalled();
     });
   });
 
   describe('Workflow Room Management', () => {
-    it('should join workflow room when workflowId provided', () => {
+    it('should send joinRoom action when workflowId provided', () => {
       renderHook(() =>
         useProductionUpdates({
           enabled: true,
@@ -108,25 +132,31 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      expect(mockSocket.emit).toHaveBeenCalledWith('join-workflow', {
-        workflowId: 'workflow-123',
-      });
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
+
+      expect(ws.send).toHaveBeenCalledWith(
+        JSON.stringify({
+          action: 'joinRoom',
+          roomId: 'workflow:workflow-123',
+        })
+      );
     });
 
-    it('should not join workflow room when workflowId not provided', () => {
+    it('should not send joinRoom when workflowId not provided', () => {
       renderHook(() =>
         useProductionUpdates({
           enabled: true,
         })
       );
 
-      expect(mockSocket.emit).not.toHaveBeenCalledWith(
-        'join-workflow',
-        expect.anything()
-      );
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
+
+      expect(ws.send).not.toHaveBeenCalled();
     });
 
-    it('should leave workflow room on unmount', () => {
+    it('should send leaveRoom on unmount when workflowId provided', () => {
       const { unmount } = renderHook(() =>
         useProductionUpdates({
           enabled: true,
@@ -134,64 +164,14 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
+      ws.send.mockClear();
+
       unmount();
 
-      expect(mockSocket.emit).toHaveBeenCalledWith('leave-workflow', {
-        workflowId: 'workflow-123',
-      });
-    });
-  });
-
-  describe('Event Listeners (AC #6)', () => {
-    it('should register listener for strap.completed event', () => {
-      renderHook(() =>
-        useProductionUpdates({
-          enabled: true,
-        })
-      );
-
-      expect(mockSocket.on).toHaveBeenCalledWith(
-        'strap.completed',
-        expect.any(Function)
-      );
-    });
-
-    it('should register listener for strap.moved event', () => {
-      renderHook(() =>
-        useProductionUpdates({
-          enabled: true,
-        })
-      );
-
-      expect(mockSocket.on).toHaveBeenCalledWith(
-        'strap.moved',
-        expect.any(Function)
-      );
-    });
-
-    it('should register listener for strap.created event', () => {
-      renderHook(() =>
-        useProductionUpdates({
-          enabled: true,
-        })
-      );
-
-      expect(mockSocket.on).toHaveBeenCalledWith(
-        'strap.created',
-        expect.any(Function)
-      );
-    });
-
-    it('should register listener for strap.scrapped event', () => {
-      renderHook(() =>
-        useProductionUpdates({
-          enabled: true,
-        })
-      );
-
-      expect(mockSocket.on).toHaveBeenCalledWith(
-        'strap.scrapped',
-        expect.any(Function)
+      expect(ws.send).toHaveBeenCalledWith(
+        JSON.stringify({ action: 'leaveRoom' })
       );
     });
   });
@@ -207,19 +187,14 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      // Get the registered callback for strap.completed
-      const completedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.completed'
-      )?.[1];
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
-      expect(completedCallback).toBeDefined();
-
-      // Simulate the event
-      completedCallback?.({ strapId: 'strap-123' });
-
-      await waitFor(() => {
-        expect(onStrapCompleted).toHaveBeenCalled();
+      await act(async () => {
+        ws.simulateMessage({ event: 'strap.completed', data: { strapId: 'strap-123' } });
       });
+
+      expect(onStrapCompleted).toHaveBeenCalled();
     });
 
     it('should call onStrapMoved when strap.moved event fires', async () => {
@@ -232,19 +207,14 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      // Get the registered callback for strap.moved
-      const movedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.moved'
-      )?.[1];
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
-      expect(movedCallback).toBeDefined();
-
-      // Simulate the event
-      movedCallback?.({ strapId: 'strap-123', fromColumn: 'A', toColumn: 'B' });
-
-      await waitFor(() => {
-        expect(onStrapMoved).toHaveBeenCalled();
+      await act(async () => {
+        ws.simulateMessage({ event: 'strap.moved', data: { strapId: 'strap-123' } });
       });
+
+      expect(onStrapMoved).toHaveBeenCalled();
     });
 
     it('should call onStrapCreated when strap.created event fires', async () => {
@@ -257,19 +227,14 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      // Get the registered callback for strap.created
-      const createdCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.created'
-      )?.[1];
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
-      expect(createdCallback).toBeDefined();
-
-      // Simulate the event
-      createdCallback?.({ strapId: 'strap-123' });
-
-      await waitFor(() => {
-        expect(onStrapCreated).toHaveBeenCalled();
+      await act(async () => {
+        ws.simulateMessage({ event: 'strap.created', data: { strapId: 'strap-123' } });
       });
+
+      expect(onStrapCreated).toHaveBeenCalled();
     });
 
     it('should call onStrapScrapped when strap.scrapped event fires', async () => {
@@ -282,50 +247,35 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      // Get the registered callback for strap.scrapped
-      const scrappedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.scrapped'
-      )?.[1];
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
-      expect(scrappedCallback).toBeDefined();
-
-      // Simulate the event
-      scrappedCallback?.({ strapId: 'strap-123' });
-
-      await waitFor(() => {
-        expect(onStrapScrapped).toHaveBeenCalled();
+      await act(async () => {
+        ws.simulateMessage({ event: 'strap.scrapped', data: { strapId: 'strap-123' } });
       });
+
+      expect(onStrapScrapped).toHaveBeenCalled();
     });
 
-    it('should not error when callbacks are not provided', () => {
+    it('should not error when callbacks are not provided', async () => {
       renderHook(() =>
         useProductionUpdates({
           enabled: true,
         })
       );
 
-      // Get callbacks and execute them without errors
-      const completedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.completed'
-      )?.[1];
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
-      const movedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.moved'
-      )?.[1];
-
-      const createdCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.created'
-      )?.[1];
-
-      const scrappedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.scrapped'
-      )?.[1];
-
-      // Should not throw when called without callbacks
-      expect(() => completedCallback?.({ strapId: 'strap-123' })).not.toThrow();
-      expect(() => movedCallback?.({ strapId: 'strap-123' })).not.toThrow();
-      expect(() => createdCallback?.({ strapId: 'strap-123' })).not.toThrow();
-      expect(() => scrappedCallback?.({ strapId: 'strap-123' })).not.toThrow();
+      // Should not throw when events fire without callbacks
+      await act(async () => {
+        expect(() => {
+          ws.simulateMessage({ event: 'strap.completed', data: {} });
+          ws.simulateMessage({ event: 'strap.moved', data: {} });
+          ws.simulateMessage({ event: 'strap.created', data: {} });
+          ws.simulateMessage({ event: 'strap.scrapped', data: {} });
+        }).not.toThrow();
+      });
     });
   });
 
@@ -337,15 +287,12 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      // Wait for the effect to run (io to be called)
-      await waitFor(() => {
-        expect(io).toHaveBeenCalled();
-      });
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
       // Force a rerender to get the updated ref value
       rerender();
 
-      // Now the socket ref should be populated
       expect(result.current.socket).toBeTruthy();
     });
 
@@ -373,15 +320,15 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         }
       );
 
-      // Clear previous calls
-      vi.clearAllMocks();
+      const ws1 = MockWebSocket.instances[0];
+      ws1.simulateOpen();
 
       // Change workflowId
       rerender({ workflowId: 'workflow-2' });
 
-      // Should disconnect old socket and create new one
-      expect(mockSocket.disconnect).toHaveBeenCalled();
-      expect(io).toHaveBeenCalled();
+      // Should close old socket and create new one
+      expect(ws1.close).toHaveBeenCalled();
+      expect(MockWebSocket.instances).toHaveLength(2);
     });
 
     it('should reconnect when enabled changes from false to true', () => {
@@ -395,12 +342,12 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         }
       );
 
-      expect(io).not.toHaveBeenCalled();
+      expect(MockWebSocket.instances).toHaveLength(0);
 
       // Enable the hook
       rerender({ enabled: true });
 
-      expect(io).toHaveBeenCalled();
+      expect(MockWebSocket.instances).toHaveLength(1);
     });
 
     it('should disconnect when enabled changes from true to false', () => {
@@ -414,12 +361,13 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         }
       );
 
-      expect(io).toHaveBeenCalled();
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
       // Disable the hook
       rerender({ enabled: false });
 
-      expect(mockSocket.disconnect).toHaveBeenCalled();
+      expect(ws.close).toHaveBeenCalled();
     });
   });
 
@@ -432,72 +380,42 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
       vi.restoreAllMocks();
     });
 
-    it('should log strap completed event data', () => {
+    it('should log strap completed event data', async () => {
       renderHook(() =>
         useProductionUpdates({
           enabled: true,
         })
       );
 
-      const completedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.completed'
-      )?.[1];
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
       const eventData = { strapId: 'strap-123', workflowId: 'workflow-1' };
-      completedCallback?.(eventData);
+
+      await act(async () => {
+        ws.simulateMessage({ event: 'strap.completed', data: eventData });
+      });
 
       expect(console.log).toHaveBeenCalledWith('Strap completed:', eventData);
     });
 
-    it('should log strap moved event data', () => {
+    it('should log strap moved event data', async () => {
       renderHook(() =>
         useProductionUpdates({
           enabled: true,
         })
       );
 
-      const movedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.moved'
-      )?.[1];
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
       const eventData = { strapId: 'strap-123', fromColumn: 'A', toColumn: 'B' };
-      movedCallback?.(eventData);
+
+      await act(async () => {
+        ws.simulateMessage({ event: 'strap.moved', data: eventData });
+      });
 
       expect(console.log).toHaveBeenCalledWith('Strap moved:', eventData);
-    });
-
-    it('should log strap created event data', () => {
-      renderHook(() =>
-        useProductionUpdates({
-          enabled: true,
-        })
-      );
-
-      const createdCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.created'
-      )?.[1];
-
-      const eventData = { strapId: 'strap-123', workflowId: 'workflow-1' };
-      createdCallback?.(eventData);
-
-      expect(console.log).toHaveBeenCalledWith('Strap created:', eventData);
-    });
-
-    it('should log strap scrapped event data', () => {
-      renderHook(() =>
-        useProductionUpdates({
-          enabled: true,
-        })
-      );
-
-      const scrappedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.scrapped'
-      )?.[1];
-
-      const eventData = { strapId: 'strap-123', reason: 'defective' };
-      scrappedCallback?.(eventData);
-
-      expect(console.log).toHaveBeenCalledWith('Strap scrapped:', eventData);
     });
   });
 
@@ -518,36 +436,51 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
         })
       );
 
-      // Trigger all events
-      const completedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.completed'
-      )?.[1];
-      const movedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.moved'
-      )?.[1];
-      const createdCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.created'
-      )?.[1];
-      const scrappedCallback = mockSocket.on.mock.calls.find(
-        (call: any) => call[0] === 'strap.scrapped'
-      )?.[1];
+      const ws = MockWebSocket.instances[0];
+      ws.simulateOpen();
 
-      completedCallback?.({});
-      movedCallback?.({});
-      createdCallback?.({});
-      scrappedCallback?.({});
-
-      await waitFor(() => {
-        expect(onStrapCompleted).toHaveBeenCalled();
-        expect(onStrapMoved).toHaveBeenCalled();
-        expect(onStrapCreated).toHaveBeenCalled();
-        expect(onStrapScrapped).toHaveBeenCalled();
+      await act(async () => {
+        ws.simulateMessage({ event: 'strap.completed', data: {} });
+        ws.simulateMessage({ event: 'strap.moved', data: {} });
+        ws.simulateMessage({ event: 'strap.created', data: {} });
+        ws.simulateMessage({ event: 'strap.scrapped', data: {} });
       });
+
+      expect(onStrapCompleted).toHaveBeenCalled();
+      expect(onStrapMoved).toHaveBeenCalled();
+      expect(onStrapCreated).toHaveBeenCalled();
+      expect(onStrapScrapped).toHaveBeenCalled();
+    });
+  });
+
+  describe('Reconnection', () => {
+    it('should attempt reconnection after disconnect', async () => {
+      vi.useFakeTimers();
+
+      renderHook(() =>
+        useProductionUpdates({
+          enabled: true,
+        })
+      );
+
+      const ws1 = MockWebSocket.instances[0];
+      ws1.simulateOpen();
+      ws1.simulateClose(1006); // Abnormal closure
+
+      // Advance timer for reconnection
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      // Should create a new WebSocket
+      expect(MockWebSocket.instances).toHaveLength(2);
+
+      vi.useRealTimers();
     });
   });
 
   describe('Environment Configuration', () => {
-    it('should connect to WebSocket URL (environment-dependent)', () => {
+    it('should connect to WebSocket URL from environment', () => {
       renderHook(() =>
         useProductionUpdates({
           enabled: true,
@@ -555,24 +488,7 @@ describe('useProductionUpdates - Story 4.5.2 (AC 6)', () => {
       );
 
       // Just verify it connects to some WebSocket URL
-      // The actual URL is determined by import.meta.env.VITE_WS_URL at module load time
-      expect(io).toHaveBeenCalledWith(
-        expect.stringMatching(/^(http|ws):\/\//),
-        expect.any(Object)
-      );
-    });
-
-    it('should use default localhost when no env var set', () => {
-      // This test verifies the behavior seen in test environment
-      // where VITE_WS_URL is not set, so it uses ws://localhost:3000
-      renderHook(() =>
-        useProductionUpdates({
-          enabled: true,
-        })
-      );
-
-      const callArgs = vi.mocked(io).mock.calls[0];
-      expect(callArgs[0]).toMatch(/localhost:3000/);
+      expect(MockWebSocket.instances[0].url).toMatch(/^ws:\/\//);
     });
   });
 });

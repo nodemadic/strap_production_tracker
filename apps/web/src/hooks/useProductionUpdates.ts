@@ -4,8 +4,7 @@
  * Listens for WebSocket events to trigger production data refresh (AC #6)
  */
 
-import { useEffect, useRef } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { useEffect, useRef, useCallback } from 'react';
 import { useAuthStore } from '@/stores/authStore';
 
 interface UseProductionUpdatesOptions {
@@ -17,7 +16,16 @@ interface UseProductionUpdatesOptions {
   onStrapScrapped?: () => void;
 }
 
-const SOCKET_URL = import.meta.env.VITE_WS_URL || 'http://localhost:3000';
+// WebSocket URL from environment (defaults to localhost for local dev with noop broadcaster)
+const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:3000';
+
+/**
+ * WebSocket message structure
+ */
+interface WebSocketMessage {
+  event: string;
+  data: unknown;
+}
 
 /**
  * Hook to listen for real-time production updates via WebSocket
@@ -35,8 +43,41 @@ export const useProductionUpdates = (options: UseProductionUpdatesOptions = {}) 
     onStrapScrapped,
   } = options;
 
-  const socketRef = useRef<Socket | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const retryCountRef = useRef(0);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { token } = useAuthStore();
+
+  const handleMessage = useCallback((event: MessageEvent) => {
+    try {
+      const message = JSON.parse(event.data) as WebSocketMessage;
+
+      if (!message.event) {
+        return;
+      }
+
+      switch (message.event) {
+        case 'strap.completed':
+          console.log('Strap completed:', message.data);
+          onStrapCompleted?.();
+          break;
+        case 'strap.moved':
+          console.log('Strap moved:', message.data);
+          onStrapMoved?.();
+          break;
+        case 'strap.created':
+          console.log('Strap created:', message.data);
+          onStrapCreated?.();
+          break;
+        case 'strap.scrapped':
+          console.log('Strap scrapped:', message.data);
+          onStrapScrapped?.();
+          break;
+      }
+    } catch (error) {
+      console.error('Failed to parse WebSocket message:', error);
+    }
+  }, [onStrapCompleted, onStrapMoved, onStrapCreated, onStrapScrapped]);
 
   useEffect(() => {
     // Only connect if enabled and we have a token
@@ -44,56 +85,69 @@ export const useProductionUpdates = (options: UseProductionUpdatesOptions = {}) 
       return;
     }
 
-    // Initialize socket connection
-    const socket = io(SOCKET_URL, {
-      auth: {
-        token,
-      },
-      transports: ['websocket'],
-    });
+    // Cleanup function for reconnect timeout
+    const clearReconnectTimeout = () => {
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
+      }
+    };
 
-    socketRef.current = socket;
+    const connectWebSocket = () => {
+      // Connect with token in query string (required by API Gateway)
+      const ws = new WebSocket(`${wsUrl}?token=${token}`);
+      wsRef.current = ws;
 
-    // Join workflow room if specified
-    if (workflowId) {
-      socket.emit('join-workflow', { workflowId });
-    }
+      ws.onopen = () => {
+        console.log('Production updates WebSocket connected');
+        retryCountRef.current = 0;
 
-    // Listen for strap completion events (AC #6)
-    socket.on('strap.completed', (data: any) => {
-      console.log('Strap completed:', data);
-      onStrapCompleted?.();
-    });
+        // Join workflow room if specified
+        if (workflowId) {
+          ws.send(JSON.stringify({
+            action: 'joinRoom',
+            roomId: `workflow:${workflowId}`,
+          }));
+        }
+      };
 
-    // Listen for strap moved events
-    socket.on('strap.moved', (data: any) => {
-      console.log('Strap moved:', data);
-      onStrapMoved?.();
-    });
+      ws.onmessage = handleMessage;
 
-    // Listen for strap created events
-    socket.on('strap.created', (data: any) => {
-      console.log('Strap created:', data);
-      onStrapCreated?.();
-    });
+      ws.onclose = (event) => {
+        console.log('Production updates WebSocket disconnected', { code: event.code });
+        wsRef.current = null;
 
-    // Listen for strap scrapped events
-    socket.on('strap.scrapped', (data: any) => {
-      console.log('Strap scrapped:', data);
-      onStrapScrapped?.();
-    });
+        // Reconnect with exponential backoff
+        if (enabled) {
+          const delay = Math.min(1000 * Math.pow(2, retryCountRef.current), 30000);
+          reconnectTimeoutRef.current = setTimeout(() => {
+            retryCountRef.current++;
+            connectWebSocket();
+          }, delay);
+        }
+      };
+
+      ws.onerror = (error) => {
+        console.error('Production updates WebSocket error:', error);
+      };
+    };
+
+    connectWebSocket();
 
     // Cleanup on unmount
     return () => {
-      if (workflowId) {
-        socket.emit('leave-workflow', { workflowId });
+      clearReconnectTimeout();
+      if (wsRef.current) {
+        if (workflowId && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({ action: 'leaveRoom' }));
+        }
+        wsRef.current.close();
+        wsRef.current = null;
       }
-      socket.disconnect();
-      socketRef.current = null;
     };
-  }, [enabled, token, workflowId, onStrapCompleted, onStrapMoved, onStrapCreated, onStrapScrapped]);
+  }, [enabled, token, workflowId, handleMessage]);
 
   return {
-    socket: socketRef.current,
+    socket: wsRef.current,
   };
 };

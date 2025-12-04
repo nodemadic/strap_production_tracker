@@ -1361,7 +1361,7 @@ describe('Strap/Kanban API', () => {
     });
 
     it('should broadcast step completion event (AC #7)', async () => {
-      // Note: Full WebSocket testing would require socket.io-client
+      // Note: WebSocket broadcasting is tested in unit tests with mocked NoOpBroadcaster
       // This test verifies the endpoint succeeds (broadcasting is tested in unit tests)
       const response = await request(app)
         .post(`/api/v1/straps/${testStrap.uid}/complete-step`)
