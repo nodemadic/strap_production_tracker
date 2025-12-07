@@ -6,27 +6,52 @@
  *
  * Supported providers:
  * - 'cognito': AWS Cognito authentication (production)
- * - 'mock': Mock JWT authentication for local development
- * - 'local': Alias for 'mock' (backwards compatibility)
+ * - 'mock': Mock JWT authentication for local/dev environments
  *
  * Story 6.5: Serverless Infrastructure Migration
+ *
+ * Note: Uses dynamic imports to avoid loading Cognito dependencies
+ * when using mock auth in local development.
  */
 
 import { AuthProvider } from './AuthProvider';
-import { CognitoAuthProvider } from './CognitoAuthProvider';
 import { MockAuthProvider } from './MockAuthProvider';
 import { config } from '../../utils/config';
 import { logger } from '../../utils/logger';
 
 let authProviderInstance: AuthProvider | null = null;
+let authProviderPromise: Promise<AuthProvider> | null = null;
 
 /**
- * Get the configured authentication provider
+ * Get the configured authentication provider (async version)
  *
  * This function uses a singleton pattern to ensure only one provider
  * instance exists throughout the application lifecycle.
+ * Uses dynamic imports to avoid loading Cognito SDK when not needed.
  *
- * @returns AuthProvider instance based on AUTH_PROVIDER env variable
+ * @returns Promise<AuthProvider> instance based on AUTH_PROVIDER env variable
+ */
+export async function getAuthProviderAsync(): Promise<AuthProvider> {
+  if (authProviderInstance) {
+    return authProviderInstance;
+  }
+
+  if (authProviderPromise) {
+    return authProviderPromise;
+  }
+
+  authProviderPromise = createAuthProvider();
+  authProviderInstance = await authProviderPromise;
+  return authProviderInstance;
+}
+
+/**
+ * Get the configured authentication provider (sync version)
+ *
+ * Returns the cached instance or creates a MockAuthProvider.
+ * For Cognito, use getAuthProviderAsync() instead.
+ *
+ * @returns AuthProvider instance
  */
 export function getAuthProvider(): AuthProvider {
   if (authProviderInstance) {
@@ -35,30 +60,53 @@ export function getAuthProvider(): AuthProvider {
 
   const providerType = config.authProvider;
 
+  // For sync access, only MockAuthProvider is supported
+  // CognitoAuthProvider requires async initialization due to dynamic import
+  if (providerType === 'cognito' && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    logger.warn('Sync getAuthProvider() called with cognito provider in non-Lambda environment, using MockAuthProvider');
+    authProviderInstance = new MockAuthProvider();
+    return authProviderInstance;
+  }
+
+  if (providerType === 'mock' || !providerType) {
+    logger.info('Using MockAuthProvider for authentication (development mode)');
+    authProviderInstance = new MockAuthProvider();
+    return authProviderInstance;
+  }
+
+  // Default to mock for local development
+  logger.info('Using MockAuthProvider for authentication (default)');
+  authProviderInstance = new MockAuthProvider();
+  return authProviderInstance;
+}
+
+/**
+ * Create the appropriate auth provider based on configuration
+ */
+async function createAuthProvider(): Promise<AuthProvider> {
+  const providerType = config.authProvider;
+
   switch (providerType) {
     case 'cognito':
       logger.info('Using CognitoAuthProvider for authentication');
-      authProviderInstance = new CognitoAuthProvider();
-      return authProviderInstance;
+      // Dynamic import to avoid loading AWS SDK when not needed
+      const { CognitoAuthProvider } = await import('./CognitoAuthProvider');
+      return new CognitoAuthProvider();
 
     case 'mock':
-    case 'local':
-    case 'mock-company':
-      // All local dev variants use MockAuthProvider (no bcrypt dependency)
       logger.info('Using MockAuthProvider for authentication (development mode)');
-      authProviderInstance = new MockAuthProvider();
-      return authProviderInstance;
+      return new MockAuthProvider();
 
     default:
       // In Lambda/production, default to Cognito; locally default to Mock
       if (process.env.AWS_LAMBDA_FUNCTION_NAME) {
         logger.warn(`Unknown auth provider "${providerType}", defaulting to CognitoAuthProvider in Lambda`);
-        authProviderInstance = new CognitoAuthProvider();
+        const { CognitoAuthProvider } = await import('./CognitoAuthProvider');
+        return new CognitoAuthProvider();
       } else {
         logger.warn(`Unknown auth provider "${providerType}", defaulting to MockAuthProvider in local dev`);
-        authProviderInstance = new MockAuthProvider();
+        return new MockAuthProvider();
       }
-      return authProviderInstance;
   }
 }
 
