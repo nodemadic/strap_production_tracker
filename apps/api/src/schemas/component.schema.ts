@@ -8,9 +8,8 @@ import { ComponentCategory } from '@prisma/client';
 // Component category enum schema
 export const componentCategorySchema = z.nativeEnum(ComponentCategory);
 
-// Create component schema
+// Create component schema (SKU is auto-generated from category, not user input)
 export const createComponentSchema = z.object({
-  sku: z.string().min(1, 'SKU is required').max(100, 'SKU must be 100 characters or less'),
   name: z.string().min(1, 'Name is required').max(255, 'Name must be 255 characters or less'),
   category: componentCategorySchema,
   subCategory: z.string().max(100, 'Sub-category must be 100 characters or less').optional(),
@@ -39,9 +38,8 @@ export const updateComponentSchema = z.object({
   isActive: z.boolean().optional(),
 });
 
-// Bulk import schema - single component (accepts both string/number for CSV and JSON)
+// Bulk import schema - single component (SKU is auto-generated from category)
 export const bulkImportComponentSchema = z.object({
-  sku: z.string().min(1, 'SKU is required'),
   name: z.string().min(1, 'Name is required'),
   category: z.string().refine(
     (val) => Object.values(ComponentCategory).includes(val as ComponentCategory),

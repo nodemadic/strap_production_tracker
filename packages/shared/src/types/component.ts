@@ -32,7 +32,6 @@ export interface Component {
 }
 
 export interface CreateComponentDTO {
-  sku: string;
   name: string;
   category: ComponentCategory;
   subCategory?: string;
@@ -80,7 +79,6 @@ export interface ComponentListResponse {
 }
 
 export interface BulkImportComponentData {
-  sku: string;
   name: string;
   category: string;
   subCategory?: string;

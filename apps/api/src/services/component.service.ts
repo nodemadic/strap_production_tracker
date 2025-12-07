@@ -24,24 +24,40 @@ export class ComponentService {
   }
 
   /**
+   * Validate that a user exists in the database
+   * Returns the userId if it exists, undefined otherwise
+   */
+  private async validateUserId(userId?: string): Promise<string | undefined> {
+    if (!userId) return undefined;
+
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+
+    return user?.id;
+  }
+
+  /**
    * Create a new component
-   * Validates SKU uniqueness and input data
+   * Auto-generates SKU based on category (format: XXX-NNN)
    */
   async create(data: CreateComponentInput, userId?: string): Promise<Component> {
     // Validate input
     const validated = createComponentSchema.parse(data);
 
-    // Check SKU uniqueness
-    const existing = await this.repository.findBySku(validated.sku);
-    if (existing) {
-      throw new ValidationError(`Component with SKU "${validated.sku}" already exists`);
-    }
+    // Auto-generate SKU from category
+    const sku = await this.repository.generateNextSku(validated.category);
 
-    // Create component
+    // Validate user exists in database before setting createdBy
+    const validatedUserId = await this.validateUserId(userId);
+
+    // Create component with generated SKU
     return this.repository.create({
       ...validated,
-      createdBy: userId,
-      updatedBy: userId,
+      sku,
+      createdBy: validatedUserId,
+      updatedBy: validatedUserId,
     });
   }
 
@@ -99,10 +115,13 @@ export class ComponentService {
       }
     }
 
+    // Validate user exists in database before setting updatedBy
+    const validatedUserId = await this.validateUserId(userId);
+
     // Update component
     return this.repository.update(id, {
       ...validated,
-      updatedBy: userId,
+      updatedBy: validatedUserId,
     });
   }
 
@@ -124,6 +143,7 @@ export class ComponentService {
   /**
    * Bulk import components from CSV data
    * Uses atomic transaction - all-or-nothing approach
+   * Auto-generates SKUs based on category
    */
   async bulkImport(
     data: BulkImportInput,
@@ -134,59 +154,55 @@ export class ComponentService {
     const components = validated.components;
 
     const errors: any[] = [];
-    const skusInFile = new Set<string>();
 
-    // Phase 1: Validate all rows and check for duplicates within the file
-    for (let i = 0; i < components.length; i++) {
-      const row = components[i];
-      const rowNumber = i + 1;
-
-      // Check for duplicate SKUs within the import file
-      if (skusInFile.has(row.sku)) {
-        errors.push({
-          row: rowNumber,
-          sku: row.sku,
-          field: 'sku',
-          error: `Duplicate SKU in import file`,
-        });
-      } else {
-        skusInFile.add(row.sku);
-      }
-
-      // Check if SKU already exists in database
-      const existing = await this.repository.findBySku(row.sku);
-      if (existing) {
-        errors.push({
-          row: rowNumber,
-          sku: row.sku,
-          field: 'sku',
-          error: `Duplicate SKU already exists in database`,
-        });
-      }
-    }
-
-    // If any validation errors, return them without importing
+    // Phase 1: Basic validation (no SKU validation needed since we auto-generate)
+    // Just validate the data format
     if (errors.length > 0) {
       return { success: false, importedCount: 0, errors };
     }
 
+    // Validate user exists in database before setting createdBy
+    const validatedUserId = await this.validateUserId(userId);
+
     // Phase 2: Import all components in a transaction (atomic operation)
+    // SKUs are auto-generated within the transaction to ensure uniqueness
     try {
       await prisma.$transaction(async (tx) => {
+        // Track generated SKUs within this transaction to ensure uniqueness
+        const generatedSkus = new Map<string, number>(); // category prefix -> next number
+
         for (const row of components) {
+          const category = row.category as ComponentCategory;
+          const prefix = category.substring(0, 3).toUpperCase();
+
+          // Get the next SKU number for this category
+          let nextNumber: number;
+          if (generatedSkus.has(prefix)) {
+            // Use the tracked number within this transaction
+            nextNumber = generatedSkus.get(prefix)!;
+          } else {
+            // Get the starting number from the database
+            const existingSku = await this.repository.generateNextSku(category, tx);
+            const match = existingSku.match(/-(\d+)$/);
+            nextNumber = match ? parseInt(match[1], 10) : 1;
+          }
+
+          const sku = `${prefix}-${nextNumber.toString().padStart(3, '0')}`;
+          generatedSkus.set(prefix, nextNumber + 1);
+
           await this.repository.create(
             {
-              sku: row.sku,
+              sku,
               name: row.name,
-              category: row.category as ComponentCategory,
+              category: category,
               subCategory: row.subCategory,
               description: row.description,
               unitOfMeasure: row.unitOfMeasure,
               reorderThreshold: typeof row.reorderThreshold === 'number' ? row.reorderThreshold : parseInt(row.reorderThreshold),
               currentStock: row.currentStock ? (typeof row.currentStock === 'number' ? row.currentStock : parseInt(row.currentStock)) : 0,
               unitCost: row.unitCost ? (typeof row.unitCost === 'number' ? row.unitCost : parseFloat(String(row.unitCost))) : undefined,
-              createdBy: userId,
-              updatedBy: userId,
+              createdBy: validatedUserId,
+              updatedBy: validatedUserId,
             },
             tx
           );

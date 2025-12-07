@@ -133,4 +133,55 @@ export class ComponentRepository extends BaseRepository<Component> {
       data: { isActive: false },
     });
   }
+
+  /**
+   * Generate the next available SKU for a given category
+   * Format: [CATEGORY_PREFIX]-[NEXT_NUMBER] (e.g., ENC-001, PCB-042)
+   */
+  async generateNextSku(
+    category: ComponentCategory,
+    tx?: Prisma.TransactionClient
+  ): Promise<string> {
+    const client = (tx || this.prisma) as PrismaClient;
+    const prefix = category.substring(0, 3).toUpperCase();
+
+    // Find the highest numbered SKU for this category prefix
+    const existingSkus = await client.component.findMany({
+      where: {
+        sku: {
+          startsWith: `${prefix}-`,
+        },
+      },
+      select: { sku: true },
+      orderBy: { sku: 'desc' },
+    });
+
+    let nextNumber = 1;
+
+    if (existingSkus.length > 0) {
+      // Extract numbers from existing SKUs and find the max
+      const numbers = existingSkus
+        .map((c) => {
+          const match = c.sku.match(new RegExp(`^${prefix}-(\\d+)$`));
+          return match ? parseInt(match[1], 10) : 0;
+        })
+        .filter((n) => !isNaN(n));
+
+      if (numbers.length > 0) {
+        nextNumber = Math.max(...numbers) + 1;
+      }
+    }
+
+    // Format with leading zeros (3 digits minimum)
+    const formattedNumber = nextNumber.toString().padStart(3, '0');
+    return `${prefix}-${formattedNumber}`;
+  }
+
+  /**
+   * Check if a SKU already exists
+   */
+  async skuExists(sku: string, tx?: Prisma.TransactionClient): Promise<boolean> {
+    const existing = await this.findBySku(sku, tx);
+    return existing !== null;
+  }
 }
