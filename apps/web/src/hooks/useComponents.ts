@@ -2,7 +2,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { componentService } from '@/services/api/componentService';
 import { useComponentStore } from '@/stores/componentStore';
 import type {
-  Component,
   CreateComponentDTO,
   UpdateComponentDTO,
   ComponentQueryParams,
@@ -56,7 +55,7 @@ export function useCreateComponent() {
 
   return useMutation({
     mutationFn: (data: CreateComponentDTO) => componentService.createComponent(data),
-    onMutate: async (newComponent) => {
+    onMutate: async (_newComponent) => {
       // Cancel any outgoing refetches
       await queryClient.cancelQueries({ queryKey: componentKeys.lists() });
 
@@ -74,7 +73,7 @@ export function useCreateComponent() {
       // Optionally update local store for immediate UI feedback
       addComponent(data);
     },
-    onError: (err, newComponent, context) => {
+    onError: (_err, _newComponent, context) => {
       // Rollback on error
       if (context?.previousComponents) {
         queryClient.setQueryData(componentKeys.lists(), context.previousComponents);
@@ -115,7 +114,7 @@ export function useUpdateComponent() {
       // Update local store
       updateComponentStore(variables.id, data);
     },
-    onError: (err, variables, context) => {
+    onError: (_err, _variables, context) => {
       // Rollback on error
       if (context?.previousComponent) {
         queryClient.setQueryData(
@@ -136,7 +135,7 @@ export function useDeleteComponent() {
 
   return useMutation({
     mutationFn: (id: string) => componentService.deleteComponent(id),
-    onSuccess: (data, id) => {
+    onSuccess: (_data, id) => {
       // Invalidate and refetch lists
       queryClient.invalidateQueries({ queryKey: componentKeys.lists() });
       queryClient.removeQueries({ queryKey: componentKeys.detail(id) });

@@ -17,7 +17,6 @@ import {
   MenuItem,
   Stack,
   Chip,
-  CircularProgress,
   Alert,
   Paper,
   Card,
@@ -32,7 +31,6 @@ import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import {
   CheckCircle as AvailableIcon,
   Warning as QuarantineIcon,
-  Visibility as ViewIcon,
   Assessment as MetricsIcon,
   ShoppingCart as AllocateIcon,
   FileDownload as ExportIcon,

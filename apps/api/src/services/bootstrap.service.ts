@@ -5,15 +5,40 @@
  * Handles initial application setup for empty databases:
  * - First admin user creation (bootstrap)
  * - Demo/test data seeding (admin-only)
+ *
+ * Note: In Lambda environment, use Cognito for user management instead.
+ * This service is primarily for local development.
  */
 
 import { prisma } from '../utils/prisma';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
-import * as bcrypt from 'bcrypt';
 import { UserRole, ComponentCategory, WorkflowStatus, SizeOption } from '@prisma/client';
 
 const SALT_ROUNDS = 10;
+
+// Lazy-load bcrypt to avoid bundling issues in Lambda
+// In Lambda, users should be managed via Cognito, not local passwords
+let bcryptModule: typeof import('bcrypt') | null = null;
+
+async function getBcrypt(): Promise<typeof import('bcrypt')> {
+  if (bcryptModule) return bcryptModule;
+
+  // In Lambda environment, warn that this shouldn't be used
+  if (process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    throw new AppError(
+      'Password-based bootstrap is not available in Lambda. Use Cognito for user management.',
+      400
+    );
+  }
+
+  try {
+    bcryptModule = await import('bcrypt');
+    return bcryptModule;
+  } catch (error) {
+    throw new AppError('bcrypt module not available. This feature requires local environment.', 500);
+  }
+}
 
 export interface BootstrapInput {
   email: string;
@@ -105,6 +130,7 @@ export async function bootstrapFirstAdmin(
   }
 
   try {
+    const bcrypt = await getBcrypt();
     const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
 
     const user = await prisma.user.create({
@@ -198,6 +224,7 @@ async function seedMinimal(adminId: string): Promise<SeedResult['created']> {
   };
 
   // Create 1 additional user (technician)
+  const bcrypt = await getBcrypt();
   const password = await bcrypt.hash('Password123!', SALT_ROUNDS);
   await prisma.user.create({
     data: {
@@ -301,6 +328,7 @@ async function seedDemo(adminId: string): Promise<SeedResult['created']> {
   // Start with minimal
   const created = await seedMinimal(adminId);
 
+  const bcrypt = await getBcrypt();
   const password = await bcrypt.hash('Password123!', SALT_ROUNDS);
 
   // Add more users

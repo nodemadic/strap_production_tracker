@@ -7,6 +7,12 @@ import React, { useState } from 'react';
 import {
   Box,
   Typography,
+  Paper,
+  Chip,
+  TextField,
+  Link as MuiLink,
+} from '@mui/material';
+import {
   Timeline,
   TimelineItem,
   TimelineSeparator,
@@ -14,11 +20,7 @@ import {
   TimelineContent,
   TimelineDot,
   TimelineOppositeContent,
-  Paper,
-  Chip,
-  TextField,
-  Link as MuiLink,
-} from '@mui/material';
+} from '@mui/lab';
 import {
   Assignment as AssignmentIcon,
   Build as BuildIcon,
@@ -60,7 +62,7 @@ export const PCBAssignmentHistory: React.FC<PCBAssignmentHistoryProps> = ({
     return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
   });
 
-  const getIconForAction = (fromState: string, toState: string) => {
+  const getIconForAction = (toState: string) => {
     if (toState === 'Assigned') {
       return <AssignmentIcon />;
     }
@@ -73,7 +75,7 @@ export const PCBAssignmentHistory: React.FC<PCBAssignmentHistoryProps> = ({
     return <BuildIcon />;
   };
 
-  const getColorForAction = (toState: string): 'primary' | 'success' | 'warning' | 'error' | 'grey' => {
+  const getColorForAction = (toState: string): 'primary' | 'success' | 'warning' | 'error' => {
     switch (toState) {
       case 'Assigned':
       case 'Available':
@@ -83,7 +85,7 @@ export const PCBAssignmentHistory: React.FC<PCBAssignmentHistoryProps> = ({
       case 'Failed':
         return 'error';
       default:
-        return 'grey';
+        return 'primary';
     }
   };
 
@@ -135,8 +137,8 @@ export const PCBAssignmentHistory: React.FC<PCBAssignmentHistoryProps> = ({
         <Timeline position="right">
           {sortedHistory.map((entry, index) => (
             <TimelineItem key={`${entry.timestamp}-${index}`}>
-              <TimelineOppositeContent color="text.secondary" sx={{ flex: 0.3 }}>
-                <Typography variant="caption" display="block">
+              <TimelineOppositeContent sx={{ flex: 0.3 }}>
+                <Typography variant="caption" display="block" color="text.secondary">
                   {formatTimestamp(entry.timestamp)}
                 </Typography>
                 <Typography variant="caption" color="text.disabled">
@@ -146,7 +148,7 @@ export const PCBAssignmentHistory: React.FC<PCBAssignmentHistoryProps> = ({
 
               <TimelineSeparator>
                 <TimelineDot color={getColorForAction(entry.toState)}>
-                  {getIconForAction(entry.fromState, entry.toState)}
+                  {getIconForAction(entry.toState)}
                 </TimelineDot>
                 {index < sortedHistory.length - 1 && <TimelineConnector />}
               </TimelineSeparator>

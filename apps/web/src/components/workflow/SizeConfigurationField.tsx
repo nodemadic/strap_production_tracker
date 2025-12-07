@@ -38,7 +38,7 @@ export const SizeConfigurationField: React.FC<SizeConfigurationFieldProps> = ({
   error = false,
   disabled = false,
 }) => {
-  const [option, setOption] = useState<SizeOption>(
+  const [option, setOption] = useState<typeof SizeOption[keyof typeof SizeOption]>(
     value?.option || SizeOption.Standard
   );
   const [customSizes, setCustomSizes] = useState<string[]>(
@@ -54,7 +54,7 @@ export const SizeConfigurationField: React.FC<SizeConfigurationFieldProps> = ({
   }, [value]);
 
   const handleOptionChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const newOption = event.target.value as SizeOption;
+    const newOption = event.target.value as typeof SizeOption[keyof typeof SizeOption];
     setOption(newOption);
 
     // Clear custom sizes if not using custom option
@@ -89,7 +89,7 @@ export const SizeConfigurationField: React.FC<SizeConfigurationFieldProps> = ({
     });
   };
 
-  const getSizePreview = (opt: SizeOption): string => {
+  const getSizePreview = (opt: typeof SizeOption[keyof typeof SizeOption]): string => {
     switch (opt) {
       case SizeOption.NoSizes:
         return 'One Size';

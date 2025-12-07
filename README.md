@@ -182,29 +182,46 @@ strap-production-tracker/
 ├── apps/
 │   ├── api/              # Backend Express API (TypeScript)
 │   │   ├── src/
-│   │   │   ├── index.ts
-│   │   │   └── prisma/
+│   │   │   ├── controllers/   # Request handlers
+│   │   │   ├── handlers/      # Lambda entry points
+│   │   │   ├── services/      # Business logic
+│   │   │   ├── websocket/     # WebSocket broadcasters
+│   │   │   ├── prisma/        # Database schema & migrations
+│   │   │   ├── index.ts       # Express entry (local dev)
+│   │   │   └── lambda.ts      # Lambda entry (serverless)
 │   │   ├── tests/        # API tests (unit + integration)
 │   │   ├── package.json
 │   │   └── tsconfig.json
 │   └── web/              # Frontend React app (TypeScript + Vite)
 │       ├── src/
-│       │   ├── App.tsx
-│       │   ├── main.tsx
-│       │   └── index.css
+│       │   ├── components/    # React components
+│       │   ├── hooks/         # Custom hooks
+│       │   ├── services/      # API client layer
+│       │   └── store/         # Zustand state
 │       ├── tests/        # Frontend tests (component + integration)
 │       ├── package.json
 │       └── vite.config.ts
 ├── packages/
 │   └── shared/           # Shared types and utilities
+├── stacks/               # SST v3 Ion infrastructure
+│   ├── Database.ts       # S3 bucket for SQLite
+│   ├── Writer.ts         # SQS FIFO + Writer Lambda
+│   ├── Api.ts            # API Gateway + Reader Lambda
+│   ├── WebSocket.ts      # API GW WebSocket + DynamoDB
+│   ├── Web.ts            # CloudFront + S3 static site
+│   └── Monitoring.ts     # CloudWatch dashboard + alarms
 ├── docker/
 │   └── dev/
 │       ├── docker-compose.yml
 │       ├── Dockerfile.api
 │       └── Dockerfile.web
+├── .github/
+│   └── workflows/        # CI/CD pipelines
+│       ├── test.yml      # PR test workflow
+│       └── deploy.yml    # SST deployment workflow
 ├── docs/                 # Project documentation
 │   └── architecture/     # Architecture & testing docs
-├── scripts/              # Utility scripts
+├── sst.config.ts         # SST v3 Ion configuration
 ├── package.json          # Root workspace config
 └── README.md
 ```
@@ -283,10 +300,110 @@ npm run dev:build
 ## Tech Stack
 
 - **Frontend:** React 18.2+, TypeScript 5.3+, Vite 5.0+, Material-UI 5.15+
-- **Backend:** Express 4.18+, TypeScript 5.3+, Prisma 5.7+
-- **Database:** PostgreSQL 15+
-- **Cache:** Redis 7.2+
-- **Real-time:** Socket.io 4.6+
+- **Backend:** Express 4.18+, TypeScript 5.3+, Prisma 6.17+
+- **Database:** PostgreSQL 15+ (local dev), SQLite on S3 (serverless)
+- **Cache:** Redis 7.2+ (local dev)
+- **Real-time:** Socket.io 4.6+ (local dev), API Gateway WebSocket (serverless)
+- **Infrastructure:** SST v3 Ion (Pulumi-based)
+
+## Serverless Deployment (AWS)
+
+The application can be deployed to AWS using SST v3 Ion. This provides a fully serverless architecture with:
+
+- **API Gateway** - HTTP API for REST endpoints
+- **Lambda Functions** - Reader and Writer functions for CQRS pattern
+- **SQS FIFO Queue** - Write serialization for SQLite integrity
+- **S3** - Database persistence and static site hosting
+- **CloudFront** - CDN for frontend delivery
+- **API Gateway WebSocket** - Real-time updates
+- **DynamoDB** - WebSocket connection management
+- **CloudWatch** - Monitoring and alarms
+
+### Prerequisites
+
+1. **AWS Account** with appropriate permissions
+2. **AWS CLI** configured with credentials
+3. **Node.js 20+** and **pnpm 8+**
+
+### Deploy to AWS
+
+```bash
+# Install dependencies
+pnpm install
+
+# Build shared package
+pnpm --filter @strap-tracker/shared build
+
+# Deploy to dev stage
+pnpm sst:deploy --stage dev
+
+# Deploy to production (requires manual approval in CI)
+pnpm sst:deploy --stage prod
+```
+
+### SST Commands
+
+```bash
+# View deployment status
+npx sst status
+
+# View stack outputs (API URLs, etc.)
+npx sst output
+
+# Open SST console
+npx sst console
+
+# Remove deployment
+npx sst remove --stage dev
+```
+
+### Environment Variables
+
+The following environment variables are set automatically by SST:
+
+| Variable | Description |
+|----------|-------------|
+| `DATABASE_URL` | SQLite database path |
+| `S3_BUCKET_NAME` | Database bucket name |
+| `WRITE_QUEUE_URL` | SQS FIFO queue URL |
+| `WEBSOCKET_ENDPOINT` | API Gateway WebSocket endpoint |
+| `CONNECTIONS_TABLE` | DynamoDB connections table name |
+| `AUTH_PROVIDER` | `cognito` (prod) or `mock` (dev) |
+
+### CI/CD Pipeline
+
+GitHub Actions automatically handles deployment:
+
+- **PRs:** Run tests on all pull requests
+- **PR Push:** Deploy to `dev` stage for testing
+- **Main Push:** Deploy to `prod` stage (requires manual approval)
+
+Required GitHub Secrets:
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `COGNITO_USER_POOL_ID` (prod)
+- `COGNITO_CLIENT_ID` (prod)
+
+### Architecture
+
+```
+┌─────────────┐     GET      ┌──────────────┐
+│   Client    │ ──────────→  │ Reader Lambda │ ──→ SQLite (read from S3)
+└─────────────┘              └──────────────┘
+       │
+       │ POST/PUT/DELETE
+       ▼
+┌──────────────┐    ┌──────────────┐    ┌──────────────┐
+│ API Gateway  │ →  │  SQS FIFO    │ →  │ Writer Lambda │ ──→ SQLite (write to S3)
+└──────────────┘    │   Queue      │    │ (concurrency=1)│
+                    └──────────────┘    └──────────────┘
+                                               │
+                                               ▼
+                                        ┌──────────────┐
+                                        │  WebSocket   │ ──→ Broadcast to clients
+                                        │  (API GW)    │
+                                        └──────────────┘
+```
 
 ## What's Next?
 

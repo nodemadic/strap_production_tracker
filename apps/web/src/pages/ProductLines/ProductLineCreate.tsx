@@ -16,14 +16,14 @@ import { ArrowBack as ArrowBackIcon } from '@mui/icons-material';
 import { useCreateProductLine } from '@/hooks/useProductLines';
 import { ProductLineForm } from '@/components/productLine/ProductLineForm';
 import { getApiErrorMessage } from '@/utils/errors';
-import type { CreateProductLineRequest } from '@shared/types';
+import type { CreateProductLineRequest, UpdateProductLineRequest } from '@shared/types';
 
 export const ProductLineCreate: React.FC = () => {
   const navigate = useNavigate();
   const createMutation = useCreateProductLine();
 
-  const handleCreate = async (data: CreateProductLineRequest) => {
-    const result = await createMutation.mutateAsync(data);
+  const handleCreate = async (data: CreateProductLineRequest | UpdateProductLineRequest) => {
+    const result = await createMutation.mutateAsync(data as CreateProductLineRequest);
     navigate(`/product-lines/${result.id}`);
   };
 

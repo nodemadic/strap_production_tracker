@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Box,
   Button,
@@ -21,7 +21,6 @@ import {
   IconButton,
   Chip,
   LinearProgress,
-  FormHelperText,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -226,8 +225,6 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
     );
   };
 
-  const isLoading = isLoadingSerial || isLoadingComponents;
-
   return (
     <Paper sx={{ p: 3 }}>
       <Typography variant="h5" gutterBottom>
@@ -403,18 +400,18 @@ export const BulkSerialAssignment = ({ onSuccess }: BulkSerialAssignmentProps) =
               variant="contained"
               size="large"
               startIcon={
-                bulkCreateMutation.isLoading ? <CircularProgress size={20} /> : <FlashOnIcon />
+                bulkCreateMutation.isPending ? <CircularProgress size={20} /> : <FlashOnIcon />
               }
               onClick={handleSubmit}
               disabled={
-                rows.length === 0 || bulkCreateMutation.isLoading
+                rows.length === 0 || bulkCreateMutation.isPending
               }
             >
               Flash Batch
             </Button>
           </Stack>
 
-          {bulkCreateMutation.isLoading && (
+          {bulkCreateMutation.isPending && (
             <Box sx={{ mt: 2 }}>
               <LinearProgress />
               <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>

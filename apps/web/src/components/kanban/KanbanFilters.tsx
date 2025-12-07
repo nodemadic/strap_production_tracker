@@ -22,12 +22,12 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import ClearIcon from '@mui/icons-material/Clear';
-import type { KanbanFilters, StrapStatus, StrapPriority } from '@strap-tracker/shared/types';
+import type { KanbanFilters as KanbanFiltersType, StrapStatus, StrapPriority } from '@strap-tracker/shared/types';
 import { getStatusChipColor, getPriorityChipColor } from '../../utils/statusColors';
 
 interface KanbanFiltersProps {
-  filters: KanbanFilters;
-  onFiltersChange: (filters: Partial<KanbanFilters>) => void;
+  filters: KanbanFiltersType;
+  onFiltersChange: (filters: Partial<KanbanFiltersType>) => void;
   onClearFilters: () => void;
 }
 

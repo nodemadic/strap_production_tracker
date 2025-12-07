@@ -14,6 +14,14 @@ import {
   Button,
   Box,
   Typography,
+  Paper,
+  Alert,
+  CircularProgress,
+  IconButton,
+  Chip,
+  Tooltip,
+} from '@mui/material';
+import {
   Timeline,
   TimelineItem,
   TimelineSeparator,
@@ -21,25 +29,13 @@ import {
   TimelineContent,
   TimelineDot,
   TimelineOppositeContent,
-  Paper,
-  Alert,
-  CircularProgress,
-  IconButton,
-  Chip,
-  Divider,
-  Collapse,
-  Tooltip,
-} from '@mui/material';
+} from '@mui/lab';
 import {
   Close as CloseIcon,
   Restore as RestoreIcon,
   CheckCircle as CheckCircleIcon,
-  Pending as PendingIcon,
-  Code as CodeIcon,
   Archive as ArchiveIcon,
   Edit as EditIcon,
-  ExpandMore as ExpandMoreIcon,
-  ExpandLess as ExpandLessIcon,
   CompareArrows as CompareIcon,
 } from '@mui/icons-material';
 import { useWorkflowStore } from '@/stores/workflowStore';
@@ -123,13 +119,6 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
     setRollbackVersion(null);
   };
 
-  const getVersionLabel = (version: WorkflowVersion, index: number) => {
-    if (index === 0) {
-      return 'Current';
-    }
-    return `v${version.version}`;
-  };
-
   const getTimelineDotColor = (version: WorkflowVersion, index: number) => {
     if (index === 0) return 'primary';
     if (version.status === 'Published') return 'success';
@@ -203,7 +192,7 @@ export const WorkflowVersionHistory: React.FC<WorkflowVersionHistoryProps> = ({
             <Timeline position="right">
               {versions.map((version, index) => (
                 <TimelineItem key={version.id}>
-                  <TimelineOppositeContent color="text.secondary" sx={{ flex: 0.3 }}>
+                  <TimelineOppositeContent sx={{ flex: 0.3, color: 'text.secondary' }}>
                     <Tooltip title="Created">
                       <Box>
                         <Typography variant="body2">

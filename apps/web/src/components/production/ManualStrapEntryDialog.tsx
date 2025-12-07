@@ -56,7 +56,7 @@ export const ManualStrapEntryDialog: React.FC<ManualStrapEntryDialogProps> = ({
       priority: StrapPriority.Normal,
       orderId: undefined,
       notes: undefined,
-      size: '', // Story 4.5.3: Size field for manual entry (empty string for controlled component)
+      size: undefined, // Story 4.5.3: Size field for manual entry
     },
   });
 

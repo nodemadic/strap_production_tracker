@@ -2,6 +2,8 @@
  * Strap PCB Controller
  * Story 4.3: PCB Assignment Operations
  * Handles PCB assignment to straps (single and bulk)
+ *
+ * Story 6.5.1: Updated to use WebSocketBroadcaster abstraction
  */
 
 import { Request, Response, NextFunction } from 'express';
@@ -13,12 +15,12 @@ import {
   assignPCB as assignPCBService,
   scrapStrap,
   getByIdForUpdate,
-  getWebSocketServer,
 } from '../services/strap.service';
 import { PCBService } from '../services/pcb.service';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { prisma } from '../utils/prisma';
+import { getBroadcaster } from '../websocket/broadcaster-factory';
 
 /**
  * POST /straps/:uid/assign-pcb
@@ -148,11 +150,10 @@ export async function assignPCBHandler(
       return result;
     });
 
-    // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      const room = `workflow:${result.strap.workflowId}`;
-      io.to(room).emit('strap.pcb_assigned', {
+    // Broadcast WebSocket event (uses global broadcaster)
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      await broadcaster.broadcastToRoom(`workflow:${result.strap.workflowId}`, 'strap.pcb_assigned', {
         type: 'strap.pcb_assigned',
         strapUid: result.strap.uid,
         pcbSerialNumber: result.pcb.serialNumber,
@@ -322,11 +323,10 @@ export async function bulkAssignPCBsHandler(
 
           successful.push({ strapUid, pcbSerialNumber });
 
-          // Broadcast WebSocket event (after successful assignment)
-          const io = getWebSocketServer();
-          if (io) {
-            const room = `workflow:${strap.workflowId}`;
-            io.to(room).emit('strap.pcb_assigned', {
+          // Broadcast WebSocket event (uses global broadcaster)
+          const broadcaster = getBroadcaster();
+          if (broadcaster) {
+            await broadcaster.broadcastToRoom(`workflow:${strap.workflowId}`, 'strap.pcb_assigned', {
               type: 'strap.pcb_assigned',
               strapUid: strap.uid,
               pcbSerialNumber,

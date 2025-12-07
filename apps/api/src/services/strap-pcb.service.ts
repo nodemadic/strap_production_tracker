@@ -10,7 +10,6 @@ import { logger } from '../utils/logger';
 import { PCBStatus } from '@prisma/client';
 import { PCBService } from './pcb.service';
 import { broadcastPCBAssigned } from './helpers/strap-websocket.helper';
-import { getWebSocketServer } from './strap.service';
 
 /**
  * Story 4.3: Assign PCB to strap
@@ -41,7 +40,7 @@ export async function assignPCB(
     if (pcb.currentStrapId && assignment.forceScrap) {
       // Import dynamically to avoid circular dependency
       const { scrapStrap } = await import('./strap-scrap.service');
-      await scrapStrap(pcb.currentStrapId, 'PCB reassigned', false, userId, null, undefined, tx);
+      await scrapStrap(pcb.currentStrapId, 'PCB reassigned', false, userId, undefined, undefined, tx);
     }
 
     // Get strap for compatibility check
@@ -84,11 +83,8 @@ export async function assignPCB(
 
     logger.info('PCB assigned to strap', { uid, pcbId: pcb.id, pcbSerialNumber: assignment.pcbSerialNumber, userId });
 
-    // Emit WebSocket event for UI updates
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastPCBAssigned(io, uid, pcb.id);
-    }
+    // Emit WebSocket event for UI updates (uses global broadcaster)
+    await broadcastPCBAssigned(uid, pcb.id);
 
     return { strap: updatedStrap, pcb: updatedPcb };
   } catch (error) {

@@ -11,7 +11,6 @@ import {
   Paper,
   Typography,
   Stack,
-  Chip,
   Tooltip,
 } from '@mui/material';
 import {

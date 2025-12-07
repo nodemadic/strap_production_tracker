@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { pcbService } from '@/services/api/pcbService';
-import type { PCB, CreatePCBRequest } from '@shared/types';
+import type { CreatePCBRequest, NextSerialResponse } from '@shared/types';
 
 /**
  * TanStack Query hooks for PCB management
@@ -17,11 +17,11 @@ export const pcbKeys = {
  * Fetch the next available PCB serial number
  */
 export function useNextSerial() {
-  return useQuery({
+  return useQuery<NextSerialResponse>({
     queryKey: pcbKeys.nextSerial(),
     queryFn: () => pcbService.getNextSerial(),
     staleTime: 0, // Always fetch fresh to prevent duplicates
-    cacheTime: 0, // Don't cache serial numbers
+    gcTime: 0, // Don't cache serial numbers (renamed from cacheTime in v5)
   });
 }
 

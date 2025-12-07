@@ -38,7 +38,6 @@ import {
 } from 'recharts';
 import { getConsumptionReport } from '@/services/api/workflowService';
 import type { ConsumptionReportResponse } from '@shared/types/workflow';
-import { format } from 'date-fns';
 
 interface ConsumptionReportProps {
   workflowId: string;

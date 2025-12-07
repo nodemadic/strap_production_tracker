@@ -459,11 +459,15 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
       {pendingConflict && pendingStrapMove && (
         <PCBConflictDialog
           open={pcbConflictOpen}
-          conflict={pendingConflict.conflict}
           pcbSerialNumber={pendingConflict.pcbSerialNumber}
-          newStrapUid={pendingStrapMove.strapUid}
-          onClose={handleDialogClose}
-          onResolved={handleConflictResolved}
+          conflictingStrapUid={pendingConflict.conflict.conflictingStrapUid}
+          conflictingStrapStatus={pendingConflict.conflict.conflictingStrapStatus}
+          onScrapAndReassign={async (scrapReason: string) => {
+            // Handle scrap and reassign logic
+            console.log('Scrapping strap with reason:', scrapReason);
+            await handleConflictResolved();
+          }}
+          onCancel={handleDialogClose}
         />
       )}
 

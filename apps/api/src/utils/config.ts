@@ -34,4 +34,16 @@ export const config = {
 
   // Rate Limiting
   apiRateLimit: parseInt(process.env.API_RATE_LIMIT || '100', 10),
+
+  // WebSocket
+  websocketProvider: process.env.WEBSOCKET_PROVIDER || 'socketio',
+
+  // AWS (for API Gateway WebSocket in serverless mode)
+  awsApiGatewayEndpoint: process.env.AWS_APIGATEWAY_ENDPOINT || '',
+  dynamoDbConnectionsTable: process.env.DYNAMODB_CONNECTIONS_TABLE || '',
+
+  // AWS Cognito (for production authentication)
+  cognitoRegion: process.env.COGNITO_REGION || 'us-east-1',
+  cognitoUserPoolId: process.env.COGNITO_USER_POOL_ID || '',
+  cognitoClientId: process.env.COGNITO_CLIENT_ID || '',
 };

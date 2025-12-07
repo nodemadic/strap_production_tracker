@@ -105,7 +105,6 @@ export const SerialAssignment = ({ onSuccess }: SerialAssignmentProps) => {
   };
 
   const isLoading = isLoadingSerial || isLoadingComponents;
-  const error = serialError || createPCBMutation.error;
 
   return (
     <Paper sx={{ p: 3, maxWidth: 600, margin: '0 auto' }}>
@@ -238,9 +237,9 @@ export const SerialAssignment = ({ onSuccess }: SerialAssignmentProps) => {
             variant="contained"
             size="large"
             startIcon={
-              createPCBMutation.isLoading ? <CircularProgress size={20} /> : <FlashOnIcon />
+              createPCBMutation.isPending ? <CircularProgress size={20} /> : <FlashOnIcon />
             }
-            disabled={isLoading || isSubmitting || createPCBMutation.isLoading}
+            disabled={isLoading || isSubmitting || createPCBMutation.isPending}
             fullWidth
           >
             Flash & Register PCB

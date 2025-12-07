@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Typography,
-  TextField,
   MenuItem,
   Select,
   FormControl,
@@ -11,25 +10,21 @@ import {
   Stack,
   Chip,
   Alert,
-  CircularProgress,
   IconButton,
   Tooltip,
   FormControlLabel,
   Switch,
-  Paper,
   Grid,
   Card,
   CardContent,
 } from '@mui/material';
 import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import AddCircleIcon from '@mui/icons-material/AddCircle';
-import RemoveCircleIcon from '@mui/icons-material/RemoveCircle';
 import HistoryIcon from '@mui/icons-material/History';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
 import WarningIcon from '@mui/icons-material/Warning';
 import { useInventoryLevels, useLowStockComponents } from '@/hooks/useInventory';
-import { useInventoryStore } from '@/stores/inventoryStore';
 import { ComponentCategory } from '@shared/types';
 import type { Component } from '@shared/types';
 import { AdjustmentDialog } from '@/components/inventory/AdjustmentDialog';
@@ -42,8 +37,10 @@ import { SnapshotDialog } from '@/components/inventory/SnapshotDialog';
  * Story 2.3: Inventory Tracking and Adjustments
  */
 export const InventoryDashboard = () => {
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(25);
+  const [paginationModel, setPaginationModel] = useState({
+    page: 0,
+    pageSize: 25,
+  });
   const [category, setCategory] = useState<string>('');
   const [showLowStockOnly, setShowLowStockOnly] = useState(false);
   const [selectedComponent, setSelectedComponent] = useState<Component | null>(null);
@@ -63,7 +60,7 @@ export const InventoryDashboard = () => {
 
   const handleCategoryChange = (event: any) => {
     setCategory(event.target.value);
-    setPage(0);
+    setPaginationModel({ ...paginationModel, page: 0 });
   };
 
   const handleAdjustClick = (component: Component) => {
@@ -335,7 +332,7 @@ export const InventoryDashboard = () => {
               checked={showLowStockOnly}
               onChange={(e) => {
                 setShowLowStockOnly(e.target.checked);
-                setPage(0);
+                setPaginationModel({ ...paginationModel, page: 0 });
               }}
             />
           }
@@ -349,13 +346,11 @@ export const InventoryDashboard = () => {
           rows={inventoryLevels || []}
           columns={columns}
           paginationMode="client"
-          page={page}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-          rowsPerPageOptions={[10, 25, 50, 100]}
+          paginationModel={paginationModel}
+          onPaginationModelChange={setPaginationModel}
+          pageSizeOptions={[10, 25, 50, 100]}
           loading={isLoading}
-          disableSelectionOnClick
+          disableRowSelectionOnClick
           sx={{
             '& .MuiDataGrid-row:hover': {
               cursor: 'pointer',

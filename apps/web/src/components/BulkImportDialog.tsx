@@ -14,7 +14,6 @@ import {
   TableBody,
   TableRow,
   TableCell,
-  Link,
 } from '@mui/material';
 import CloudUploadIcon from '@mui/icons-material/CloudUpload';
 import DownloadIcon from '@mui/icons-material/Download';
@@ -205,7 +204,7 @@ FIB-001,Fiber Cable,Fiber,SM Fiber,m,100,500,Single-mode fiber cable`;
           </Box>
         )}
 
-        {bulkImportMutation.isLoading && (
+        {bulkImportMutation.isPending && (
           <Box display="flex" alignItems="center" gap={2} mt={2}>
             <CircularProgress size={24} />
             <Typography>Importing components...</Typography>
@@ -217,7 +216,7 @@ FIB-001,Fiber Cable,Fiber,SM Fiber,m,100,500,Single-mode fiber cable`;
         <Button
           variant="contained"
           onClick={handleImport}
-          disabled={previewData.length === 0 || errors.length > 0 || bulkImportMutation.isLoading}
+          disabled={previewData.length === 0 || errors.length > 0 || bulkImportMutation.isPending}
         >
           Import {previewData.length} Components
         </Button>

@@ -11,7 +11,7 @@ import { productionService } from '@/services/api/productionService';
 import { standingInventoryService } from '@/services/api/standingInventoryService';
 import { workflowService } from '@/services/api/workflowService';
 import StandingInventoryCard from './StandingInventoryCard';
-import { StandingInventory, TrackingMode, SizeOption, SizeConfiguration } from '@strap-tracker/shared/types';
+import { StandingInventory, TrackingMode, SizeOption, SizeConfiguration, Workflow } from '@strap-tracker/shared/types';
 
 /**
  * Story 4.5.4: Standing Inventory Section Component
@@ -71,7 +71,7 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
     isLoading: isLoadingWorkflows,
   } = useQuery({
     queryKey: ['workflows', 'published'],
-    queryFn: () => workflowService.getPublishedWorkflows(),
+    queryFn: () => workflowService.getWorkflows({ isActive: true }),
     refetchInterval: 60000, // Refresh every minute
   });
 
@@ -130,7 +130,7 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
       // Build size configuration map from workflows
       const validSizes: Record<string, string[]> = {};
 
-      workflows.forEach(workflow => {
+      workflows.forEach((workflow: Workflow) => {
         const sizes = getSizesFromConfig(workflow.sizeConfiguration);
         validSizes[workflow.name] = sizes;
         // Also map by product line if different
@@ -207,7 +207,7 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
     // Build product configurations from workflows
     const productConfigs: { name: string; sizes: string[]; target: number }[] = [];
 
-    workflows.forEach(workflow => {
+    workflows.forEach((workflow: Workflow) => {
       const sizes = getSizesFromConfig(workflow.sizeConfiguration);
       const productName = workflow.productLine || workflow.name;
 

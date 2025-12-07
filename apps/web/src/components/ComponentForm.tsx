@@ -130,7 +130,7 @@ export const ComponentForm = ({ component, mode }: ComponentFormProps) => {
     navigate('/components');
   };
 
-  const isLoading = createMutation.isLoading || updateMutation.isLoading;
+  const isLoading = createMutation.isPending || updateMutation.isPending;
   const error = createMutation.error || updateMutation.error;
 
   return (

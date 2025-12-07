@@ -21,12 +21,12 @@ import {
 } from '@mui/material';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { compatibilityService } from '@/services/api/compatibilityService';
+import { ComponentCategory } from '@shared/types';
 import type {
   Component,
   CompatibilityRule,
   CompatibilityStatus,
   CreateCompatibilityRuleDTO,
-  ComponentCategory,
 } from '@shared/types';
 import { format } from 'date-fns';
 
@@ -44,13 +44,11 @@ interface MatrixCellData {
 }
 
 const CATEGORY_OPTIONS: ComponentCategory[] = [
-  'Enclosure',
-  'PCB',
-  'Power Supply',
-  'Cable',
-  'Connector',
-  'Hardware',
-  'Other',
+  ComponentCategory.Enclosure,
+  ComponentCategory.PCB,
+  ComponentCategory.Fiber,
+  ComponentCategory.Material,
+  ComponentCategory.Other,
 ];
 
 export const CompatibilityMatrixGrid = () => {

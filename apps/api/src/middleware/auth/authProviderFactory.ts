@@ -5,14 +5,16 @@
  * the AUTH_PROVIDER environment variable.
  *
  * Supported providers:
- * - 'local': Local JWT authentication with bcrypt password verification
- * - 'mock-company': Mock external auth provider for testing SSO migration
- * - 'sso': (Future) Single Sign-On provider
+ * - 'cognito': AWS Cognito authentication (production)
+ * - 'mock': Mock JWT authentication for local development
+ * - 'local': Alias for 'mock' (backwards compatibility)
+ *
+ * Story 6.5: Serverless Infrastructure Migration
  */
 
 import { AuthProvider } from './AuthProvider';
-import { LocalAuthProvider } from './LocalAuthProvider';
-import { MockCompanyAuthProvider } from './MockCompanyAuthProvider';
+import { CognitoAuthProvider } from './CognitoAuthProvider';
+import { MockAuthProvider } from './MockAuthProvider';
 import { config } from '../../utils/config';
 import { logger } from '../../utils/logger';
 
@@ -34,23 +36,28 @@ export function getAuthProvider(): AuthProvider {
   const providerType = config.authProvider;
 
   switch (providerType) {
+    case 'cognito':
+      logger.info('Using CognitoAuthProvider for authentication');
+      authProviderInstance = new CognitoAuthProvider();
+      return authProviderInstance;
+
+    case 'mock':
     case 'local':
-      logger.info('Using LocalAuthProvider for authentication');
-      authProviderInstance = new LocalAuthProvider();
-      return authProviderInstance;
-
     case 'mock-company':
-      logger.info('Using MockCompanyAuthProvider for authentication');
-      authProviderInstance = new MockCompanyAuthProvider();
+      // All local dev variants use MockAuthProvider (no bcrypt dependency)
+      logger.info('Using MockAuthProvider for authentication (development mode)');
+      authProviderInstance = new MockAuthProvider();
       return authProviderInstance;
-
-    case 'sso':
-      // Placeholder for future SSO implementation
-      throw new Error('SSO provider not yet implemented. Please use "local" or "mock-company".');
 
     default:
-      logger.warn(`Unknown auth provider "${providerType}", falling back to LocalAuthProvider`);
-      authProviderInstance = new LocalAuthProvider();
+      // In Lambda/production, default to Cognito; locally default to Mock
+      if (process.env.AWS_LAMBDA_FUNCTION_NAME) {
+        logger.warn(`Unknown auth provider "${providerType}", defaulting to CognitoAuthProvider in Lambda`);
+        authProviderInstance = new CognitoAuthProvider();
+      } else {
+        logger.warn(`Unknown auth provider "${providerType}", defaulting to MockAuthProvider in local dev`);
+        authProviderInstance = new MockAuthProvider();
+      }
       return authProviderInstance;
   }
 }

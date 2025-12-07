@@ -5,23 +5,21 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { useForm, Controller } from 'react-hook-form';
+import { useForm, Controller, SubmitHandler } from 'react-hook-form';
 import {
-  Box,
   Paper,
   Typography,
   TextField,
   Button,
-  IconButton,
   Stack,
-  Divider,
   MenuItem,
   InputAdornment,
   Tabs,
   Tab,
 } from '@mui/material';
-import { Add, Delete, Settings, Inventory } from '@mui/icons-material';
-import type { WorkflowStep, RequiredComponent, ConditionalConsumption } from '@shared/types/workflow';
+import { Settings, Inventory } from '@mui/icons-material';
+import { StepType } from '@shared/types/workflow';
+import type { RequiredComponent, ConditionalConsumption } from '@shared/types/workflow';
 import type { Component } from '@shared/types';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import { ResourceConsumptionConfig } from './ResourceConsumptionConfig';
@@ -33,7 +31,7 @@ interface StepConfigPanelProps {
 
 interface StepFormData {
   name: string;
-  type: WorkflowStep['type'];
+  type: StepType;
   instructions?: string;
   estimatedDuration: number;
   requiredComponents: RequiredComponent[];
@@ -49,7 +47,6 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
 
   const [activeTab, setActiveTab] = useState(0);
   const [availableComponents, setAvailableComponents] = useState<Component[]>([]);
-  const [isLoadingComponents, setIsLoadingComponents] = useState(false);
 
   const {
     control,
@@ -61,7 +58,7 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
   } = useForm<StepFormData>({
     defaultValues: {
       name: '',
-      type: 'Manual',
+      type: StepType.Manual,
       instructions: '',
       estimatedDuration: 0,
       requiredComponents: [],
@@ -75,7 +72,6 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
   // Fetch available components from API
   useEffect(() => {
     const fetchComponents = async () => {
-      setIsLoadingComponents(true);
       try {
         const response = await componentService.getComponents({ includeInactive: false });
         setAvailableComponents(response.components);
@@ -83,8 +79,6 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
         console.error('Failed to fetch components:', error);
         // Fallback to empty array if fetch fails
         setAvailableComponents([]);
-      } finally {
-        setIsLoadingComponents(false);
       }
     };
 
@@ -105,7 +99,7 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
     }
   }, [step, reset]);
 
-  const onSubmit = (data: StepFormData) => {
+  const onSubmit: SubmitHandler<StepFormData> = (data) => {
     if (!stepId) return;
 
     updateStep(stepId, {
@@ -185,10 +179,10 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
                     fullWidth
                     required
                   >
-                    <MenuItem value="Manual">Manual Action</MenuItem>
-                    <MenuItem value="ResourceConsumption">Resource Consumption</MenuItem>
-                    <MenuItem value="QualityGate">Quality Gate</MenuItem>
-                    <MenuItem value="PCBAssignment">PCB Assignment</MenuItem>
+                    <MenuItem value={StepType.Manual}>Manual Action</MenuItem>
+                    <MenuItem value={StepType.ResourceConsumption}>Resource Consumption</MenuItem>
+                    <MenuItem value={StepType.QualityGate}>Quality Gate</MenuItem>
+                    <MenuItem value={StepType.PCBAssignment}>PCB Assignment</MenuItem>
                   </TextField>
                 )}
               />

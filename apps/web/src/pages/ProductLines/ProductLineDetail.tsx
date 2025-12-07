@@ -32,7 +32,6 @@ import {
 import {
   ArrowBack as ArrowBackIcon,
   Archive as ArchiveIcon,
-  Edit as EditIcon,
   CheckCircle as CheckCircleIcon,
   Warning as WarningIcon,
 } from '@mui/icons-material';

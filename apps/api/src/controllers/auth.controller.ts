@@ -10,7 +10,6 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { getAuthProvider } from '../middleware/auth/authProviderFactory';
-import { LocalAuthProvider } from '../middleware/auth/LocalAuthProvider';
 import { loginSchema, refreshTokenSchema, logoutSchema } from '../schemas/auth.schema';
 import { ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -93,13 +92,10 @@ export async function logout(
 
     const { refreshToken } = validationResult.data;
 
-    // Only LocalAuthProvider has revoke functionality
-    const authProvider = getAuthProvider();
-    if (authProvider instanceof LocalAuthProvider) {
-      await authProvider.revokeRefreshToken(refreshToken);
-    }
-
-    logger.info('User logged out successfully');
+    // For Cognito, logout is client-side (discard tokens)
+    // Refresh token is validated but not explicitly revoked
+    // Server-side revocation would require Cognito AdminUserGlobalSignOut
+    logger.info('User logged out successfully', { refreshTokenProvided: !!refreshToken });
 
     res.status(200).json({ success: true });
   } catch (error) {

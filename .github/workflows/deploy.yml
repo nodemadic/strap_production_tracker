@@ -2,102 +2,186 @@ name: Deploy
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - develop
   pull_request:
-    branches: [main]
+    branches:
+      - main
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+env:
+  NODE_VERSION: '20'
+  PNPM_VERSION: '8'
 
 jobs:
+  # Test job runs on all PRs and pushes
   test:
     name: Test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
 
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Build shared package
-        run: npm run build -w @strap-tracker/shared
+        run: pnpm --filter @strap-tracker/shared build
 
-      - name: Run linter
-        run: npm run lint -w @strap-tracker/api || true
+      - name: Generate Prisma Client
+        run: pnpm --filter @strap-tracker/api prisma:generate
 
-      - name: Run unit tests
-        run: npm test -w @strap-tracker/api -- --passWithNoTests
+      - name: Type check API
+        run: pnpm --filter @strap-tracker/api exec tsc --noEmit
 
+      - name: Type check Web
+        run: pnpm --filter @strap-tracker/web exec tsc --noEmit
+
+      - name: Run API tests
+        run: pnpm test:api
+        env:
+          DATABASE_URL: file:./test.db
+          JWT_SECRET: test-secret-key-for-ci
+          NODE_ENV: test
+          AUTH_PROVIDER: none
+          WEBSOCKET_PROVIDER: noop
+
+      - name: Run Web tests
+        run: pnpm test:web
+
+  # Deploy to dev stage on PR push
   deploy-dev:
-    name: Deploy to Development
+    name: Deploy Dev
+    runs-on: ubuntu-latest
     needs: test
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: development
-    permissions:
-      id-token: write
-      contents: read
+
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          aws-region: us-east-1
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @strap-tracker/shared build
 
       - name: Deploy to dev stage
-        run: npx sst deploy --stage dev
+        run: pnpm sst:deploy --stage dev
 
+      - name: Comment PR with deployment URLs
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const outputs = JSON.parse(fs.readFileSync('.sst/outputs.json', 'utf8'));
+
+            const comment = `## 🚀 Dev Deployment Complete
+
+            | Resource | URL |
+            |----------|-----|
+            | API | ${outputs.apiUrl || 'N/A'} |
+            | WebSocket | ${outputs.websocketUrl || 'N/A'} |
+            | Frontend | ${outputs.siteUrl || 'N/A'} |
+
+            Deployed from commit: \`${context.sha.substring(0, 7)}\`
+            `;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
+
+  # Deploy to prod stage on main push (with manual approval)
   deploy-prod:
-    name: Deploy to Production
-    needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    name: Deploy Production
     runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    timeout-minutes: 30
     environment: production
-    permissions:
-      id-token: write
-      contents: read
+
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v2
+        with:
+          version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+          aws-region: us-east-1
 
-      - name: Deploy to production
-        run: npx sst deploy --stage prod
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @strap-tracker/shared build
+
+      - name: Set SST secrets
+        run: |
+          npx sst secret set COGNITO_USER_POOL_ID "${{ secrets.COGNITO_USER_POOL_ID }}" --stage prod
+          npx sst secret set COGNITO_CLIENT_ID "${{ secrets.COGNITO_CLIENT_ID }}" --stage prod
         env:
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          COGNITO_USER_POOL_ID: ${{ secrets.COGNITO_USER_POOL_ID }}
+          COGNITO_CLIENT_ID: ${{ secrets.COGNITO_CLIENT_ID }}
+
+      - name: Deploy to prod stage
+        run: pnpm sst:deploy --stage prod
+
+      - name: Notify deployment success
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const outputs = JSON.parse(fs.readFileSync('.sst/outputs.json', 'utf8'));
+
+            console.log('Production deployment complete!');
+            console.log('API URL:', outputs.apiUrl);
+            console.log('Site URL:', outputs.siteUrl);

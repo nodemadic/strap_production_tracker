@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Component, ComponentQueryParams } from '@shared/types';
+import type { Component } from '@shared/types';
 
 interface ComponentFilters {
   category?: string;

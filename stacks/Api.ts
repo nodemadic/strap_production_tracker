@@ -1,93 +1,106 @@
 /**
- * API Stack
- * Story 6.1: Serverless Deployment
+ * SST API Stack
+ *
+ * Story 6.5.6: API Stack (Reader Lambda + API Gateway)
  *
  * Creates:
- * - Lambda function with Express handler
- * - API Gateway for HTTP routing
- * - S3 permissions for database access
- * - Environment variables from SSM
+ * - API Gateway REST API (HTTP API v2)
+ * - Reader Lambda handler (serves Express via serverless-http)
+ * - Routes GET requests directly to Reader Lambda
+ * - Routes POST/PUT/PATCH/DELETE to SQS FIFO queue (returns 202 Accepted)
+ *
+ * Key Features:
+ * - GET requests served from cached SQLite in /tmp
+ * - Write operations enqueued to SQS FIFO for serialized processing
+ * - Auth routes (login) processed synchronously
+ * - Prisma query engine bundled for Lambda
  */
 
-import { StackContext, Api, use, Config } from 'sst/constructs';
-import { DatabaseStack } from './Database';
+import { bucket } from './Database';
+import { queue } from './Writer';
+import { connectionsTable, api as wsApi } from './WebSocket';
 
-export function ApiStack({ stack }: StackContext) {
-  const { bucket } = use(DatabaseStack);
+// Determine stage and auth configuration
+const isProd = $app.stage === 'prod';
 
-  // Create secrets from SSM Parameter Store
-  const JWT_SECRET = new Config.Secret(stack, 'JWT_SECRET');
+// Reader Lambda - serves GET requests and enqueues writes
+export const readerFunction = new sst.aws.Function('Api', {
+  handler: 'apps/api/src/handlers/api.handler',
+  runtime: 'nodejs20.x',
+  timeout: '30 seconds',
+  memory: '512 MB',
+  // Configure Node.js bundling to externalize problematic modules
+  nodejs: {
+    esbuild: {
+      external: [
+        '@aws-sdk/client-sso-oidc',
+        '@mapbox/node-pre-gyp',
+        'mock-aws-s3',
+        'nock',
+        'bcrypt',
+        'better-sqlite3',
+      ],
+    },
+  },
+  // Copy Prisma query engine for Lambda runtime
+  // Files must be placed in node_modules/.prisma/client/ for Prisma to find them
+  copyFiles: [
+    {
+      from: 'node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node',
+      to: 'node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node',
+    },
+    {
+      from: 'node_modules/.prisma/client/schema.prisma',
+      to: 'node_modules/.prisma/client/schema.prisma',
+    },
+  ],
+  environment: {
+    NODE_ENV: isProd ? 'production' : 'development',
+    DATABASE_URL: 'file:/tmp/strap-db.sqlite',
+    S3_BUCKET_NAME: bucket.name,
+    S3_DATABASE_KEY: 'strap-db.sqlite',
+    WRITE_QUEUE_URL: queue.url,
+    WEBSOCKET_PROVIDER: 'api-gateway',
+    WEBSOCKET_URL: wsApi.url,
+    CONNECTIONS_TABLE: connectionsTable.name,
+    AUTH_PROVIDER: isProd ? 'cognito' : 'mock',
+    COGNITO_USER_POOL_ID: isProd ? (process.env.COGNITO_USER_POOL_ID || 'us-east-1_8HPD2lyJL') : '',
+    COGNITO_CLIENT_ID: isProd ? (process.env.COGNITO_CLIENT_ID || '77j9i1840c42bv2l8sa2gt66pl') : '',
+    COGNITO_REGION: 'us-east-1',
+    CORS_ORIGIN: '*', // Will be restricted in production via CloudFront
+    // Prisma engine path - tells Prisma where to find the query engine
+    PRISMA_QUERY_ENGINE_LIBRARY: '/var/task/node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node',
+  },
+  link: [bucket, queue, connectionsTable],
+  permissions: [
+    // S3 permissions for database (read/write for auth user sync)
+    {
+      actions: ['s3:GetObject', 's3:PutObject'],
+      resources: [$interpolate`${bucket.arn}/*`],
+    },
+    // SQS permissions for enqueuing writes
+    {
+      actions: ['sqs:SendMessage'],
+      resources: [queue.arn],
+    },
+  ],
+});
 
-  // Create API with Lambda backend
-  const api = new Api(stack, 'Api', {
-    defaults: {
-      function: {
-        // Lambda configuration
-        timeout: '30 seconds',
-        memorySize: 1024, // More memory = faster cold starts
-        architecture: 'arm64',
-
-        // Environment variables
-        environment: {
-          NODE_ENV: stack.stage === 'prod' ? 'production' : 'development',
-          SQLITE_S3_BUCKET: bucket.bucketName,
-          SQLITE_S3_KEY: 'strap-tracker.sqlite',
-          SQLITE_LOCAL_PATH: '/tmp/strap-tracker.sqlite',
-          ENABLE_S3_SYNC: 'true',
-          SQLITE_SYNC_INTERVAL: '5000',
-          // Database URL will be set dynamically in lambda.ts
-          SQLITE_DATABASE_URL: 'file:/tmp/strap-tracker.sqlite',
-        },
-
-        // Bind secrets
-        bind: [JWT_SECRET],
-
-        // Node.js bundling options
-        nodejs: {
-          install: ['better-sqlite3'],
-          esbuild: {
-            external: ['better-sqlite3'],
-          },
-        },
+// API Gateway HTTP API (v2)
+export const api = new sst.aws.ApiGatewayV2('RestApi', {
+  transform: {
+    api: {
+      // Enable CORS
+      corsConfiguration: {
+        allowOrigins: ['*'],
+        allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+        allowHeaders: ['Content-Type', 'Authorization', 'X-Amz-Date', 'X-Api-Key', 'X-Amz-Security-Token'],
+        maxAge: 86400,
       },
     },
+  },
+});
 
-    // CORS configuration
-    cors: {
-      allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization'],
-      allowOrigins: stack.stage === 'prod'
-        ? ['https://strap-tracker.example.com'] // Update with actual domain
-        : ['http://localhost:3000', 'http://localhost:5173'],
-    },
-
-    // Route all requests to Lambda handler
-    routes: {
-      // Catch-all route
-      'ANY /{proxy+}': {
-        function: {
-          handler: 'apps/api/src/lambda.handler',
-          // Increase timeout for complex operations
-          timeout: '30 seconds',
-        },
-      },
-      // Root route
-      'ANY /': {
-        function: {
-          handler: 'apps/api/src/lambda.handler',
-        },
-      },
-    },
-  });
-
-  // Grant Lambda access to S3 bucket
-  api.attachPermissions([bucket]);
-
-  // Stack outputs
-  stack.addOutputs({
-    ApiEndpoint: api.url,
-    ApiId: api.id,
-  });
-
-  return { api };
-}
+// Route all requests to Reader Lambda
+// The Lambda will handle routing internally via Express
+api.route('$default', readerFunction.arn);

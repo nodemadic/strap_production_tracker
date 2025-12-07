@@ -13,7 +13,6 @@ import {
   FormControl,
   InputLabel,
   Button,
-  CircularProgress,
   Alert,
   Stack,
   IconButton,
@@ -36,7 +35,7 @@ import ScrapStrapDialog, { ScrapFormData } from '@/components/strap/ScrapStrapDi
 import SignOutDialog from '@/components/strap/SignOutDialog';
 import CompletionMetricsDialog from '@/components/kanban/CompletionMetricsDialog';
 import { StrapComponentPopup } from '@/components/kanban/StrapComponentPopup';
-import type { CompletedInventoryItem, ScrapReason, CompletionMetrics } from '@strap-tracker/shared/types';
+import type { CompletedInventoryItem, CompletionMetrics } from '@strap-tracker/shared/types';
 
 /**
  * Story 4.5.2 - Phase 2: AC #1, #2, #3, #9
@@ -173,7 +172,7 @@ export const CompletedInventoryTable = () => {
       sortable: true,
       valueGetter: (params) => {
         // Access the value directly from the row
-        const size = params.row.size;
+        const size = params.row.size as string | Record<string, any> | null | undefined;
 
         // If size is a string, return it
         if (typeof size === 'string') {
@@ -183,9 +182,9 @@ export const CompletedInventoryTable = () => {
         // If size is an object, try to extract a meaningful value
         if (typeof size === 'object' && size !== null) {
           // Try common properties
-          if ('value' in size) return size.value;
-          if ('size' in size) return size.size;
-          if ('name' in size) return size.name;
+          if ('value' in size) return (size as any).value;
+          if ('size' in size) return (size as any).size;
+          if ('name' in size) return (size as any).name;
           // Return N/A for unexpected objects
           return 'N/A';
         }

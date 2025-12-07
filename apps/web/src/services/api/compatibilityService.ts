@@ -14,6 +14,7 @@ import type {
   CompatibilityImportRequest,
   ImportResult,
   ExportFormat,
+  ComponentCategory,
 } from '@shared/types';
 
 /**
@@ -169,7 +170,7 @@ export const compatibilityService = {
    */
   async downloadExport(
     format: ExportFormat,
-    category?: string,
+    category?: ComponentCategory,
     includeExpired: boolean = false
   ): Promise<void> {
     const blob = await this.exportRules({ format, category, includeExpired });

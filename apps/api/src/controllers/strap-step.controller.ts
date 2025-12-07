@@ -2,6 +2,8 @@
  * Strap Step Controller
  * Story 4.4: Production Step Execution
  * Handles step operations (complete, block, unblock, skip, undo)
+ *
+ * Story 6.5.1: Updated to use WebSocketBroadcaster abstraction
  */
 
 import { Request, Response, NextFunction } from 'express';
@@ -11,18 +13,11 @@ import {
   unblockStrap,
   skipStep,
   undoStep,
-  getWebSocketServer,
 } from '../services/strap.service';
 import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { prisma } from '../utils/prisma';
-import {
-  broadcastStepCompleted,
-  broadcastStrapBlocked,
-  broadcastStrapUnblocked,
-  broadcastStepSkipped,
-  broadcastStepUndone
-} from '../websocket/handlers';
+import { getBroadcaster } from '../websocket/broadcaster-factory';
 import {
   completeStepSchema,
   blockStrapSchema,
@@ -63,13 +58,13 @@ export async function completeStepHandler(
     // Complete step
     const strap = await completeStep(uid, notes, consumptionOverrides, userId);
 
-    // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
+    // Broadcast WebSocket event (uses global broadcaster)
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
       const stepHistory = strap.stepHistory as any[];
       const lastEntry = stepHistory[stepHistory.length - 1];
 
-      broadcastStepCompleted(io, strap.workflowId, {
+      await broadcaster.broadcastToRoom(`workflow:${strap.workflowId}`, 'strap.step.completed', {
         type: 'strap.step.completed',
         strapUid: strap.uid,
         stepIndex: lastEntry?.stepIndex || 0,
@@ -120,10 +115,10 @@ export async function blockStrapHandler(
     // Block strap
     const strap = await blockStrap(uid, reason, userId);
 
-    // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastStrapBlocked(io, strap.workflowId, {
+    // Broadcast WebSocket event (uses global broadcaster)
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      await broadcaster.broadcastToRoom(`workflow:${strap.workflowId}`, 'strap.blocked', {
         type: 'strap.blocked',
         strapUid: strap.uid,
         reason,
@@ -172,10 +167,10 @@ export async function unblockStrapHandler(
     // Unblock strap
     const strap = await unblockStrap(uid, notes, userId);
 
-    // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastStrapUnblocked(io, strap.workflowId, {
+    // Broadcast WebSocket event (uses global broadcaster)
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      await broadcaster.broadcastToRoom(`workflow:${strap.workflowId}`, 'strap.unblocked', {
         type: 'strap.unblocked',
         strapUid: strap.uid,
         notes,
@@ -230,10 +225,10 @@ export async function skipStepHandler(
     // Skip step
     const strap = await skipStep(uid, reason, userId, userRole);
 
-    // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastStepSkipped(io, strap.workflowId, {
+    // Broadcast WebSocket event (uses global broadcaster)
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      await broadcaster.broadcastToRoom(`workflow:${strap.workflowId}`, 'strap.step.skipped', {
         type: 'strap.step.skipped',
         strapUid: strap.uid,
         stepIndex: strap.currentStepIndex - 1, // Step was already advanced
@@ -295,10 +290,10 @@ export async function undoStepHandler(
     // Undo step
     const strap = await undoStep(uid, reason, userId);
 
-    // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      broadcastStepUndone(io, strap.workflowId, {
+    // Broadcast WebSocket event (uses global broadcaster)
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      await broadcaster.broadcastToRoom(`workflow:${strap.workflowId}`, 'strap.step.undone', {
         type: 'strap.step.undone',
         strapUid: strap.uid,
         fromStepIndex,
@@ -389,10 +384,10 @@ export async function changeStatusHandler(
       workflowSnapshot: strapBefore.workflowSnapshot
     };
 
-    // Broadcast WebSocket event
-    const io = getWebSocketServer();
-    if (io) {
-      io.to(`workflow:${strapBefore.workflowId}`).emit('strap.status.changed', {
+    // Broadcast WebSocket event (uses global broadcaster)
+    const broadcaster = getBroadcaster();
+    if (broadcaster) {
+      await broadcaster.broadcastToRoom(`workflow:${strapBefore.workflowId}`, 'strap.status.changed', {
         type: 'strap.status.changed',
         strapUid: uid,
         previousStatus,

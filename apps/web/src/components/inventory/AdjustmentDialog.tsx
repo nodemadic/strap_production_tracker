@@ -21,7 +21,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAdjustInventory } from '@/hooks/useInventory';
 import type { Component } from '@shared/types';
-import { AdjustmentType } from '@shared/types';
 
 /**
  * Zod schema for adjustment form validation
@@ -246,16 +245,16 @@ export const AdjustmentDialog = ({
           </Stack>
         </DialogContent>
         <DialogActions>
-          <Button onClick={handleClose} disabled={adjustInventoryMutation.isLoading}>
+          <Button onClick={handleClose} disabled={adjustInventoryMutation.isPending}>
             Cancel
           </Button>
           <Button
             type="submit"
             variant="contained"
-            disabled={adjustInventoryMutation.isLoading || isNegative}
-            startIcon={adjustInventoryMutation.isLoading && <CircularProgress size={20} />}
+            disabled={adjustInventoryMutation.isPending || isNegative}
+            startIcon={adjustInventoryMutation.isPending && <CircularProgress size={20} />}
           >
-            {adjustInventoryMutation.isLoading ? 'Adjusting...' : 'Confirm Adjustment'}
+            {adjustInventoryMutation.isPending ? 'Adjusting...' : 'Confirm Adjustment'}
           </Button>
         </DialogActions>
       </form>

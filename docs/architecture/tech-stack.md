@@ -20,7 +20,8 @@
 | E2E Testing | *Planned* | - | End-to-end testing | Playwright planned for future implementation |
 | Build Tool | Vite | 5.0+ | Frontend build tool | Lightning fast HMR, ESM-based, excellent DX |
 | Bundler | esbuild (via Vite) | 0.19+ | JavaScript bundler | Extremely fast builds, built into Vite |
-| IaC Tool | *Planned* | - | Infrastructure as Code | AWS CDK planned for production deployment |
+| IaC Tool | SST Ion | 3.17+ | Infrastructure as Code | Pulumi-based, serverless-first, excellent DX for AWS Lambda |
+| Cloud Provider SDK | Pulumi AWS | 7.12+ | AWS resource provisioning | Used by SST Ion for type-safe infrastructure |
 | CI/CD | GitHub Actions | - | Continuous integration/deployment | Free for public repos, great AWS integration, Docker support |
 | Monitoring | CloudWatch | - | Application monitoring | Native AWS integration, cost-effective for low volume |
 | Logging | winston + CloudWatch | 3.11+ | Structured logging | Production-grade logging with AWS integration |
@@ -31,7 +32,8 @@
 | Category | Technology | Version | Purpose | Rationale |
 |----------|------------|---------|---------|-----------|
 | Drag & Drop | @dnd-kit | 6.1+ | Drag-and-drop library | Modern, accessible, touch-friendly, performant |
-| WebSocket | Socket.io | 4.6+ | Real-time communication | Reliable fallbacks, room support for production areas |
+| WebSocket | Socket.io | 4.6+ | Real-time communication (local dev) | Reliable fallbacks, room support for production areas |
+| WebSocket | API Gateway WebSocket | - | Real-time communication (serverless) | Native AWS serverless WebSocket with DynamoDB connections |
 | ORM/Query Builder | Prisma | 6.17+ | Database toolkit | Type-safe queries, migrations, excellent DX |
 | API Documentation | Swagger UI Express | 5.0+ | API documentation UI | Interactive API testing, auto-generated from OpenAPI |
 | Form Handling | React Hook Form | 7.48+ | Form state management | Performant, minimal re-renders, built-in validation |
@@ -65,6 +67,9 @@
 | UUID Generation | uuid | 9.0+ | Unique identifier generation |
 | YAML Parsing | yaml | 2.3+ | YAML file handling |
 | Testing - HTTP | Supertest | 6.3+ | HTTP assertion testing |
+| AWS SDK | @aws-sdk/* | 3.682+ | AWS service clients (S3, SQS, DynamoDB, API Gateway) |
+| Lambda Adapter | serverless-http | 3.2+ | Express to Lambda handler adapter |
+| JWT JWKS | jwks-rsa | 3.1+ | Cognito JWT validation via JWKS |
 
 ## Development Tools
 

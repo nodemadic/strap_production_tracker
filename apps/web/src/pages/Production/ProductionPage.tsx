@@ -8,7 +8,7 @@
  */
 
 import { useState } from 'react';
-import { Box, Typography, Paper, Alert } from '@mui/material';
+import { Box, Typography, Paper } from '@mui/material';
 import { WorkflowSelector } from '@/components/production/WorkflowSelector';
 import { KanbanBoard } from './KanbanBoard';
 import StandingInventorySection from '@/components/production/StandingInventorySection';

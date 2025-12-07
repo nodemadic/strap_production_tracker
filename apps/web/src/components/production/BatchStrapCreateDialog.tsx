@@ -57,7 +57,7 @@ export const BatchStrapCreateDialog: React.FC<BatchStrapCreateDialogProps> = ({
       quantity: 1,
       priority: StrapPriority.Normal,
       notes: undefined,
-      size: '', // Story 4.5.3: Optional size field (empty string for controlled component)
+      size: undefined, // Story 4.5.3: Optional size field
     },
   });
 

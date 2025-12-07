@@ -253,12 +253,13 @@ export const AdjustmentHistory = ({
               pagination
               paginationMode="server"
               rowCount={data?.total || 0}
-              page={page}
-              pageSize={pageSize}
-              onPageChange={setPage}
-              onPageSizeChange={setPageSize}
-              rowsPerPageOptions={[10, 25, 50, 100]}
-              disableSelectionOnClick
+              paginationModel={{ page, pageSize }}
+              onPaginationModelChange={(model) => {
+                setPage(model.page);
+                setPageSize(model.pageSize);
+              }}
+              pageSizeOptions={[10, 25, 50, 100]}
+              disableRowSelectionOnClick
               getRowId={(row) => row.id}
               sx={{
                 '& .MuiDataGrid-cell': {

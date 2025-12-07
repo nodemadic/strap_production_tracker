@@ -65,7 +65,6 @@ export function useAdjustmentHistory(params?: AdjustmentHistoryParams) {
 export function useAdjustInventory() {
   const queryClient = useQueryClient();
   const updateComponentStock = useInventoryStore((state) => state.updateComponentStock);
-  const addAdjustment = useInventoryStore((state) => state.addAdjustment);
 
   return useMutation({
     mutationFn: ({
@@ -75,7 +74,7 @@ export function useAdjustInventory() {
       componentId: string;
       data: AdjustInventoryInput;
     }) => inventoryService.adjustInventory(componentId, data),
-    onMutate: async ({ componentId, data }) => {
+    onMutate: async () => {
       // Cancel outgoing refetches
       await queryClient.cancelQueries({ queryKey: inventoryKeys.levels() });
 
@@ -97,7 +96,7 @@ export function useAdjustInventory() {
       // Invalidate adjustment history to show new adjustment
       queryClient.invalidateQueries({ queryKey: inventoryKeys.adjustments() });
     },
-    onError: (err, variables, context) => {
+    onError: (_err, _variables, context) => {
       // Rollback on error
       if (context?.previousLevels) {
         queryClient.setQueryData(inventoryKeys.levels(), context.previousLevels);
@@ -128,8 +127,6 @@ export function useBulkAdjustInventory() {
  * Create an inventory snapshot/checkpoint
  */
 export function useCreateSnapshot() {
-  const queryClient = useQueryClient();
-
   return useMutation({
     mutationFn: (data: CreateSnapshotInput) => inventoryService.createSnapshot(data),
     onSuccess: () => {

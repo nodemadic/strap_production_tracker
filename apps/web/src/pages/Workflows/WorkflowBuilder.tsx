@@ -46,7 +46,8 @@ import { SizeConfigurationField } from '@/components/workflow/SizeConfigurationF
 import { CopyWorkflowDialog } from '@/components/workflow/CopyWorkflowDialog';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useWorkflowValidation } from '@/hooks/useWorkflowValidation';
-import type { Workflow, WorkflowStep, SizeConfiguration } from '@shared/types/workflow';
+import type { Workflow, WorkflowStep, SizeConfiguration, StepType as SharedStepType } from '@shared/types/workflow';
+import { ProductLine, WorkflowStatus } from '@shared/types/workflow';
 
 /**
  * WorkflowBuilder - Main page for creating/editing workflows
@@ -110,13 +111,15 @@ export const WorkflowBuilder: React.FC = () => {
         id: '',
         name: 'New Workflow',
         description: '',
-        productLine: 'Respiration',
-        status: 'Draft',
+        productLine: ProductLine.Respiration,
+        status: WorkflowStatus.Draft,
         version: 1,
         steps: [],
         createdBy: '',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
+        isActive: true,
+        isDefault: false,
+        createdAt: new Date(),
+        updatedAt: new Date(),
       };
       // Load immediately without async delay
       loadWorkflow(newWorkflow);
@@ -339,11 +342,13 @@ export const WorkflowBuilder: React.FC = () => {
       }
 
       // Create new step with proper order
+      // Map local StepType to shared StepType
+      const sharedStepType = stepType as unknown as SharedStepType;
       const newStep: WorkflowStep = {
         id: `step-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         order: insertIndex,
         name: `${stepType} Step`,
-        type: stepType,
+        type: sharedStepType,
         requiredComponents: [],
         estimatedDuration: 0,
       };

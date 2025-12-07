@@ -21,14 +21,9 @@ import {
   Chip,
 } from '@mui/material';
 import {
-  BarChart,
-  Bar,
   PieChart,
   Pie,
   Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
   Tooltip,
   Legend,
   ResponsiveContainer,
@@ -40,8 +35,6 @@ import {
 } from '@mui/icons-material';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import * as workflowService from '@/services/api/workflowService';
-import type { WorkflowAnalytics } from '@shared/types/workflow';
-
 interface WorkflowAnalyticsProps {
   workflowId: string;
   workflowName: string;
@@ -57,7 +50,6 @@ const COLORS = {
 
 export const WorkflowAnalytics: React.FC<WorkflowAnalyticsProps> = ({
   workflowId,
-  workflowName,
 }) => {
   const { analytics, setAnalytics } = useWorkflowStore();
   const [timeRange, setTimeRange] = useState<TimeRange>(undefined);
@@ -85,7 +77,7 @@ export const WorkflowAnalytics: React.FC<WorkflowAnalyticsProps> = ({
 
   const handleTimeRangeChange = (event: any) => {
     const value = event.target.value;
-    setTimeRange(value === 'all' ? undefined : Number(value));
+    setTimeRange(value === 'all' ? undefined : (Number(value) as TimeRange));
   };
 
   if (loading && !analyticsData) {
@@ -121,13 +113,13 @@ export const WorkflowAnalytics: React.FC<WorkflowAnalyticsProps> = ({
     },
     {
       name: 'In Progress',
-      value: analyticsData.inProgressCount,
+      value: analyticsData.inProgressStraps,
       color: COLORS.inProgress,
     },
   ];
 
   // Calculate failed straps (total - completed - inProgress)
-  const failedStraps = analyticsData.totalStraps - analyticsData.completedStraps - analyticsData.inProgressCount;
+  const failedStraps = analyticsData.totalStraps - analyticsData.completedStraps - analyticsData.inProgressStraps;
   if (failedStraps > 0) {
     pieData.push({
       name: 'Failed',
@@ -202,7 +194,7 @@ export const WorkflowAnalytics: React.FC<WorkflowAnalyticsProps> = ({
                 </Typography>
               </Box>
               <Typography variant="h3" fontWeight="bold">
-                {analyticsData.inProgressCount}
+                {analyticsData.inProgressStraps}
               </Typography>
             </CardContent>
           </Card>

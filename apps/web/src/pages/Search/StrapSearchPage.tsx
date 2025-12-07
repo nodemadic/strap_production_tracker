@@ -18,11 +18,7 @@ import {
   Grid,
   Chip,
   Autocomplete,
-  CircularProgress,
   Alert,
-  IconButton,
-  Tooltip,
-  Divider,
 } from '@mui/material';
 import {
   Search as SearchIcon,
@@ -117,7 +113,6 @@ export const StrapSearchPage: React.FC = () => {
     data: searchResults,
     isLoading: searchLoading,
     error: searchError,
-    refetch: executeSearch,
   } = useStrapSearch(searchParams, hasFilters);
 
   // Saved searches

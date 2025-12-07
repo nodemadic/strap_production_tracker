@@ -28,7 +28,6 @@ import {
   MoreVert as MoreVertIcon,
   PlayArrow as PlayArrowIcon,
   CheckCircle as CheckCircleIcon,
-  Error as ErrorIcon,
 } from '@mui/icons-material';
 import { useQuery } from '@tanstack/react-query';
 import * as workflowService from '@/services/api/workflowService';
@@ -40,9 +39,9 @@ export const WorkflowsPage: React.FC = () => {
   const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
 
   // Fetch workflows
-  const { data: workflows = [], isLoading, error } = useQuery({
+  const { data: workflows = [], isLoading, error } = useQuery<Workflow[]>({
     queryKey: ['workflows'],
-    queryFn: workflowService.getWorkflows,
+    queryFn: () => workflowService.getWorkflows(),
   });
 
   const handleMenuOpen = (event: React.MouseEvent<HTMLElement>, workflowId: string) => {
@@ -75,10 +74,11 @@ export const WorkflowsPage: React.FC = () => {
       Published: 'success',
       Archived: 'warning',
     };
-    const color = colorMap[workflow.status] || 'default';
-    const icon = workflow.status === 'Published' ? <CheckCircleIcon /> : undefined;
+    const status = workflow.status || 'Draft';
+    const color = colorMap[status] || 'default';
+    const icon = status === 'Published' ? <CheckCircleIcon /> : undefined;
 
-    return <Chip label={workflow.status} color={color} size="small" icon={icon} />;
+    return <Chip label={status} color={color} size="small" icon={icon} />;
   };
 
   return (
@@ -113,7 +113,7 @@ export const WorkflowsPage: React.FC = () => {
         </Box>
       )}
 
-      {workflows.length === 0 && !isLoading && (
+      {!isLoading && workflows.length === 0 && (
         <Card>
           <CardContent sx={{ textAlign: 'center', py: 8 }}>
             <Typography variant="h6" color="text.secondary" gutterBottom>
@@ -134,7 +134,7 @@ export const WorkflowsPage: React.FC = () => {
       )}
 
       <Grid container spacing={3}>
-        {workflows.map((workflow: Workflow) => (
+        {workflows.map((workflow) => (
           <Grid item xs={12} sm={6} md={4} key={workflow.id}>
             <Card sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
               <CardContent sx={{ flexGrow: 1 }}>

@@ -22,7 +22,6 @@ import {
   InputLabel,
   Select,
   MenuItem,
-  Chip,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -33,7 +32,8 @@ import {
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CreateOrderSchema } from '@shared/schemas';
-import type { CreateOrderDTO, OrderItem, Workflow } from '@shared/types';
+import type { CreateOrderDTO, Workflow } from '@shared/types';
+import { WorkflowStatus } from '@shared/types';
 import { orderService } from '@/services/api/orderService';
 import { workflowService } from '@/services/api/workflowService';
 
@@ -89,6 +89,8 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
           specifications: { size: '' },
           quantity: 1,
           allocatedQuantity: 0,
+          workflowVersionMode: 'inherit' as const,
+          workflowVersionRequired: null,
         },
       ],
       requestedDelivery: new Date(),
@@ -109,15 +111,13 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
       const loadProductLines = async () => {
         setLoadingProductLines(true);
         try {
-          const workflows = await workflowService.getWorkflows({
-            status: 'Published',
-            page: 1,
-            limit: 100
+          const response = await workflowService.getWorkflowLibrary({
+            status: WorkflowStatus.Published,
           });
 
           // Extract unique product lines from published workflows
           const uniqueProductLines = Array.from(
-            new Set(workflows.map((w: Workflow) => w.productLine))
+            new Set(response.workflows.map((w: Workflow) => w.productLine))
           ).sort();
           setProductLines(uniqueProductLines);
 
@@ -128,7 +128,7 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
           }>();
 
           uniqueProductLines.forEach(productLine => {
-            const productLineWorkflows = workflows.filter(w => w.productLine === productLine);
+            const productLineWorkflows = response.workflows.filter(w => w.productLine === productLine);
 
             // Extract available sizes
             const sizes = new Set<string>();
@@ -333,6 +333,8 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
       specifications: { size: '' },
       quantity: 1,
       allocatedQuantity: 0,
+      workflowVersionMode: 'inherit' as const,
+      workflowVersionRequired: null,
     });
   };
 
@@ -540,7 +542,7 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
                           </Select>
                           {errors.items?.[index]?.specifications?.size && (
                             <Typography variant="caption" color="error" sx={{ mt: 0.5, ml: 1.5 }}>
-                              {errors.items?.[index]?.specifications?.size?.message}
+                              {String(errors.items?.[index]?.specifications?.size?.message || '')}
                             </Typography>
                           )}
                         </FormControl>

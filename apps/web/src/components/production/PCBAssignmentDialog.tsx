@@ -43,7 +43,6 @@ interface PCBAssignmentDialogProps {
 export const PCBAssignmentDialog: React.FC<PCBAssignmentDialogProps> = ({
   open,
   strapUid,
-  strapComponents,
   onClose,
   onAssigned,
   onConflict,
@@ -57,7 +56,6 @@ export const PCBAssignmentDialog: React.FC<PCBAssignmentDialogProps> = ({
   const {
     control,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<PCBAssignment>({
     resolver: zodResolver(PCBAssignmentSchema),

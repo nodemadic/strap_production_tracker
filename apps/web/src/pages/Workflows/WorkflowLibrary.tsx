@@ -12,7 +12,6 @@ import {
   Card,
   Chip,
   Container,
-  IconButton,
   Menu,
   MenuItem,
   TextField,
@@ -20,7 +19,6 @@ import {
   Tabs,
   Typography,
   Alert,
-  CircularProgress,
   ListItemIcon,
   ListItemText,
 } from '@mui/material';
@@ -39,20 +37,19 @@ import {
 } from '@mui/icons-material';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import * as workflowService from '@/services/api/workflowService';
-import type { Workflow, WorkflowLibraryFilters } from '@shared/types/workflow';
+import type { Workflow } from '@shared/types/workflow';
+import { WorkflowStatus } from '@shared/types/workflow';
 
 export const WorkflowLibrary: React.FC = () => {
   const navigate = useNavigate();
   const {
     workflowLibrary = [],
-    libraryTotal,
     libraryFilters,
     isLoadingLibrary,
     setWorkflowLibrary,
     setLibraryFilters,
     setLoadingLibrary,
     updateWorkflowInLibrary,
-    removeWorkflowFromLibrary,
   } = useWorkflowStore();
 
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
@@ -87,7 +84,7 @@ export const WorkflowLibrary: React.FC = () => {
   };
 
   // Status filter
-  const handleStatusToggle = (status: 'Draft' | 'Published' | 'Archived') => {
+  const handleStatusToggle = (status: WorkflowStatus) => {
     setLibraryFilters({
       ...libraryFilters,
       status: libraryFilters.status === status ? undefined : status,
@@ -333,20 +330,20 @@ export const WorkflowLibrary: React.FC = () => {
               <Chip
                 label="Draft"
                 clickable
-                color={libraryFilters.status === 'Draft' ? 'primary' : 'default'}
-                onClick={() => handleStatusToggle('Draft')}
+                color={libraryFilters.status === WorkflowStatus.Draft ? 'primary' : 'default'}
+                onClick={() => handleStatusToggle(WorkflowStatus.Draft)}
               />
               <Chip
                 label="Published"
                 clickable
-                color={libraryFilters.status === 'Published' ? 'primary' : 'default'}
-                onClick={() => handleStatusToggle('Published')}
+                color={libraryFilters.status === WorkflowStatus.Published ? 'primary' : 'default'}
+                onClick={() => handleStatusToggle(WorkflowStatus.Published)}
               />
               <Chip
                 label="Archived"
                 clickable
-                color={libraryFilters.status === 'Archived' ? 'primary' : 'default'}
-                onClick={() => handleStatusToggle('Archived')}
+                color={libraryFilters.status === WorkflowStatus.Archived ? 'primary' : 'default'}
+                onClick={() => handleStatusToggle(WorkflowStatus.Archived)}
               />
             </Box>
 

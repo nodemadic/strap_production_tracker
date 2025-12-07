@@ -1,23 +1,37 @@
 /**
  * Strap WebSocket Helper
  * Handles WebSocket event broadcasting for strap operations
+ *
+ * Story 6.5.1: Uses WebSocketBroadcaster abstraction for provider flexibility
  */
 
-import type { Server as SocketIOServer } from 'socket.io';
+import { getBroadcaster } from '../../websocket/broadcaster-factory';
 import { StrapMovedEvent, Workflow } from '@strap-tracker/shared/types';
 import { logger } from '../../utils/logger';
 
 /**
+ * Helper to get broadcaster and broadcast to room
+ * Returns early if broadcaster is not available
+ */
+async function broadcastToRoom(room: string, event: string, data: unknown): Promise<void> {
+  const broadcaster = getBroadcaster();
+  if (!broadcaster) {
+    logger.debug('No broadcaster available, skipping broadcast', { event, room });
+    return;
+  }
+  await broadcaster.broadcastToRoom(room, event, data);
+}
+
+/**
  * Broadcast strap moved event
  */
-export function broadcastStrapMoved(
-  io: SocketIOServer,
+export async function broadcastStrapMoved(
   workflowId: string,
   strapUid: string,
   fromStep: number,
   toStep: number,
   movedBy: string
-): void {
+): Promise<void> {
   const event: StrapMovedEvent = {
     type: 'strap.moved',
     strapUid,
@@ -28,7 +42,7 @@ export function broadcastStrapMoved(
   };
 
   const room = `workflow:${workflowId}`;
-  io.to(room).emit('strap.moved', event);
+  await broadcastToRoom(room, 'strap.moved', event);
 
   logger.debug('Broadcast strap.moved event', {
     workflowId,
@@ -42,13 +56,12 @@ export function broadcastStrapMoved(
 /**
  * Broadcast strap created event
  */
-export function broadcastStrapCreated(
-  io: SocketIOServer,
+export async function broadcastStrapCreated(
   workflowId: string,
   strap: any
-): void {
+): Promise<void> {
   const room = `workflow:${workflowId}`;
-  io.to(room).emit('strap.created', {
+  const data = {
     type: 'strap.created',
     strap: {
       uid: strap.uid,
@@ -72,7 +85,9 @@ export function broadcastStrapCreated(
       createdAt: strap.createdAt,
       updatedAt: strap.updatedAt,
     },
-  });
+  };
+
+  await broadcastToRoom(room, 'strap.created', data);
 
   logger.debug('Broadcast strap.created event', {
     workflowId,
@@ -84,14 +99,13 @@ export function broadcastStrapCreated(
 /**
  * Broadcast batch strap creation event
  */
-export function broadcastStrapBatchCreated(
-  io: SocketIOServer,
+export async function broadcastStrapBatchCreated(
   workflowId: string,
   count: number,
   uids: string[]
-): void {
+): Promise<void> {
   const room = `workflow:${workflowId}`;
-  io.to(room).emit('strap.batch.created', {
+  await broadcastToRoom(room, 'strap.batch.created', {
     type: 'strap.batch.created',
     workflowId,
     count,
@@ -101,20 +115,27 @@ export function broadcastStrapBatchCreated(
 
 /**
  * Broadcast PCB assigned event
+ * Note: Uses global broadcast (empty room) for backwards compatibility
  */
-export function broadcastPCBAssigned(
-  io: SocketIOServer,
+export async function broadcastPCBAssigned(
   strapUid: string,
   pcbId: string
-): void {
-  io.emit('strap:pcb-assigned', { strapId: strapUid, pcbId });
+): Promise<void> {
+  // PCB assigned is broadcast globally to all connected clients
+  // Using a special "global" room pattern
+  const broadcaster = getBroadcaster();
+  if (!broadcaster) {
+    logger.debug('No broadcaster available, skipping PCB assigned broadcast');
+    return;
+  }
+  // Broadcast to a global room (all clients should join this)
+  await broadcaster.broadcastToRoom('global', 'strap:pcb-assigned', { strapId: strapUid, pcbId });
 }
 
 /**
  * Broadcast strap scrapped event
  */
-export function broadcastStrapScrapped(
-  io: SocketIOServer,
+export async function broadcastStrapScrapped(
   workflowId: string,
   uid: string,
   scrapReason: string,
@@ -123,9 +144,9 @@ export function broadcastStrapScrapped(
   salvageComponents: string[],
   salvageResults: string[],
   performedBy: string
-): void {
+): Promise<void> {
   const room = `workflow:${workflowId}`;
-  io.to(room).emit('strap.scrapped', {
+  await broadcastToRoom(room, 'strap.scrapped', {
     type: 'strap.scrapped',
     data: {
       uid,
@@ -142,17 +163,16 @@ export function broadcastStrapScrapped(
 /**
  * Broadcast bulk scrap event
  */
-export function broadcastBulkScrap(
-  io: SocketIOServer,
+export async function broadcastBulkScrap(
   workflowId: string,
   successful: Array<{ uid: string; scrapReason: string; salvagePCB: boolean }>,
   totalCount: number,
   successCount: number,
   failureCount: number,
   performedBy: string
-): void {
+): Promise<void> {
   const room = `workflow:${workflowId}`;
-  io.to(room).emit('strap.bulk-scrapped', {
+  await broadcastToRoom(room, 'strap.bulk-scrapped', {
     type: 'strap.bulk-scrapped',
     data: {
       results: successful.map(s => ({
@@ -172,16 +192,15 @@ export function broadcastBulkScrap(
 /**
  * Broadcast strap unscrapped event
  */
-export function broadcastStrapUnscrapped(
-  io: SocketIOServer,
+export async function broadcastStrapUnscrapped(
   workflowId: string,
   uid: string,
   restoredStatus: string,
   restoredStepIndex: number,
   performedBy: string
-): void {
+): Promise<void> {
   const room = `workflow:${workflowId}`;
-  io.to(room).emit('strap.unscrapped', {
+  await broadcastToRoom(room, 'strap.unscrapped', {
     type: 'strap.unscrapped',
     data: {
       uid,
@@ -195,14 +214,15 @@ export function broadcastStrapUnscrapped(
 /**
  * Broadcast strap completed event
  */
-export function broadcastStrapCompleted(
-  io: SocketIOServer,
+export async function broadcastStrapCompleted(
   workflowId: string,
   strapUid: string,
   completedBy: string,
   completionMetrics: any
-): void {
-  io.to(`workflow-${workflowId}`).emit('strap.completed', {
+): Promise<void> {
+  // Note: Using workflow- prefix for backwards compatibility
+  const room = `workflow-${workflowId}`;
+  await broadcastToRoom(room, 'strap.completed', {
     type: 'strap.completed',
     strapUid,
     workflowId,
@@ -216,15 +236,16 @@ export function broadcastStrapCompleted(
 /**
  * Broadcast strap quarantined event
  */
-export function broadcastStrapQuarantined(
-  io: SocketIOServer,
+export async function broadcastStrapQuarantined(
   workflowId: string,
   strapUid: string,
   reason: string,
   issueDescription: string,
   quarantinedBy: string
-): void {
-  io.to(`workflow-${workflowId}`).emit('strap.quarantined', {
+): Promise<void> {
+  // Note: Using workflow- prefix for backwards compatibility
+  const room = `workflow-${workflowId}`;
+  await broadcastToRoom(room, 'strap.quarantined', {
     type: 'strap.quarantined',
     strapUid,
     workflowId,

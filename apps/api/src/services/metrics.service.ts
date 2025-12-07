@@ -6,7 +6,7 @@
  */
 
 import { Strap } from '@prisma/client';
-import { CompletionMetrics, StepHistoryEntry, StrapComponent } from '@strap-tracker/shared/types';
+import { CompletionMetrics, StepHistoryEntry } from '@strap-tracker/shared/types';
 import { prisma } from '../utils/prisma';
 import { logger } from '../utils/logger';
 
@@ -18,9 +18,8 @@ export class MetricsService {
    */
   async calculateCompletionMetrics(strap: Strap): Promise<CompletionMetrics> {
     try {
-      // Parse JSON fields
-      const stepHistory = strap.stepHistory as StepHistoryEntry[];
-      const components = strap.components as StrapComponent[];
+      // Parse JSON fields - Prisma returns JsonValue, cast via unknown
+      const stepHistory = strap.stepHistory as unknown as StepHistoryEntry[];
       const workflowSnapshot = strap.workflowSnapshot as any;
 
       // Calculate total duration
@@ -128,7 +127,7 @@ export class MetricsService {
 
     // Calculate average total duration
     const totalDurations = finishedStraps.map(fs => {
-      const metrics = fs.completionMetrics as CompletionMetrics;
+      const metrics = fs.completionMetrics as unknown as CompletionMetrics;
       return metrics.totalDurationMs;
     });
     const avgTotalDurationMs = totalDurations.reduce((sum, val) => sum + val, 0) / totalDurations.length;
@@ -136,7 +135,7 @@ export class MetricsService {
     // Calculate average per-step durations
     const stepDurationMap = new Map<number, number[]>();
     finishedStraps.forEach(fs => {
-      const metrics = fs.completionMetrics as CompletionMetrics;
+      const metrics = fs.completionMetrics as unknown as CompletionMetrics;
       metrics.stepDurations.forEach(sd => {
         if (!stepDurationMap.has(sd.stepIndex)) {
           stepDurationMap.set(sd.stepIndex, []);

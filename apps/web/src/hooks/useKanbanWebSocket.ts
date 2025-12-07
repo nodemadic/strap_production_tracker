@@ -13,7 +13,6 @@ import type {
   StrapStepUndoneEvent,
   StrapCompletedEvent,
   StrapQuarantinedEvent,
-  KanbanWebSocketEvent,
 } from '@strap-tracker/shared/types';
 
 interface UseKanbanWebSocketOptions {
@@ -152,8 +151,8 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
       handleCompletionEvent(event);
 
       // Format metrics summary for notification (AC #6)
-      const durationMinutes = Math.round((event.metrics?.totalDurationMs || 0) / 60000);
-      const metricsText = event.metrics
+      const durationMinutes = Math.round((event.completionMetrics?.totalDurationMs || 0) / 60000);
+      const metricsText = event.completionMetrics
         ? ` - Duration: ${durationMinutes}m`
         : '';
 

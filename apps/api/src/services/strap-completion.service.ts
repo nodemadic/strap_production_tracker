@@ -19,7 +19,6 @@ import {
   validateQualityCheck,
 } from './helpers/strap-validation.helper';
 import standingInventoryService from './standing-inventory.service';
-import type { Server as SocketIOServer } from 'socket.io';
 
 /**
  * Story 4.5: Strap Completion and Inventory Entry - Task 4
@@ -29,7 +28,6 @@ export async function completeStrap(
   uid: string,
   qualityCheckConfirmed: boolean,
   verifiedBy: string,
-  ioInstance: SocketIOServer | null,
   notes?: string
 ): Promise<Strap> {
   try {
@@ -201,16 +199,13 @@ export async function completeStrap(
       return { updatedStrap, completionMetrics };
     });
 
-    // Broadcast WebSocket event for completion
-    if (ioInstance) {
-      broadcastStrapCompleted(
-        ioInstance,
-        result.updatedStrap.workflowId,
-        uid,
-        verifiedBy,
-        result.completionMetrics
-      );
-    }
+    // Broadcast WebSocket event for completion (uses global broadcaster)
+    await broadcastStrapCompleted(
+      result.updatedStrap.workflowId,
+      uid,
+      verifiedBy,
+      result.completionMetrics
+    );
 
     // Return formatted strap
     return formatStrapResponse(result.updatedStrap);
@@ -231,7 +226,6 @@ export async function quarantineStrap(
   reason: string,
   issueDescription: string,
   quarantinedBy: string,
-  ioInstance: SocketIOServer | null,
   salvagedPcb?: boolean
 ): Promise<Strap> {
   try {
@@ -308,10 +302,8 @@ export async function quarantineStrap(
       return updatedStrap;
     });
 
-    // Broadcast WebSocket event for quarantine
-    if (ioInstance) {
-      broadcastStrapQuarantined(ioInstance, result.workflowId, uid, reason, issueDescription, quarantinedBy);
-    }
+    // Broadcast WebSocket event for quarantine (uses global broadcaster)
+    await broadcastStrapQuarantined(result.workflowId, uid, reason, issueDescription, quarantinedBy);
 
     // Return formatted strap
     return formatStrapResponse(result);

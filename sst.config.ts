@@ -1,35 +1,67 @@
+/// <reference path="./.sst/platform/config.d.ts" />
+
 /**
- * SST Configuration
- * Story 6.1: Serverless Deployment
+ * SST Configuration for Strap Tracker
  *
- * This configuration defines the serverless infrastructure for
- * the Strap Production Tracker application.
+ * Story 6.1: Serverless Deployment with SQLite on S3
+ *
+ * Stacks:
+ * - Database: S3 bucket for SQLite persistence
+ * - Writer: SQS FIFO queue + Writer Lambda
+ * - Api: API Gateway REST + Reader Lambda
+ * - WebSocket: API Gateway WebSocket + DynamoDB connections
+ * - Web: S3 + CloudFront for React SPA
  */
 
-import { SSTConfig } from 'sst';
-import { DatabaseStack } from './stacks/Database';
-import { ApiStack } from './stacks/Api';
-import { WebStack } from './stacks/Web';
-
-export default {
-  config(_input) {
+export default $config({
+  app(input) {
     return {
       name: 'strap-tracker',
-      region: process.env.AWS_REGION || 'us-east-1',
+      removal: input?.stage === 'prod' ? 'retain' : 'remove',
+      protect: ['prod'].includes(input?.stage ?? ''),
+      home: 'aws',
+      providers: {
+        aws: {
+          region: 'us-east-1',
+        },
+      },
     };
   },
-  stacks(app) {
-    // Remove default function permissions for security
-    app.setDefaultFunctionProps({
-      runtime: 'nodejs20.x',
-      architecture: 'arm64', // Better price/performance
-      tracing: 'active', // Enable X-Ray tracing
-    });
+  async run() {
+    // Import stacks
+    const { bucket } = await import('./stacks/Database');
+    const { connectionsTable, api: wsApi } = await import('./stacks/WebSocket');
+    const { queue, dlq, writerFunction } = await import('./stacks/Writer');
+    const { api, readerFunction } = await import('./stacks/Api');
+    const { site } = await import('./stacks/Web');
+    const { alertsTopic, dashboard } = await import('./stacks/Monitoring');
 
-    // Stack deployment order matters - Database first
-    app
-      .stack(DatabaseStack)
-      .stack(ApiStack)
-      .stack(WebStack);
+    return {
+      // Database
+      databaseBucket: bucket.name,
+      databaseBucketArn: bucket.arn,
+
+      // WebSocket
+      connectionsTable: connectionsTable.name,
+      connectionsTableArn: connectionsTable.arn,
+      websocketUrl: wsApi.url,
+
+      // Writer
+      writeQueueUrl: queue.url,
+      writeQueueArn: queue.arn,
+      writerDlqUrl: dlq.url,
+      writerFunctionName: writerFunction.name,
+
+      // API (REST)
+      apiUrl: api.url,
+      readerFunctionName: readerFunction.name,
+
+      // Web (CloudFront + S3)
+      webUrl: site.url,
+
+      // Monitoring
+      alertsTopicArn: alertsTopic.arn,
+      dashboardName: dashboard.dashboardName,
+    };
   },
-} satisfies SSTConfig;
+});

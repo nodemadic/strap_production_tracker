@@ -26,32 +26,10 @@ import {
   BatchQueueStrapsRequest,
   BatchQueueStrapsResponse,
 } from '@strap-tracker/shared/types';
-import type { Server as SocketIOServer } from 'socket.io';
 import { formatStrapResponse, formatStrapForKanban } from './helpers/strap-formatting.helper';
 import { FormulaEvaluationService } from './workflow-validation/formula-evaluation.service';
 import { broadcastStrapMoved } from './helpers/strap-websocket.helper';
 import { validateStepIndex } from './helpers/strap-validation.helper';
-
-// ============================================================================
-// WebSocket Server Management
-// ============================================================================
-
-let ioInstance: SocketIOServer | null = null;
-
-/**
- * Set the WebSocket server instance
- * Called from index.ts after initialization
- */
-export function setWebSocketServer(io: SocketIOServer) {
-  ioInstance = io;
-}
-
-/**
- * Get the WebSocket server instance
- */
-export function getWebSocketServer(): SocketIOServer | null {
-  return ioInstance;
-}
 
 // ============================================================================
 // Core Kanban Operations
@@ -331,10 +309,8 @@ export async function moveStrapToStep(
 
     logger.info(`Strap ${uid} moved from step ${fromStep} to step ${toStep} by user ${userId}`);
 
-    // Broadcast WebSocket event if available
-    if (ioInstance) {
-      broadcastStrapMoved(ioInstance, strap.workflowId, uid, fromStep, toStep, userId);
-    }
+    // Broadcast WebSocket event (uses global broadcaster)
+    await broadcastStrapMoved(strap.workflowId, uid, fromStep, toStep, userId);
 
     return {
       strap: formatStrapResponse(updatedStrap),
@@ -404,42 +380,12 @@ export {
 // Inventory Helper Re-exports (for backwards compatibility)
 export { checkInventoryAvailability, checkInventoryAvailabilityWithTx } from './helpers/strap-inventory.helper';
 
-// Scrap Operations Service
-import {
-  scrapStrap as _scrapStrap,
-  bulkScrapStraps as _bulkScrapStraps,
-  unscrapStrap as _unscrapStrap,
+// Scrap Operations Service - re-export with same signatures
+export {
+  scrapStrap,
+  bulkScrapStraps,
+  unscrapStrap,
 } from './strap-scrap.service';
-
-export async function scrapStrap(
-  uid: string,
-  reason: string,
-  salvagePCB: boolean,
-  userId: string,
-  salvageComponentIds?: string[],
-  notes?: string,
-  tx?: any
-): Promise<Strap> {
-  return _scrapStrap(uid, reason, salvagePCB, userId, ioInstance, salvageComponentIds, notes, tx);
-}
-
-export async function bulkScrapStraps(
-  strapUids: string[],
-  reason: string,
-  salvagePCB: boolean,
-  userId: string,
-  notes?: string
-) {
-  return _bulkScrapStraps(strapUids, reason, salvagePCB, userId, ioInstance, notes);
-}
-
-export async function unscrapStrap(
-  uid: string,
-  reason: string,
-  userId: string
-): Promise<Strap> {
-  return _unscrapStrap(uid, reason, userId, ioInstance);
-}
 
 // Step Operations Service
 export {
@@ -450,33 +396,12 @@ export {
   undoStep,
 } from './strap-step.service';
 
-// Completion Service
-import {
-  completeStrap as _completeStrap,
-  quarantineStrap as _quarantineStrap,
+// Completion Service - re-export with same signatures
+export {
+  completeStrap,
+  quarantineStrap,
   getFinishedInventory,
 } from './strap-completion.service';
-
-export async function completeStrap(
-  uid: string,
-  qualityCheckConfirmed: boolean,
-  verifiedBy: string,
-  notes?: string
-): Promise<Strap> {
-  return _completeStrap(uid, qualityCheckConfirmed, verifiedBy, ioInstance, notes);
-}
-
-export async function quarantineStrap(
-  uid: string,
-  reason: string,
-  issueDescription: string,
-  quarantinedBy: string,
-  salvagedPcb?: boolean
-): Promise<Strap> {
-  return _quarantineStrap(uid, reason, issueDescription, quarantinedBy, ioInstance, salvagedPcb);
-}
-
-export { getFinishedInventory };
 
 // ============================================================================
 // Story 5.6: Kanban Enhancements - Component Details (AC #4)

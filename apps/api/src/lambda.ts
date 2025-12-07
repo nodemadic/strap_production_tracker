@@ -49,7 +49,7 @@ async function initialize(): Promise<void> {
     // Import Express app after database is ready
     // This ensures Prisma connects to the correct database
     const appModule = await import('./app');
-    app = appModule.default || appModule.app;
+    app = appModule.default;
 
     // Create serverless handler
     serverlessHandler = serverless(app, {
@@ -139,7 +139,7 @@ process.on('uncaughtException', async (error) => {
 /**
  * Handle unhandled promise rejections
  */
-process.on('unhandledRejection', (reason, promise) => {
+process.on('unhandledRejection', (reason, _promise) => {
   logger.error('Unhandled rejection', {
     reason: reason instanceof Error ? reason.message : String(reason),
   });

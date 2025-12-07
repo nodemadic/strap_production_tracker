@@ -19,7 +19,6 @@ import {
   Paper,
   Grid,
   Chip,
-  Divider,
   FormControl,
   InputLabel,
   Select,
@@ -54,7 +53,6 @@ interface WorkflowComparisonViewProps {
 }
 
 export const WorkflowComparisonView: React.FC<WorkflowComparisonViewProps> = ({
-  workflowId,
   workflowName,
   versions,
   open,

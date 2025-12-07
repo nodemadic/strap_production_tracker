@@ -54,7 +54,6 @@ export const OrderList: React.FC = () => {
     page,
     limit,
     isLoading,
-    filters,
     fetchOrders,
     setFilters,
     clearFilters,

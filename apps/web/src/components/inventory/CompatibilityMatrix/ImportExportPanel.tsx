@@ -34,22 +34,20 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ErrorIcon from '@mui/icons-material/Error';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { compatibilityService } from '@/services/api/compatibilityService';
+import { ComponentCategory } from '@shared/types';
 import type {
   ExportFormat,
   ImportRuleData,
   ImportResult,
   CompatibilityImportRequest,
-  ComponentCategory,
 } from '@shared/types';
 
 const CATEGORY_OPTIONS: ComponentCategory[] = [
-  'Enclosure',
-  'PCB',
-  'Power Supply',
-  'Cable',
-  'Connector',
-  'Hardware',
-  'Other',
+  ComponentCategory.Enclosure,
+  ComponentCategory.PCB,
+  ComponentCategory.Fiber,
+  ComponentCategory.Material,
+  ComponentCategory.Other,
 ];
 
 /**
@@ -63,7 +61,7 @@ export const ImportExportPanel = () => {
 
   // Export state
   const [exportFormat, setExportFormat] = useState<ExportFormat>('json');
-  const [exportCategory, setExportCategory] = useState<string>('');
+  const [exportCategory, setExportCategory] = useState<ComponentCategory | ''>('');
   const [isExporting, setIsExporting] = useState(false);
 
   // Import state
@@ -215,7 +213,7 @@ export const ImportExportPanel = () => {
               <Select
                 value={exportCategory}
                 label="Category Filter"
-                onChange={(e) => setExportCategory(e.target.value)}
+                onChange={(e) => setExportCategory(e.target.value as ComponentCategory | '')}
                 size="small"
               >
                 <MenuItem value="">All Categories</MenuItem>

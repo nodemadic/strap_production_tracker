@@ -35,7 +35,8 @@ import PreviewIcon from '@mui/icons-material/Preview';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { compatibilityService } from '@/services/api/compatibilityService';
 import { componentService } from '@/services/api/componentService';
-import type { BulkCompatibilityCreate, Component, ComponentCategory } from '@shared/types';
+import { ComponentCategory } from '@shared/types';
+import type { BulkCompatibilityCreate, Component } from '@shared/types';
 
 /**
  * Validation schema for bulk rule creation
@@ -53,13 +54,11 @@ const bulkRuleSchema = z.object({
 type BulkRuleFormData = z.infer<typeof bulkRuleSchema>;
 
 const CATEGORY_OPTIONS: ComponentCategory[] = [
-  'Enclosure',
-  'PCB',
-  'Power Supply',
-  'Cable',
-  'Connector',
-  'Hardware',
-  'Other',
+  ComponentCategory.Enclosure,
+  ComponentCategory.PCB,
+  ComponentCategory.Fiber,
+  ComponentCategory.Material,
+  ComponentCategory.Other,
 ];
 
 interface BulkRuleCreatorProps {
@@ -281,7 +280,7 @@ export const BulkRuleCreator = ({ open, onClose }: BulkRuleCreatorProps) => {
                       ? allComponents.find((c) => c.id === option)?.name || ''
                       : `${option.name} (${option.sku})`
                   }
-                  value={allComponents.filter((c) => field.value.includes(c.id))}
+                  value={allComponents.filter((c) => field.value?.includes(c.id) ?? false)}
                   onChange={(_e, value) => field.onChange(value.map((v) => v.id))}
                   renderInput={(params) => (
                     <TextField

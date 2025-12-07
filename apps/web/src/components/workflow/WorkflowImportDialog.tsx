@@ -27,7 +27,6 @@ import {
   Close as CloseIcon,
   CloudUpload as UploadIcon,
   CheckCircle as CheckCircleIcon,
-  Error as ErrorIcon,
 } from '@mui/icons-material';
 import * as workflowService from '@/services/api/workflowService';
 import type { WorkflowExport } from '@shared/types/workflow';

@@ -1,54 +1,54 @@
 /**
- * Web Stack
- * Story 6.1: Serverless Deployment
+ * SST Web Stack
+ *
+ * Story 6.5.7: Web Stack (CloudFront + S3)
  *
  * Creates:
- * - S3 bucket for static site hosting
- * - CloudFront distribution for CDN and HTTPS
- * - Environment variable injection for API URL
+ * - S3 bucket for React SPA static files
+ * - CloudFront distribution with HTTPS
+ * - Automatic cache invalidation on deployment
+ * - Environment variable injection for API/WebSocket URLs
  */
 
-import { StackContext, StaticSite, use } from 'sst/constructs';
-import { ApiStack } from './Api';
+import { api as restApi } from './Api';
+import { api as wsApi } from './WebSocket';
 
-export function WebStack({ stack }: StackContext) {
-  const { api } = use(ApiStack);
+// Static site for React frontend
+export const site = new sst.aws.StaticSite('Web', {
+  path: 'apps/web',
+  build: {
+    command: 'pnpm build',
+    output: 'dist',
+  },
+  environment: {
+    // API URL - points to API Gateway REST API
+    // Note: restApi.url already includes trailing slash
+    VITE_API_URL: $interpolate`${restApi.url}/api/v1`,
+    // WebSocket URL - points to API Gateway WebSocket API
+    VITE_WS_URL: wsApi.url,
+    // WebSocket provider - use API Gateway for serverless
+    VITE_WS_PROVIDER: 'apigateway',
+    // Environment indicator
+    VITE_ENV: $app.stage === 'prod' ? 'production' : 'development',
+  },
+  // CloudFront configuration for optimal SPA delivery
+  transform: {
+    cdn: (args) => {
+      // Enable HTTPS only
+      args.viewerProtocolPolicy = 'redirect-to-https';
 
-  // Create static site for React frontend
-  const site = new StaticSite(stack, 'Web', {
-    // Path to frontend app
-    path: 'apps/web',
-
-    // Build configuration
-    buildCommand: 'npm run build',
-    buildOutput: 'dist',
-
-    // Environment variables available during build
-    environment: {
-      VITE_API_URL: api.url,
-      VITE_APP_NAME: 'Strap Production Tracker',
-      VITE_APP_VERSION: process.env.npm_package_version || '1.0.0',
+      // Cache settings for SPA
+      args.defaultCacheBehavior = {
+        ...args.defaultCacheBehavior,
+        viewerProtocolPolicy: 'redirect-to-https',
+        compress: true,
+        allowedMethods: ['GET', 'HEAD', 'OPTIONS'],
+        cachedMethods: ['GET', 'HEAD'],
+        // Cache static assets aggressively
+        minTtl: 0,
+        defaultTtl: 86400, // 1 day
+        maxTtl: 31536000, // 1 year
+      };
     },
-
-    // CloudFront customization (optional)
-    cdk: {
-      distribution: {
-        comment: `Strap Tracker Web - ${stack.stage}`,
-      },
-    },
-
-    // Custom domain (optional - configure in production)
-    // customDomain: stack.stage === 'prod' ? {
-    //   domainName: 'strap-tracker.example.com',
-    //   domainAlias: 'www.strap-tracker.example.com',
-    // } : undefined,
-  });
-
-  // Stack outputs
-  stack.addOutputs({
-    WebUrl: site.url || 'http://localhost:5173',
-    WebDistributionId: site.cdk?.distribution?.distributionId || 'N/A',
-  });
-
-  return { site };
-}
+  },
+});

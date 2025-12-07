@@ -213,16 +213,16 @@ export const SnapshotDialog = ({
         <DialogActions>
           {!success ? (
             <>
-              <Button onClick={handleClose} disabled={createSnapshotMutation.isLoading}>
+              <Button onClick={handleClose} disabled={createSnapshotMutation.isPending}>
                 Cancel
               </Button>
               <Button
                 type="submit"
                 variant="contained"
-                disabled={createSnapshotMutation.isLoading}
-                startIcon={createSnapshotMutation.isLoading && <CircularProgress size={20} />}
+                disabled={createSnapshotMutation.isPending}
+                startIcon={createSnapshotMutation.isPending && <CircularProgress size={20} />}
               >
-                {createSnapshotMutation.isLoading ? 'Creating...' : 'Create Snapshot'}
+                {createSnapshotMutation.isPending ? 'Creating...' : 'Create Snapshot'}
               </Button>
             </>
           ) : (

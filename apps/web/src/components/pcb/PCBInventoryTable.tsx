@@ -21,6 +21,7 @@ import { useQuery } from '@tanstack/react-query';
 import { pcbService } from '@/services/api/pcbService';
 import { useComponents } from '@/hooks/useComponents';
 import type { PCB, PCBStatus, TestStatus, PCBInventoryQueryParams } from '@shared/types';
+import { ComponentCategory } from '@shared/types';
 
 /**
  * Status color mapping for PCB status chips
@@ -105,7 +106,7 @@ export const PCBInventoryTable = () => {
 
   // Fetch PCB components for the filter dropdown
   const { data: componentsData } = useComponents({
-    category: 'PCB',
+    category: ComponentCategory.PCB,
     limit: 100,
     includeInactive: false,
   });

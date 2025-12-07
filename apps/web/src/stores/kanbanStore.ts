@@ -6,6 +6,7 @@ import * as kanbanService from '../services/api/kanbanService';
 import * as userService from '../services/api/userService';
 import * as strapService from '../services/api/strapService';
 import { useAuthStore } from './authStore';
+import { StrapStatus } from '@strap-tracker/shared/types';
 import type {
   Strap,
   KanbanFilters,
@@ -13,7 +14,6 @@ import type {
   StrapUpdatedEvent,
   UserPreferences,
   StrapCreate,
-  PCBAssignmentResponse,
   StrapStepCompletedEvent,
   StrapBlockedEvent,
   StrapUnblockedEvent,
@@ -25,7 +25,6 @@ import type {
   QuarantineStrapRequest,
   ScrapReason,
   ScrapStrapRequest,
-  StrapStatus,
 } from '@strap-tracker/shared/types';
 import type { PCB } from '@strap-tracker/shared/types/pcb';
 
@@ -135,7 +134,7 @@ export const useKanbanStore = create<KanbanState>()(
           // Add default status filter to show only active straps (InProgress, Blocked)
           const filtersWithStatus: KanbanFilters = {
             ...filters,
-            status: filters?.status || ['InProgress', 'Blocked']
+            status: filters?.status || [StrapStatus.InProgress, StrapStatus.Blocked]
           };
 
           const data = await kanbanService.getKanbanData(workflowId, filtersWithStatus);
@@ -546,7 +545,7 @@ export const useKanbanStore = create<KanbanState>()(
         set(state => {
           const strapData = state.straps.get(uid);
           if (strapData) {
-            strapData.status = 'Blocked';
+            strapData.status = StrapStatus.Blocked;
           }
         });
 
@@ -583,7 +582,7 @@ export const useKanbanStore = create<KanbanState>()(
         set(state => {
           const strapData = state.straps.get(uid);
           if (strapData) {
-            strapData.status = 'InProgress';
+            strapData.status = StrapStatus.InProgress;
           }
         });
 
@@ -782,7 +781,7 @@ export const useKanbanStore = create<KanbanState>()(
             set(state => {
               const strap = state.straps.get(e.strapUid);
               if (strap) {
-                strap.status = 'Blocked';
+                strap.status = StrapStatus.Blocked;
               }
             });
             break;
@@ -793,7 +792,7 @@ export const useKanbanStore = create<KanbanState>()(
             set(state => {
               const strap = state.straps.get(e.strapUid);
               if (strap) {
-                strap.status = 'InProgress';
+                strap.status = StrapStatus.InProgress;
               }
             });
             break;
@@ -870,7 +869,7 @@ export const useKanbanStore = create<KanbanState>()(
           if (!strapData) return;
 
           // Mark as Complete
-          strapData.status = 'Complete';
+          strapData.status = StrapStatus.Complete;
           strapData.completedAt = new Date();
 
           // Remove from current column
@@ -897,7 +896,7 @@ export const useKanbanStore = create<KanbanState>()(
             if (!strapData) return;
 
             // Revert status
-            strapData.status = 'InProgress';
+            strapData.status = StrapStatus.InProgress;
             strapData.completedAt = null;
 
             // Restore to column
@@ -927,7 +926,7 @@ export const useKanbanStore = create<KanbanState>()(
           if (!strapData) return;
 
           // Mark as Complete (quarantined)
-          strapData.status = 'Complete';
+          strapData.status = StrapStatus.Complete;
 
           // Remove from current column
           const column = state.columns.get(currentStepIndex) || [];
@@ -947,7 +946,7 @@ export const useKanbanStore = create<KanbanState>()(
             if (!strapData) return;
 
             // Revert status
-            strapData.status = 'InProgress';
+            strapData.status = StrapStatus.InProgress;
 
             // Restore to column
             const column = state.columns.get(currentStepIndex) || [];
@@ -967,7 +966,7 @@ export const useKanbanStore = create<KanbanState>()(
           if (!strap) return;
 
           // Mark as complete
-          strap.status = 'Complete';
+          strap.status = StrapStatus.Complete;
           strap.completedAt = new Date(event.timestamp);
 
           // Remove from kanban columns
@@ -998,7 +997,7 @@ export const useKanbanStore = create<KanbanState>()(
           if (!strapData) return;
 
           // Mark as Scrapped
-          strapData.status = 'Scrapped';
+          strapData.status = StrapStatus.Scrapped;
           strapData.scrappedAt = new Date();
           strapData.scrapReason = reason;
 
@@ -1026,7 +1025,7 @@ export const useKanbanStore = create<KanbanState>()(
             if (!strapData) return;
 
             // Revert status
-            strapData.status = 'InProgress';
+            strapData.status = StrapStatus.InProgress;
             strapData.scrappedAt = null;
             strapData.scrapReason = null;
 
@@ -1061,7 +1060,7 @@ export const useKanbanStore = create<KanbanState>()(
           if (!strapData) return;
 
           // Restore status
-          strapData.status = 'InProgress';
+          strapData.status = StrapStatus.InProgress;
           strapData.scrappedAt = null;
           strapData.scrapReason = null;
 
@@ -1107,7 +1106,7 @@ export const useKanbanStore = create<KanbanState>()(
           if (!strap) return;
 
           // Mark as scrapped
-          strap.status = 'Scrapped';
+          strap.status = StrapStatus.Scrapped;
           strap.scrappedAt = new Date(event.scrappedAt);
           strap.scrapReason = event.scrapReason;
 
@@ -1126,7 +1125,7 @@ export const useKanbanStore = create<KanbanState>()(
           if (!strap) return;
 
           // Restore strap
-          strap.status = event.restoredStatus || 'InProgress';
+          strap.status = event.restoredStatus || StrapStatus.InProgress;
           strap.scrappedAt = null;
           strap.scrapReason = null;
           strap.currentStepIndex = event.restoredStepIndex;

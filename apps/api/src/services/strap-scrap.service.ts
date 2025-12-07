@@ -20,7 +20,6 @@ import {
   validateBulkOperationLimit,
 } from './helpers/strap-validation.helper';
 import { determineRestoredStatus } from './helpers/strap-history.helper';
-import type { Server as SocketIOServer } from 'socket.io';
 
 /**
  * Story 4.6: Scrap strap with salvage operations
@@ -31,7 +30,6 @@ export async function scrapStrap(
   reason: string,
   salvagePCB: boolean,
   userId: string,
-  ioInstance: SocketIOServer | null,
   salvageComponentIds?: string[],
   notes?: string,
   tx?: any
@@ -185,20 +183,17 @@ export async function scrapStrap(
         userId,
       });
 
-      // Broadcast WebSocket event
-      if (ioInstance) {
-        broadcastStrapScrapped(
-          ioInstance,
-          strap.workflowId,
-          uid,
-          reason,
-          now,
-          salvagePCB,
-          salvageComponentIds || [],
-          salvageResults,
-          userId
-        );
-      }
+      // Broadcast WebSocket event (uses global broadcaster)
+      await broadcastStrapScrapped(
+        strap.workflowId,
+        uid,
+        reason,
+        now,
+        salvagePCB,
+        salvageComponentIds || [],
+        salvageResults,
+        userId
+      );
 
       return formatStrapResponse(updatedStrap);
     };
@@ -229,7 +224,6 @@ export async function bulkScrapStraps(
   reason: string,
   salvagePCB: boolean,
   userId: string,
-  ioInstance: SocketIOServer | null,
   notes?: string
 ): Promise<{
   successful: Array<{ uid: string; scrapReason: string; salvagePCB: boolean }>;
@@ -250,7 +244,7 @@ export async function bulkScrapStraps(
     await prisma.$transaction(async (tx) => {
       for (const uid of strapUids) {
         try {
-          await scrapStrap(uid, reason, salvagePCB, userId, null, undefined, notes, tx);
+          await scrapStrap(uid, reason, salvagePCB, userId, undefined, notes, tx);
           successful.push({ uid, scrapReason: reason, salvagePCB });
         } catch (error: any) {
           // If any strap fails, the transaction will rollback
@@ -268,7 +262,7 @@ export async function bulkScrapStraps(
     });
 
     // Broadcast WebSocket event for bulk scrap
-    if (ioInstance && successful.length > 0) {
+    if (successful.length > 0) {
       // Get workflow ID from first successful strap
       const firstStrap = await prisma.strap.findUnique({
         where: { uid: successful[0].uid },
@@ -276,8 +270,7 @@ export async function bulkScrapStraps(
       });
 
       if (firstStrap) {
-        broadcastBulkScrap(
-          ioInstance,
+        await broadcastBulkScrap(
           firstStrap.workflowId,
           successful,
           strapUids.length,
@@ -311,8 +304,7 @@ export async function bulkScrapStraps(
 export async function unscrapStrap(
   uid: string,
   reason: string,
-  userId: string,
-  ioInstance: SocketIOServer | null
+  userId: string
 ): Promise<Strap> {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -360,17 +352,14 @@ export async function unscrapStrap(
         userId,
       });
 
-      // Broadcast WebSocket event
-      if (ioInstance) {
-        broadcastStrapUnscrapped(
-          ioInstance,
-          strap.workflowId,
-          uid,
-          restoredStatus,
-          updatedStrap.currentStepIndex,
-          userId
-        );
-      }
+      // Broadcast WebSocket event (uses global broadcaster)
+      await broadcastStrapUnscrapped(
+        strap.workflowId,
+        uid,
+        restoredStatus,
+        updatedStrap.currentStepIndex,
+        userId
+      );
 
       return formatStrapResponse(updatedStrap);
     });

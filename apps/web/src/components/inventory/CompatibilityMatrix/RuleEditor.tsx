@@ -123,7 +123,6 @@ export const RuleEditor = ({
 
   // Watch component selections for validation
   const componentAId = watch('componentAId');
-  const componentBId = watch('componentBId');
 
   // Update form when rule prop changes
   useEffect(() => {

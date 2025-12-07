@@ -12,7 +12,6 @@ import {
   Stack,
   Chip,
   Alert,
-  CircularProgress,
   IconButton,
   Tooltip,
   FormControlLabel,
@@ -26,7 +25,6 @@ import FileUploadIcon from '@mui/icons-material/FileUpload';
 import AddCircleIcon from '@mui/icons-material/AddCircle';
 import HistoryIcon from '@mui/icons-material/History';
 import { useComponents, useDeleteComponent } from '@/hooks/useComponents';
-import { useComponentStore } from '@/stores/componentStore';
 import { BulkImportDialog } from '@/components/BulkImportDialog';
 import { BulkAdjustmentDialog } from '@/components/inventory/BulkAdjustmentDialog';
 import { AdjustmentDialog } from '@/components/inventory/AdjustmentDialog';
@@ -40,8 +38,10 @@ import type { Component } from '@shared/types';
  */
 export const ComponentListPage = () => {
   const navigate = useNavigate();
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(25);
+  const [paginationModel, setPaginationModel] = useState({
+    page: 0,
+    pageSize: 25,
+  });
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string>('');
   const [showInactive, setShowInactive] = useState(false);
@@ -52,12 +52,10 @@ export const ComponentListPage = () => {
   const [showHistory, setShowHistory] = useState(false);
   const [selectedComponent, setSelectedComponent] = useState<Component | null>(null);
 
-  const filters = useComponentStore((state) => state.filters);
-
   // Fetch components with current filters
   const { data, isLoading, error, refetch } = useComponents({
-    page: page + 1, // MUI DataGrid uses 0-based, API uses 1-based
-    limit: pageSize,
+    page: paginationModel.page + 1, // MUI DataGrid uses 0-based, API uses 1-based
+    limit: paginationModel.pageSize,
     search: search || undefined,
     category: category as ComponentCategory | undefined,
     includeInactive: showInactive,
@@ -68,12 +66,12 @@ export const ComponentListPage = () => {
 
   const handleSearchChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSearch(event.target.value);
-    setPage(0); // Reset to first page on search
+    setPaginationModel({ ...paginationModel, page: 0 }); // Reset to first page on search
   };
 
   const handleCategoryChange = (event: any) => {
     setCategory(event.target.value);
-    setPage(0);
+    setPaginationModel({ ...paginationModel, page: 0 });
   };
 
   const handleCreateNew = () => {
@@ -332,7 +330,7 @@ export const ComponentListPage = () => {
               checked={showLowStock}
               onChange={(e) => {
                 setShowLowStock(e.target.checked);
-                setPage(0);
+                setPaginationModel({ ...paginationModel, page: 0 });
               }}
             />
           }
@@ -344,7 +342,7 @@ export const ComponentListPage = () => {
               checked={showInactive}
               onChange={(e) => {
                 setShowInactive(e.target.checked);
-                setPage(0);
+                setPaginationModel({ ...paginationModel, page: 0 });
               }}
             />
           }
@@ -359,13 +357,11 @@ export const ComponentListPage = () => {
           columns={columns}
           paginationMode="server"
           rowCount={data?.total || 0}
-          page={page}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-          rowsPerPageOptions={[10, 25, 50, 100]}
+          paginationModel={paginationModel}
+          onPaginationModelChange={setPaginationModel}
+          pageSizeOptions={[10, 25, 50, 100]}
           loading={isLoading}
-          disableSelectionOnClick
+          disableRowSelectionOnClick
           sx={{
             height: '100%',
             '& .MuiDataGrid-row:hover': {

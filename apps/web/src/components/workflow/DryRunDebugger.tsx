@@ -53,7 +53,6 @@ export const DryRunDebugger: React.FC<DryRunDebuggerProps> = ({
 }) => {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState(1000); // milliseconds
 
   useEffect(() => {
     if (!dryRunResult || !isPlaying) return;
@@ -65,10 +64,10 @@ export const DryRunDebugger: React.FC<DryRunDebuggerProps> = ({
 
     const timer = setTimeout(() => {
       setCurrentStepIndex((prev) => prev + 1);
-    }, playbackSpeed);
+    }, 1000);
 
     return () => clearTimeout(timer);
-  }, [isPlaying, currentStepIndex, dryRunResult, playbackSpeed]);
+  }, [isPlaying, currentStepIndex, dryRunResult]);
 
   useEffect(() => {
     // Reset to first step when new dry-run result arrives
@@ -115,7 +114,7 @@ export const DryRunDebugger: React.FC<DryRunDebuggerProps> = ({
       minute: '2-digit',
       second: '2-digit',
       fractionalSecondDigits: 3,
-    });
+    } as Intl.DateTimeFormatOptions);
   };
 
   const renderInventoryState = (snapshot: StepSnapshot) => {
@@ -213,8 +212,6 @@ export const DryRunDebugger: React.FC<DryRunDebuggerProps> = ({
       </Paper>
     );
   }
-
-  const currentSnapshot = dryRunResult.executionTrace[currentStepIndex];
 
   return (
     <Paper elevation={2} sx={{ p: 3 }}>

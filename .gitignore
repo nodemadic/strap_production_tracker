@@ -56,3 +56,6 @@ apps/api/src/prisma/*.db-journal
 # Temporary files
 tmp/
 temp/
+
+# SST
+.sst/

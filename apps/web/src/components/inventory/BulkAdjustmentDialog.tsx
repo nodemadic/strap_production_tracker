@@ -23,9 +23,7 @@ import {
   MenuItem,
   Select,
   FormControl,
-  InputLabel,
 } from '@mui/material';
-import { DataGrid, GridColDef } from '@mui/x-data-grid';
 import DeleteIcon from '@mui/icons-material/Delete';
 import AddIcon from '@mui/icons-material/Add';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
@@ -448,11 +446,11 @@ export const BulkAdjustmentDialog = ({
               disabled={
                 adjustments.length === 0 ||
                 hasValidationErrors ||
-                bulkAdjustMutation.isLoading
+                bulkAdjustMutation.isPending
               }
-              startIcon={bulkAdjustMutation.isLoading && <CircularProgress size={20} />}
+              startIcon={bulkAdjustMutation.isPending && <CircularProgress size={20} />}
             >
-              {bulkAdjustMutation.isLoading ? 'Processing...' : `Submit ${adjustments.length} Adjustment(s)`}
+              {bulkAdjustMutation.isPending ? 'Processing...' : `Submit ${adjustments.length} Adjustment(s)`}
             </Button>
           </>
         ) : (

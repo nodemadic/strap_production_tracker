@@ -28,17 +28,22 @@
     "lint": "eslint . --ext .ts"
   },
   "dependencies": {
+    "@aws-sdk/client-apigatewaymanagementapi": "^3.682.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.682.0",
+    "@aws-sdk/client-dynamodb": "^3.682.0",
     "@aws-sdk/client-s3": "^3.682.0",
+    "@aws-sdk/client-sqs": "^3.682.0",
+    "@aws-sdk/lib-dynamodb": "^3.682.0",
     "@prisma/client": "^6.17.1",
     "@strap-tracker/shared": "workspace:*",
     "bcrypt": "^5.1.1",
-    "better-sqlite3": "^11.6.0",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "express-rate-limit": "^7.1.5",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
+    "jwks-rsa": "^3.1.0",
     "redis": "^4.6.12",
     "serverless-http": "^3.2.0",
     "socket.io": "^4.6.2",
@@ -50,6 +55,7 @@
     "expr-eval": "^2.0.2"
   },
   "devDependencies": {
+    "@types/aws-lambda": "^8.10.159",
     "@types/bcrypt": "^5.0.2",
     "@types/better-sqlite3": "^7.6.11",
     "@types/cors": "^2.8.17",

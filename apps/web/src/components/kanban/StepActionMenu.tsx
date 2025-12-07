@@ -182,7 +182,7 @@ export const StepActionMenu: React.FC<StepActionMenuProps> = ({
   const handleQuarantine = async (
     reason: QuarantineStrapRequest['reason'],
     issueDescription: string,
-    salvagePcb: boolean
+    _salvagePcb: boolean
   ) => {
     setIsSubmitting(true);
     try {

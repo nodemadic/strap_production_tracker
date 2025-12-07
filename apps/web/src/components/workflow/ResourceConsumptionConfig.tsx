@@ -13,9 +13,7 @@ import {
   Button,
   IconButton,
   Stack,
-  Divider,
   MenuItem,
-  Chip,
   Alert,
   Tooltip,
   Accordion,
@@ -115,7 +113,7 @@ export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps>
   const handleAddConditionalComponent = () => {
     const updated = [
       ...conditionalComponents,
-      { condition: '', componentId: '', quantity: 1 },
+      { condition: '', componentId: '', quantity: 1, consumeOnComplete: true },
     ];
     onChange(requiredComponents, updated);
   };

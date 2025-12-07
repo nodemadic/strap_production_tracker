@@ -5,7 +5,6 @@
 
 import { apiClient } from './client';
 import type {
-  StrapSearchRequest,
   StrapSearchResponse,
   SavedSearch,
   CreateSavedSearchRequest,
