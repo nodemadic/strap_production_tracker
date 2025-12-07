@@ -15,7 +15,7 @@ import { authService } from '@/services/api/authService';
 
 export const LoginPage = () => {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,15 +25,15 @@ export const LoginPage = () => {
     setError(null);
 
     // Basic validation
-    if (!email || !password) {
-      setError('Email and password are required');
+    if (!username || !password) {
+      setError('Username and password are required');
       return;
     }
 
     setLoading(true);
 
     try {
-      await authService.login(email, password);
+      await authService.login(username, password);
       // Navigate to dashboard on successful login
       navigate('/');
     } catch (err: any) {
@@ -74,15 +74,15 @@ export const LoginPage = () => {
             <form onSubmit={handleSubmit} data-testid="login-form">
               <TextField
                 fullWidth
-                label="Email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                label="Username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 margin="normal"
                 required
-                autoComplete="email"
+                autoComplete="username"
                 autoFocus
-                data-testid="email-input"
+                data-testid="username-input"
                 disabled={loading}
               />
 

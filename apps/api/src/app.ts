@@ -15,14 +15,16 @@ import docsRoutes from './routes/docs.routes';
 export const createApp = (): Application => {
   const app = express();
 
+  // CORS configuration - must be before other middleware
+  app.use(cors({
+    origin: config.corsOrigin === '*' ? true : config.corsOrigin,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Amz-Date', 'X-Api-Key', 'X-Amz-Security-Token'],
+  }));
+
   // Security middleware
   app.use(helmet());
-
-  // CORS configuration
-  app.use(cors({
-    origin: config.corsOrigin,
-    credentials: true,
-  }));
 
   // Body parsing middleware
   app.use(express.json());
