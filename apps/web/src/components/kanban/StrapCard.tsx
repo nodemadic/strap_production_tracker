@@ -77,7 +77,8 @@ export const StrapCard: React.FC<StrapCardProps> = ({
   // Calculate elapsed time for current step and step duration (AC #2)
   useEffect(() => {
     const updateElapsedTime = () => {
-      const currentStepHistory = strap.stepHistory.find(
+      const stepHistory = strap.stepHistory || [];
+      const currentStepHistory = stepHistory.find(
         (h) => h.stepIndex === strap.currentStepIndex && !h.completedAt
       );
 
@@ -134,7 +135,8 @@ export const StrapCard: React.FC<StrapCardProps> = ({
   // Calculate components for current step only (not total)
   const currentStepComponents = workflowStep.requiredComponents || [];
   const currentStepComponentIds = new Set(currentStepComponents.map(rc => rc.componentId));
-  const currentStepComponentCount = strap.components.filter(
+  const strapComponents = strap.components || [];
+  const currentStepComponentCount = strapComponents.filter(
     c => currentStepComponentIds.has(c.componentId)
   ).length;
 

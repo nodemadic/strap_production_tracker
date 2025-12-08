@@ -37,6 +37,7 @@ import {
 } from '@mui/icons-material';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import * as workflowService from '@/services/api/workflowService';
+import { useProductLines } from '@/hooks/useProductLines';
 import type { Workflow } from '@shared/types/workflow';
 import { WorkflowStatus } from '@shared/types/workflow';
 
@@ -56,6 +57,10 @@ export const WorkflowLibrary: React.FC = () => {
   const [selectedWorkflow, setSelectedWorkflow] = useState<Workflow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState('');
+
+  // Fetch available product lines
+  const { data: productLinesData } = useProductLines({ isActive: true });
+  const productLines = productLinesData?.data || [];
 
   // Load library on mount and filter changes
   useEffect(() => {
@@ -319,9 +324,9 @@ export const WorkflowLibrary: React.FC = () => {
             sx={{ mb: 2 }}
           >
             <Tab label="All" value="All" />
-            <Tab label="Respiration" value="Respiration" />
-            <Tab label="Blast" value="Blast" />
-            <Tab label="Internal" value="Internal" />
+            {productLines.map((pl) => (
+              <Tab key={pl.id} label={pl.name} value={pl.name} />
+            ))}
           </Tabs>
 
           {/* Status Filters and Search */}

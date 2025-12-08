@@ -29,11 +29,14 @@ import { PCBConflictDialog } from '../../components/production/PCBConflictDialog
 import { ManualStrapEntryDialog } from '../../components/production/ManualStrapEntryDialog';
 import { BatchStrapCreateDialog } from '../../components/production/BatchStrapCreateDialog';
 import { AddToMeetOrdersDialog } from '../../components/kanban/AddToMeetOrdersDialog';
+import QualityCheckDialog from '../../components/kanban/QualityCheckDialog';
+import QuarantineDialog from '../../components/kanban/QuarantineDialog';
 import { useKanbanStore } from '../../stores/kanbanStore';
 import { useKanbanWebSocket } from '../../hooks/useKanbanWebSocket';
 import { useAuthStore } from '../../stores/authStore';
 import { workflowService } from '../../services/api/workflowService';
-import type { Workflow, Strap, PCBConflict } from '@shared/types';
+import type { Workflow, Strap, PCBConflict, WorkflowStep, StepType } from '@shared/types';
+import { StrapStatus } from '@strap-tracker/shared/types';
 
 interface KanbanBoardProps {
   workflowId?: string;
@@ -62,6 +65,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
   const [pendingStrapMove, setPendingStrapMove] = useState<{strapUid: string; toStepIndex: number} | null>(null);
   const [pendingConflict, setPendingConflict] = useState<{conflict: PCBConflict; pcbSerialNumber: string} | null>(null);
 
+  // Quality Check / Completion state (for Finished column drops)
+  const [qualityCheckOpen, setQualityCheckOpen] = useState(false);
+  const [quarantineOpen, setQuarantineOpen] = useState(false);
+  const [pendingCompletionStrap, setPendingCompletionStrap] = useState<Strap | null>(null);
+
   // Auth store
   const { user, token } = useAuthStore();
 
@@ -80,6 +88,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     savePreferences,
     setFilters,
     clearFilters,
+    completeStrapProduction,
+    quarantineStrapProduction,
   } = useKanbanStore();
 
   // WebSocket for real-time updates
@@ -155,6 +165,26 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     const toStepIndex = over.data.current?.stepIndex as number;
 
     if (toStepIndex === undefined) return;
+
+    // Handle drops on Queue column (index -1) - move to step 0
+    if (toStepIndex === -1) {
+      try {
+        await moveStrap(strapUid, 0);
+      } catch (error) {
+        console.error('Failed to move strap to Queue:', error);
+      }
+      return;
+    }
+
+    // Handle drops on Finished column - show quality check dialog
+    if (workflow && toStepIndex >= workflow.steps.length) {
+      const strap = straps.get(strapUid);
+      if (strap) {
+        setPendingCompletionStrap(strap);
+        setQualityCheckOpen(true);
+      }
+      return;
+    }
 
     // Check if the target step is a PCBAssignment step
     const targetStep = workflow?.steps[toStepIndex];
@@ -244,6 +274,52 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     setSaveNotification(true);
   };
 
+  // Quality Check / Completion handlers (for Finished column drops)
+  const handleQualityCheckClose = () => {
+    setQualityCheckOpen(false);
+    setPendingCompletionStrap(null);
+  };
+
+  const handleQualityCheckConfirm = async () => {
+    if (!pendingCompletionStrap) return;
+
+    try {
+      await completeStrapProduction(pendingCompletionStrap.uid, true);
+      console.log(`Strap ${pendingCompletionStrap.uid} completed successfully`);
+      setSaveNotification(true);
+    } catch (error) {
+      console.error('Failed to complete strap:', error);
+    } finally {
+      setQualityCheckOpen(false);
+      setPendingCompletionStrap(null);
+    }
+  };
+
+  const handleQualityCheckQuarantine = () => {
+    setQualityCheckOpen(false);
+    setQuarantineOpen(true);
+  };
+
+  const handleQuarantineClose = () => {
+    setQuarantineOpen(false);
+    setPendingCompletionStrap(null);
+  };
+
+  const handleQuarantineConfirm = async (reason: 'Quality Issue' | 'Component Defect' | 'PCB Failure' | 'Other', description: string, _salvagePcb: boolean) => {
+    if (!pendingCompletionStrap) return;
+
+    try {
+      await quarantineStrapProduction(pendingCompletionStrap.uid, reason, description);
+      console.log(`Strap ${pendingCompletionStrap.uid} quarantined`);
+      setSaveNotification(true);
+    } catch (error) {
+      console.error('Failed to quarantine strap:', error);
+    } finally {
+      setQuarantineOpen(false);
+      setPendingCompletionStrap(null);
+    }
+  };
+
   if (isLoading) {
     return (
       <Box
@@ -273,12 +349,35 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     );
   }
 
+  // Special column indices for Queue and Finished
+  const QUEUE_COLUMN_INDEX = -1;
+  const FINISHED_COLUMN_INDEX = workflow ? workflow.steps.length : 999;
+
   // Get straps for each column, sorted by preference
   const getColumnStraps = (stepIndex: number): Strap[] => {
-    const strapUids = columns.get(stepIndex) || [];
-    const columnStraps = strapUids
-      .map(uid => straps.get(uid))
-      .filter((strap): strap is Strap => strap !== undefined);
+    let columnStraps: Strap[];
+
+    if (stepIndex === QUEUE_COLUMN_INDEX) {
+      // Queue column: show straps at step 0 (first workflow step) that are not Complete
+      const strapUids = columns.get(0) || [];
+      columnStraps = strapUids
+        .map(uid => straps.get(uid))
+        .filter((strap): strap is Strap =>
+          strap !== undefined && strap.status !== StrapStatus.Complete
+        );
+    } else if (stepIndex === FINISHED_COLUMN_INDEX) {
+      // Finished column: show straps with Complete status
+      columnStraps = Array.from(straps.values())
+        .filter(strap => strap.status === StrapStatus.Complete);
+    } else {
+      // Regular workflow step columns (steps 1+): show straps at this step that are not Complete
+      const strapUids = columns.get(stepIndex) || [];
+      columnStraps = strapUids
+        .map(uid => straps.get(uid))
+        .filter((strap): strap is Strap =>
+          strap !== undefined && strap.status !== StrapStatus.Complete
+        );
+    }
 
     // Apply sorting based on preferences
     return columnStraps.sort((a, b) => {
@@ -298,6 +397,25 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
           return 0;
       }
     });
+  };
+
+  // Create virtual step objects for Queue and Finished columns
+  const queueStep: WorkflowStep = {
+    id: 'queue',
+    order: -1,
+    name: 'Queue',
+    type: 'Manual' as StepType,
+    requiredComponents: [],
+    estimatedDuration: 0,
+  };
+
+  const finishedStep: WorkflowStep = {
+    id: 'finished',
+    order: 999,
+    name: 'Finished',
+    type: 'Manual' as StepType,
+    requiredComponents: [],
+    estimatedDuration: 0,
   };
 
   return (
@@ -400,21 +518,45 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
               minWidth: 'fit-content',
             }}
           >
-            {workflow.steps.map((step, index) => {
-              const columnWidth = preferences.columnWidths[index] || 320;
+            {/* Queue Column - Always First */}
+            <KanbanColumn
+              key="queue-column"
+              step={queueStep}
+              stepIndex={QUEUE_COLUMN_INDEX}
+              straps={getColumnStraps(QUEUE_COLUMN_INDEX)}
+              width={preferences.columnWidths[QUEUE_COLUMN_INDEX] || 320}
+              onWidthChange={(width) => handleColumnWidthChange(QUEUE_COLUMN_INDEX, width)}
+              productLine={workflow.productLine}
+            />
+
+            {/* Workflow Step Columns (skip step 0 as it's shown in Queue) */}
+            {workflow.steps.slice(1).map((step, index) => {
+              const actualStepIndex = index + 1; // Adjust for sliced array
+              const columnWidth = preferences.columnWidths[actualStepIndex] || 320;
 
               return (
                 <KanbanColumn
-                  key={`${step.id}-${index}`}
+                  key={`${step.id}-${actualStepIndex}`}
                   step={step}
-                  stepIndex={index}
-                  straps={getColumnStraps(index)}
+                  stepIndex={actualStepIndex}
+                  straps={getColumnStraps(actualStepIndex)}
                   width={columnWidth}
-                  onWidthChange={(width) => handleColumnWidthChange(index, width)}
+                  onWidthChange={(width) => handleColumnWidthChange(actualStepIndex, width)}
                   productLine={workflow.productLine}
                 />
               );
             })}
+
+            {/* Finished Column - Drop target only, completed straps are removed from kanban */}
+            <KanbanColumn
+              key="finished-column"
+              step={finishedStep}
+              stepIndex={FINISHED_COLUMN_INDEX}
+              straps={[]} // Completed straps are removed from kanban, this is just a drop target
+              width={preferences.columnWidths[FINISHED_COLUMN_INDEX] || 320}
+              onWidthChange={(width) => handleColumnWidthChange(FINISHED_COLUMN_INDEX, width)}
+              productLine={workflow.productLine}
+            />
           </Box>
         </Box>
       </Box>
@@ -425,7 +567,11 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
           <Box sx={{ opacity: 0.8, transform: 'rotate(3deg)' }}>
             <StrapCard
               strap={activeStrap}
-              workflowStep={workflow.steps[activeStrap.currentStepIndex]}
+              workflowStep={
+                activeStrap.currentStepIndex === 0
+                  ? queueStep
+                  : workflow.steps[activeStrap.currentStepIndex] || workflow.steps[0]
+              }
               productLine={workflow.productLine}
             />
           </Box>
@@ -495,6 +641,27 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
           workflowName={workflow.name}
           onClose={() => setAddToMeetOrdersOpen(false)}
           onSuccess={handleAddToMeetOrdersSuccess}
+        />
+      )}
+
+      {/* Quality Check Dialog - shown when dropping strap on Finished column */}
+      {pendingCompletionStrap && (
+        <QualityCheckDialog
+          strap={pendingCompletionStrap}
+          open={qualityCheckOpen}
+          onClose={handleQualityCheckClose}
+          onConfirm={handleQualityCheckConfirm}
+          onQuarantine={handleQualityCheckQuarantine}
+        />
+      )}
+
+      {/* Quarantine Dialog - shown when quarantine is selected from quality check */}
+      {pendingCompletionStrap && (
+        <QuarantineDialog
+          strap={pendingCompletionStrap}
+          open={quarantineOpen}
+          onClose={handleQuarantineClose}
+          onSubmit={handleQuarantineConfirm}
         />
       )}
     </DndContext>

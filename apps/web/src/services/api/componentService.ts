@@ -1,11 +1,12 @@
-import { apiClient } from './client';
-import type {
-  Component,
-  CreateComponentDTO,
-  UpdateComponentDTO,
-  ComponentQueryParams,
-  BulkImportResponse,
-  ComponentListResponse,
+import { apiClient, isAsyncWriteResponse, AsyncWriteResponse } from './client';
+import {
+  ComponentCategory,
+  type Component,
+  type CreateComponentDTO,
+  type UpdateComponentDTO,
+  type ComponentQueryParams,
+  type BulkImportResponse,
+  type ComponentListResponse,
 } from '@shared/types';
 
 /**
@@ -59,10 +60,34 @@ export const componentService = {
    * Create a new component
    * @param data - Component creation data
    * @returns Created component
+   *
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data.
    */
   async createComponent(data: CreateComponentDTO): Promise<Component> {
-    const response = await apiClient.post<Component>('/components', data);
-    return response.data;
+    const response = await apiClient.post<Component | AsyncWriteResponse>('/components', data);
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      return {
+        id: response.data.requestId,
+        sku: '', // Will be assigned by backend
+        name: data.name,
+        category: data.category,
+        subCategory: data.subCategory || null,
+        description: data.description || null,
+        unitOfMeasure: data.unitOfMeasure,
+        currentStock: data.currentStock ?? 0,
+        reorderThreshold: data.reorderThreshold ?? 10,
+        unitCost: data.unitCost ?? null,
+        compatibilityRules: data.compatibilityRules || null,
+        metadata: data.metadata || null,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    }
+
+    return response.data as Component;
   },
 
   /**
@@ -70,10 +95,35 @@ export const componentService = {
    * @param id - Component ID
    * @param data - Component update data
    * @returns Updated component
+   *
+   * Note: In CQRS mode, returns 202 Accepted. Caller should refetch to get updated data.
    */
   async updateComponent(id: string, data: UpdateComponentDTO): Promise<Component> {
-    const response = await apiClient.put<Component>(`/components/${id}`, data);
-    return response.data;
+    const response = await apiClient.put<Component | AsyncWriteResponse>(`/components/${id}`, data);
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      // Return minimal placeholder - caller should refetch for actual data
+      return {
+        id,
+        sku: data.sku || '',
+        name: data.name || '',
+        category: data.category || ComponentCategory.Other,
+        subCategory: data.subCategory || null,
+        description: data.description || null,
+        unitOfMeasure: data.unitOfMeasure || '',
+        currentStock: data.currentStock ?? 0,
+        reorderThreshold: data.reorderThreshold ?? 10,
+        unitCost: data.unitCost ?? null,
+        compatibilityRules: data.compatibilityRules || null,
+        metadata: data.metadata || null,
+        isActive: data.isActive ?? true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    }
+
+    return response.data as Component;
   },
 
   /**
@@ -90,15 +140,27 @@ export const componentService = {
    * Bulk import components from CSV data
    * @param components - Array of component data from CSV
    * @returns Import result with count and errors
+   *
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data.
    */
   async bulkImportComponents(
     components: CreateComponentDTO[]
   ): Promise<BulkImportResponse> {
-    const response = await apiClient.post<BulkImportResponse>(
+    const response = await apiClient.post<BulkImportResponse | AsyncWriteResponse>(
       '/components/bulk-import',
       { components }
     );
-    return response.data;
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      return {
+        success: true,
+        importedCount: components.length, // Optimistic count
+        errors: [],
+      };
+    }
+
+    return response.data as BulkImportResponse;
   },
 
   /**

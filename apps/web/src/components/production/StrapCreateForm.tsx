@@ -197,7 +197,7 @@ export const StrapCreateForm: React.FC<StrapCreateFormProps> = ({
           <Typography variant="subtitle2" gutterBottom>
             Step 0 Components:
           </Typography>
-          {selectedWorkflow.steps[0].requiredComponents.map((comp: any, idx: number) => (
+          {(selectedWorkflow.steps[0].requiredComponents || []).map((comp: any, idx: number) => (
             <Typography key={idx} variant="body2">
               • {comp.quantity}x Component ID: {comp.componentId}
             </Typography>

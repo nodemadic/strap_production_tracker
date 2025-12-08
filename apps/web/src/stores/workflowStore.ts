@@ -99,6 +99,9 @@ interface WorkflowState {
   removeWorkflowFromLibrary: (id: string) => void;
   setAnalytics: (workflowId: string, analytics: WorkflowAnalytics) => void;
   setVersionHistory: (workflowId: string, versions: WorkflowVersion[]) => void;
+
+  // Workflow metadata update action
+  updateWorkflowMetadata: (updates: Partial<Pick<Workflow, 'name' | 'description' | 'productLine'>>) => void;
 }
 
 const initialState = {
@@ -376,6 +379,15 @@ export const useWorkflowStore = create<WorkflowState>()(
     setVersionHistory: (workflowId, versions) => {
       set((state) => {
         state.versionHistory[workflowId] = versions;
+      });
+    },
+
+    updateWorkflowMetadata: (updates) => {
+      set((state) => {
+        if (state.currentWorkflow) {
+          Object.assign(state.currentWorkflow, updates);
+          state.isDirty = true;
+        }
       });
     },
   }))

@@ -131,13 +131,8 @@ export const useKanbanStore = create<KanbanState>()(
         });
 
         try {
-          // Add default status filter to show only active straps (InProgress, Blocked)
-          const filtersWithStatus: KanbanFilters = {
-            ...filters,
-            status: filters?.status || [StrapStatus.InProgress, StrapStatus.Blocked]
-          };
-
-          const data = await kanbanService.getKanbanData(workflowId, filtersWithStatus);
+          // Load all straps by default (no status filter) - show Queue through Finished
+          const data = await kanbanService.getKanbanData(workflowId, filters);
 
           set(state => {
             state.straps.clear();
@@ -154,7 +149,7 @@ export const useKanbanStore = create<KanbanState>()(
             });
 
             state.activeWorkflowId = workflowId;
-            state.filters = filtersWithStatus;
+            state.filters = filters || {};
             state.isLoading = false;
           });
         } catch (error: any) {

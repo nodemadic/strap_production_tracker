@@ -35,6 +35,7 @@ import ScrapStrapDialog, { ScrapFormData } from '@/components/strap/ScrapStrapDi
 import SignOutDialog from '@/components/strap/SignOutDialog';
 import CompletionMetricsDialog from '@/components/kanban/CompletionMetricsDialog';
 import { StrapComponentPopup } from '@/components/kanban/StrapComponentPopup';
+import { useProductLines } from '@/hooks/useProductLines';
 import type { CompletedInventoryItem, CompletionMetrics } from '@strap-tracker/shared/types';
 
 /**
@@ -78,6 +79,10 @@ export const CompletedInventoryTable = () => {
   // Get user for permission check
   const user = useAuthStore((state) => state.user);
   const canScrap = user?.role === 'Engineer' || user?.role === 'Admin';
+
+  // Fetch available product lines dynamically
+  const { data: productLinesData } = useProductLines({ isActive: true });
+  const productLines = productLinesData?.data || [];
 
   // Fetch completed inventory
   const fetchInventory = useCallback(async () => {
@@ -393,9 +398,9 @@ export const CompletedInventoryTable = () => {
               onChange={(e) => setProductType(e.target.value)}
             >
               <MenuItem value="">All</MenuItem>
-              <MenuItem value="Respiration">Respiration</MenuItem>
-              <MenuItem value="Blast">Blast</MenuItem>
-              <MenuItem value="Internal">Internal</MenuItem>
+              {productLines.map((pl) => (
+                <MenuItem key={pl.id} value={pl.name}>{pl.name}</MenuItem>
+              ))}
             </Select>
           </FormControl>
 

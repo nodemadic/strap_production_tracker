@@ -1,4 +1,4 @@
-import { apiClient } from './client';
+import { apiClient, isAsyncWriteResponse, AsyncWriteResponse } from './client';
 import type {
   PCB,
   CreatePCBRequest,
@@ -27,10 +27,31 @@ export const pcbService = {
    * Register a new PCB after DFU flashing
    * @param data - PCB creation data (serialNumber, firmwareVersion, componentId)
    * @returns Created PCB record
+   *
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data.
    */
   async createPCB(data: CreatePCBRequest): Promise<PCB> {
-    const response = await apiClient.post<PCB>('/pcbs', data);
-    return response.data;
+    const response = await apiClient.post<PCB | AsyncWriteResponse>('/pcbs', data);
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      return {
+        id: response.data.requestId,
+        serialNumber: data.serialNumber,
+        componentId: data.componentId,
+        firmwareVersion: data.firmwareVersion,
+        status: 'Flashed',
+        testStatus: 'Pending',
+        history: [],
+        quarantineReason: null,
+        flashedAt: new Date().toISOString(),
+        testedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    return response.data as PCB;
   },
 
   /**
@@ -38,10 +59,32 @@ export const pcbService = {
    * Uses atomic transaction - all succeed or all fail
    * @param pcbs - Array of PCB creation data
    * @returns Array of created PCB records
+   *
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data.
    */
   async createBulkPCBs(pcbs: CreatePCBBulkRequest): Promise<PCB[]> {
-    const response = await apiClient.post<PCB[]>('/pcbs/bulk', pcbs);
-    return response.data;
+    const response = await apiClient.post<PCB[] | AsyncWriteResponse>('/pcbs/bulk', pcbs);
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      const now = new Date().toISOString();
+      return pcbs.map((data, index) => ({
+        id: `${response.data.requestId}-${index}`,
+        serialNumber: data.serialNumber,
+        componentId: data.componentId,
+        firmwareVersion: data.firmwareVersion,
+        status: 'Flashed' as const,
+        testStatus: 'Pending' as const,
+        history: [],
+        quarantineReason: null,
+        flashedAt: now,
+        testedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      }));
+    }
+
+    return response.data as PCB[];
   },
 
   /**

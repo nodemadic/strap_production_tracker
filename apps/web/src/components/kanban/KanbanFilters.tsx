@@ -17,13 +17,11 @@ import {
   Chip,
   SelectChangeEvent,
 } from '@mui/material';
-import { DatePicker } from '@mui/x-date-pickers/DatePicker';
-import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
-import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import ClearIcon from '@mui/icons-material/Clear';
 import type { KanbanFilters as KanbanFiltersType, StrapStatus, StrapPriority } from '@strap-tracker/shared/types';
 import { getStatusChipColor, getPriorityChipColor } from '../../utils/statusColors';
+import { useProductLines } from '../../hooks/useProductLines';
 
 interface KanbanFiltersProps {
   filters: KanbanFiltersType;
@@ -36,10 +34,14 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
   onFiltersChange,
   onClearFilters,
 }) => {
+  // Fetch available product lines dynamically
+  const { data: productLinesData } = useProductLines({ isActive: true });
+  const productLines = productLinesData?.data || [];
+
   const handleProductLineChange = (event: SelectChangeEvent) => {
     const value = event.target.value;
     onFiltersChange({
-      productLine: value ? (value as 'Respiration' | 'Blast' | 'Internal') : undefined,
+      productLine: (value || undefined) as 'Respiration' | 'Blast' | 'Internal' | undefined,
     });
   };
 
@@ -64,41 +66,10 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
     });
   };
 
-  const handleDateRangeChange = (field: 'start' | 'end', date: Date | null) => {
-    if (!date) {
-      if (!filters.dateRange) return;
-
-      if (field === 'start' && !filters.dateRange.end) {
-        // Both would be cleared
-        onFiltersChange({ dateRange: undefined });
-      } else if (field === 'end' && !filters.dateRange.start) {
-        // Both would be cleared
-        onFiltersChange({ dateRange: undefined });
-      } else {
-        // Keep the other date
-        onFiltersChange({
-          dateRange: {
-            start: field === 'start' ? new Date() : filters.dateRange.start,
-            end: field === 'end' ? new Date() : filters.dateRange.end,
-          },
-        });
-      }
-      return;
-    }
-
-    onFiltersChange({
-      dateRange: {
-        start: field === 'start' ? date : filters.dateRange?.start || new Date(),
-        end: field === 'end' ? date : filters.dateRange?.end || new Date(),
-      },
-    });
-  };
-
   const hasActiveFilters = Boolean(
     filters.productLine ||
       (filters.status && filters.status.length > 0) ||
       (filters.priority && filters.priority.length > 0) ||
-      filters.dateRange ||
       filters.assignedTo ||
       filters.size
   );
@@ -121,9 +92,9 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
             onChange={handleProductLineChange}
           >
             <MenuItem value="">All</MenuItem>
-            <MenuItem value="Respiration">Respiration</MenuItem>
-            <MenuItem value="Blast">Blast</MenuItem>
-            <MenuItem value="Internal">Internal</MenuItem>
+            {productLines.map((pl) => (
+              <MenuItem key={pl.id} value={pl.name}>{pl.name}</MenuItem>
+            ))}
           </Select>
         </FormControl>
 
@@ -194,21 +165,6 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
             <MenuItem value="L">L</MenuItem>
           </Select>
         </FormControl>
-
-        <LocalizationProvider dateAdapter={AdapterDateFns}>
-          <DatePicker
-            label="Start Date"
-            value={filters.dateRange?.start || null}
-            onChange={(date) => handleDateRangeChange('start', date)}
-            slotProps={{ textField: { size: 'small', sx: { width: 150 } } }}
-          />
-          <DatePicker
-            label="End Date"
-            value={filters.dateRange?.end || null}
-            onChange={(date) => handleDateRangeChange('end', date)}
-            slotProps={{ textField: { size: 'small', sx: { width: 150 } } }}
-          />
-        </LocalizationProvider>
 
         {hasActiveFilters && (
           <Button

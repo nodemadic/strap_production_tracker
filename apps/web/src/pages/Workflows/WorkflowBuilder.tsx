@@ -289,6 +289,14 @@ export const WorkflowBuilder: React.FC = () => {
       return;
     }
 
+    // For new workflows (not yet saved), just update local state
+    if (!currentWorkflow.id || currentWorkflow.id === '' || id === 'new') {
+      useWorkflowStore.getState().updateWorkflowMetadata({ name: workflowName.trim() });
+      setIsEditingName(false);
+      return;
+    }
+
+    // For existing workflows, update via API
     try {
       setLoading(true);
       await workflowService.updateWorkflow(currentWorkflow.id, { name: workflowName.trim() });

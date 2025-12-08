@@ -1,9 +1,10 @@
-import { apiClient } from './client';
-import type {
-  InventoryAdjustment,
-  InventorySnapshot,
-  AdjustmentType,
-  Component,
+import { apiClient, isAsyncWriteResponse, AsyncWriteResponse } from './client';
+import {
+  ComponentCategory,
+  type InventoryAdjustment,
+  type InventorySnapshot,
+  type AdjustmentType,
+  type Component,
 } from '@shared/types';
 
 /**
@@ -91,31 +92,69 @@ export const inventoryService = {
    * @param componentId - Component ID
    * @param data - Adjustment data
    * @returns Updated component
+   *
+   * Note: In CQRS mode, returns 202 Accepted. Caller should refetch for updated data.
    */
   async adjustInventory(
     componentId: string,
     data: AdjustInventoryInput
   ): Promise<Component> {
-    const response = await apiClient.post<Component>(
+    const response = await apiClient.post<Component | AsyncWriteResponse>(
       `/components/${componentId}/adjust`,
       data
     );
-    return response.data;
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      // Return minimal placeholder - caller should refetch
+      return {
+        id: componentId,
+        sku: '',
+        name: '',
+        category: ComponentCategory.Other,
+        subCategory: null,
+        description: null,
+        unitOfMeasure: '',
+        currentStock: 0,
+        reorderThreshold: 0,
+        unitCost: null,
+        compatibilityRules: null,
+        metadata: null,
+        isActive: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    }
+
+    return response.data as Component;
   },
 
   /**
    * Bulk adjust inventory for multiple components
    * @param adjustments - Array of adjustments
    * @returns Results for each adjustment
+   *
+   * Note: In CQRS mode, returns 202 Accepted with optimistic result.
    */
   async bulkAdjustInventory(
     adjustments: BulkAdjustmentItem[]
   ): Promise<BulkAdjustmentResponse> {
-    const response = await apiClient.post<BulkAdjustmentResponse>(
+    const response = await apiClient.post<BulkAdjustmentResponse | AsyncWriteResponse>(
       '/inventory/bulk-adjust',
       { adjustments }
     );
-    return response.data;
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      return {
+        results: adjustments.map((adj) => ({
+          success: true, // Optimistic
+          componentId: adj.componentId,
+        })),
+      };
+    }
+
+    return response.data as BulkAdjustmentResponse;
   },
 
   /**

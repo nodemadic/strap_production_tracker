@@ -42,6 +42,7 @@ import strapService from '@/services/api/strapService';
 import { FinishedStrap } from '@strap-tracker/shared/types';
 import CompletionMetricsDialog from '@/components/kanban/CompletionMetricsDialog';
 import SignOutDialog from '@/components/strap/SignOutDialog';
+import { useProductLines } from '@/hooks/useProductLines';
 
 /**
  * Finished Inventory View Component
@@ -66,6 +67,10 @@ export const FinishedInventory = () => {
   const [showMetricsDialog, setShowMetricsDialog] = useState(false);
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+
+  // Fetch available product lines dynamically
+  const { data: productLinesData } = useProductLines({ isActive: true });
+  const productLines = productLinesData?.data || [];
 
   // Load finished inventory
   const loadInventory = async () => {
@@ -431,9 +436,9 @@ export const FinishedInventory = () => {
                   label="Product Line"
                 >
                   <MenuItem value="">All</MenuItem>
-                  <MenuItem value="Respiration">Respiration</MenuItem>
-                  <MenuItem value="Blast">Blast</MenuItem>
-                  <MenuItem value="Internal">Internal</MenuItem>
+                  {productLines.map((pl) => (
+                    <MenuItem key={pl.id} value={pl.name}>{pl.name}</MenuItem>
+                  ))}
                 </Select>
               </FormControl>
             </Grid>

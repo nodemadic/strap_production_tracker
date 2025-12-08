@@ -203,7 +203,7 @@ export const ManualStrapEntryDialog: React.FC<ManualStrapEntryDialogProps> = ({
               <Typography variant="caption" color="text.secondary" display="block">
                 Required Components:
               </Typography>
-              {workflow.steps[0].requiredComponents.map((comp: any, idx: number) => (
+              {(workflow.steps[0].requiredComponents || []).map((comp: any, idx: number) => (
                 <Typography key={idx} variant="body2">
                   • {comp.quantity}x Component ID: {comp.componentId}
                 </Typography>

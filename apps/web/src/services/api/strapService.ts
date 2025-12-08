@@ -3,46 +3,81 @@
  * Story 4.2: Strap Creation and Initialization
  */
 
-import { apiClient } from './client';
+import { apiClient, isAsyncWriteResponse, AsyncWriteResponse } from './client';
 import {
-  Strap,
-  StrapCreate,
-  StrapCreateBatch,
-  BatchResult,
-  PCBAssignment,
-  PCBAssignmentResponse,
-  BulkPCBAssignment,
-  BulkPCBAssignmentResponse,
-  CompleteStrapRequest,
-  QuarantineStrapRequest,
-  FinishedStrap,
-  ScrapStrapRequest,
-  BulkScrapRequest,
-  BulkScrapResult,
-  UnscrapStrapRequest,
   StrapStatus,
-  StrapComponentsResponse,
-  BatchQueueStrapsRequest,
-  BatchQueueStrapsResponse,
-  SignOutStrapRequest,
-  SignInStrapRequest,
-  SignedOutStrapListItem,
-  SignedOutStrapsFilter,
-  StrapSignOutLog,
+  StrapPriority,
+  type Strap,
+  type StrapCreate,
+  type StrapCreateBatch,
+  type BatchResult,
+  type PCBAssignment,
+  type PCBAssignmentResponse,
+  type BulkPCBAssignment,
+  type BulkPCBAssignmentResponse,
+  type CompleteStrapRequest,
+  type QuarantineStrapRequest,
+  type FinishedStrap,
+  type ScrapStrapRequest,
+  type BulkScrapRequest,
+  type BulkScrapResult,
+  type UnscrapStrapRequest,
+  type StrapComponentsResponse,
+  type BatchQueueStrapsRequest,
+  type BatchQueueStrapsResponse,
+  type SignOutStrapRequest,
+  type SignInStrapRequest,
+  type SignedOutStrapListItem,
+  type SignedOutStrapsFilter,
+  type StrapSignOutLog,
 } from '@shared/types';
 
 /**
  * Create a new strap
  * Story 4.2 - AC #1, #2, #3, #5, #6, #7
+ *
+ * Note: In CQRS mode, returns 202 Accepted with placeholder data.
+ * The actual strap will be created asynchronously.
  */
 export async function create(payload: StrapCreate): Promise<Strap> {
-  const response = await apiClient.post<Strap>('/straps', payload);
-  return response.data;
+  const response = await apiClient.post<Strap | AsyncWriteResponse>('/straps', payload);
+
+  // Handle 202 Accepted from CQRS async write pattern
+  if (isAsyncWriteResponse(response)) {
+    // Return placeholder - actual data available after async processing
+    return {
+      uid: `pending-${response.data.requestId}`,
+      workflowId: payload.workflowId,
+      workflowVersion: 1,
+      workflowSnapshot: null as any,
+      currentStepIndex: 0,
+      status: StrapStatus.Queued,
+      priority: payload.priority || StrapPriority.Normal,
+      components: [],
+      pcbId: null,
+      orderId: payload.orderId || null,
+      productionNotes: payload.notes || null,
+      assignedTo: null,
+      stepHistory: [],
+      scrapReason: null,
+      size: payload.size || null,
+      startedAt: new Date(),
+      completedAt: null,
+      scrappedAt: null,
+      createdBy: '',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+  }
+
+  return response.data as Strap;
 }
 
 /**
  * Create multiple straps in a batch
  * Story 4.2 - AC #4, #5
+ *
+ * Note: In CQRS mode, returns 202 Accepted with placeholder data.
  */
 export async function createBatch(
   workflowId: string,
@@ -63,8 +98,18 @@ export async function createBatch(
     size: params?.size, // Story 4.5.3: Size field
   };
 
-  const response = await apiClient.post<BatchResult>('/straps/batch', payload);
-  return response.data;
+  const response = await apiClient.post<BatchResult | AsyncWriteResponse>('/straps/batch', payload);
+
+  // Handle 202 Accepted from CQRS async write pattern
+  if (isAsyncWriteResponse(response)) {
+    return {
+      successful: [], // Will be populated after async processing
+      failed: [],
+      totalCreated: quantity, // Optimistic - actual count after async processing
+    };
+  }
+
+  return response.data as BatchResult;
 }
 
 /**
