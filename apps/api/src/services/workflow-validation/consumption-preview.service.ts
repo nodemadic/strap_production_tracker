@@ -159,7 +159,7 @@ export class ConsumptionPreviewService {
     const preview = await this.previewConsumption(workflowId);
 
     // Aggregate consumption by component ID for batch calculation
-    const aggregatedConsumption = new Map<string, { total: number; available: number }>();
+    const aggregatedConsumption = new Map<string, { total: number; available: number; name: string }>();
     for (const tc of preview.totalComponents) {
       const existing = aggregatedConsumption.get(tc.componentId);
       if (existing) {
@@ -168,14 +168,16 @@ export class ConsumptionPreviewService {
         aggregatedConsumption.set(tc.componentId, {
           total: tc.plannedQuantity,
           available: tc.availableStock,
+          name: tc.componentName,
         });
       }
     }
 
     // Calculate total required for batch
     const componentRequirements = Array.from(aggregatedConsumption.entries()).map(
-      ([componentId, { total, available }]) => ({
+      ([componentId, { total, available, name }]) => ({
         componentId,
+        componentName: name,
         required: total * batchSize,
         available,
         shortfall: Math.max(0, total * batchSize - available),

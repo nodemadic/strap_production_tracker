@@ -16,10 +16,10 @@ import {
   DragEndEvent,
   DragOverlay,
   DragStartEvent,
-  PointerSensor,
   useSensor,
   useSensors,
 } from '@dnd-kit/core';
+import { ModalAwarePointerSensor } from '../../utils/customDndSensors';
 import { KanbanColumn } from '../../components/kanban/KanbanColumn';
 import { StrapCard } from '../../components/kanban/StrapCard';
 import { BoardSettingsMenu } from '../../components/kanban/BoardSettingsMenu';
@@ -100,9 +100,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     enabled: !!workflowId && !!token
   });
 
-  // Configure drag sensors
+  // Configure drag sensors with ModalAwarePointerSensor that prevents
+  // drag activation from modal/dialog elements (fixes click-through issue)
   const sensors = useSensors(
-    useSensor(PointerSensor, {
+    useSensor(ModalAwarePointerSensor, {
       activationConstraint: {
         distance: 8, // 8px movement required to start drag (prevents accidental drags)
       },
@@ -445,6 +446,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
+      {/* Wrapper with data attribute for modal-aware sensor detection */}
+      <div data-dnd-context="kanban">
       <Box
         sx={{
           height: '100vh',
@@ -533,7 +536,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
           <Box
             sx={{
               display: 'flex',
-              gap: 2,
+              gap: 1,
               height: '100%',  // Changed from minHeight to height for proper column height constraint
               minWidth: 'fit-content',
             }}
@@ -544,14 +547,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
               step={queueStep}
               stepIndex={QUEUE_COLUMN_INDEX}
               straps={getColumnStraps(QUEUE_COLUMN_INDEX)}
-              width={preferences.columnWidths[QUEUE_COLUMN_INDEX] || 320}
+              width={preferences.columnWidths[QUEUE_COLUMN_INDEX] || 220}
               onWidthChange={(width) => handleColumnWidthChange(QUEUE_COLUMN_INDEX, width)}
               productLine={workflow.productLine}
             />
 
             {/* Workflow Step Columns - All steps (0, 1, 2, etc.) */}
             {workflow.steps.map((step, index) => {
-              const columnWidth = preferences.columnWidths[index] || 320;
+              const columnWidth = preferences.columnWidths[index] || 220;
 
               return (
                 <KanbanColumn
@@ -572,7 +575,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
               step={finishedStep}
               stepIndex={FINISHED_COLUMN_INDEX}
               straps={[]} // Completed straps are removed from kanban, this is just a drop target
-              width={preferences.columnWidths[FINISHED_COLUMN_INDEX] || 320}
+              width={preferences.columnWidths[FINISHED_COLUMN_INDEX] || 220}
               onWidthChange={(width) => handleColumnWidthChange(FINISHED_COLUMN_INDEX, width)}
               productLine={workflow.productLine}
             />
@@ -683,6 +686,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
           onSubmit={handleQuarantineConfirm}
         />
       )}
+      </div>
     </DndContext>
   );
 };

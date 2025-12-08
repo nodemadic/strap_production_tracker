@@ -41,9 +41,10 @@ export interface CompletedInventoryItem {
   pcbSerialNumbers?: string[]; // PCB serial numbers assigned to the strap
   // Story 5.7: Sign-out tracking fields
   isSignedOut?: boolean;
-  signedOutBy?: string | null;
+  signedOutBy?: string | null; // Username of borrower (not userId)
   signedOutAt?: Date | null;
   signOutReason?: string | null;
+  expectedReturnDate?: Date | null;
   // Completion metrics for metrics dialog
   completionMetrics?: {
     totalDurationMs: number;

@@ -46,7 +46,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       if (!isDraggingResize) return;
 
       const delta = e.clientX - resizeStartX.current;
-      const newWidth = Math.max(280, Math.min(600, resizeStartWidth.current + delta));
+      const newWidth = Math.max(180, Math.min(400, resizeStartWidth.current + delta));
       onWidthChange(newWidth);
     };
 
@@ -93,7 +93,8 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       {/* Column Header */}
       <Box
         sx={{
-          p: 2,
+          px: 1.5,
+          py: 1,
           borderBottom: 1,
           borderColor: 'divider',
           bgcolor: 'primary.main',
@@ -101,7 +102,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
         }}
       >
         <Box display="flex" justifyContent="space-between" alignItems="center">
-          <Typography variant="subtitle1" fontWeight="medium" noWrap>
+          <Typography variant="body2" fontWeight="medium" noWrap sx={{ fontSize: '0.8rem' }}>
             {step.name}
           </Typography>
           <Chip
@@ -111,10 +112,12 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               bgcolor: 'primary.light',
               color: 'primary.contrastText',
               fontWeight: 'bold',
+              height: 18,
+              fontSize: '0.7rem',
             }}
           />
         </Box>
-        <Typography variant="caption" sx={{ opacity: 0.9, mt: 0.5, display: 'block' }}>
+        <Typography variant="caption" sx={{ opacity: 0.9, fontSize: '0.65rem' }}>
           Step {stepIndex + 1} • {step.type}
         </Typography>
       </Box>
@@ -126,7 +129,7 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
           flex: 1,
           overflowY: 'auto',
           overflowX: 'hidden',
-          p: 1.5,
+          p: 0.75,
           bgcolor: isOver ? 'action.hover' : 'grey.50',
           transition: 'background-color 0.2s ease',
           border: isOver ? '2px dashed' : 'none',
@@ -140,14 +143,14 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
               display: 'flex',
               justifyContent: 'center',
               alignItems: 'center',
-              minHeight: '200px',
+              minHeight: '100px',
               color: 'text.secondary',
             }}
           >
-            <Typography variant="body2">No straps in this step</Typography>
+            <Typography variant="caption">Empty</Typography>
           </Box>
         ) : (
-          <Box display="flex" flexDirection="column" gap={1.5}>
+          <Box display="flex" flexDirection="column" gap={0.75}>
             {straps.map((strap) => (
               <StrapCard
                 key={strap.uid}
@@ -164,14 +167,15 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
       <Divider />
       <Box
         sx={{
-          p: 1.5,
+          px: 1,
+          py: 0.5,
           bgcolor: 'background.paper',
           borderTop: 1,
           borderColor: 'divider',
         }}
       >
-        <Typography variant="caption" color="text.secondary">
-          Est. Duration: {step.estimatedDuration ? `${step.estimatedDuration}min` : 'N/A'}
+        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
+          Est: {step.estimatedDuration ? `${step.estimatedDuration}m` : 'N/A'}
         </Typography>
       </Box>
 

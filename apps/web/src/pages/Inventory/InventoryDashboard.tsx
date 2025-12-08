@@ -24,6 +24,7 @@ import HistoryIcon from '@mui/icons-material/History';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
 import WarningIcon from '@mui/icons-material/Warning';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { useInventoryLevels, useLowStockComponents } from '@/hooks/useInventory';
 import { ComponentCategory } from '@shared/types';
 import type { Component } from '@shared/types';
@@ -256,7 +257,12 @@ export const InventoryDashboard = () => {
       {/* Header */}
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
         <Typography variant="h4">Inventory Dashboard</Typography>
-        <Stack direction="row" spacing={2}>
+        <Stack direction="row" spacing={2} alignItems="center">
+          <Tooltip title="Refresh">
+            <IconButton onClick={() => refetch()} color="primary">
+              <RefreshIcon />
+            </IconButton>
+          </Tooltip>
           <Button
             variant="outlined"
             startIcon={<FileUploadIcon />}

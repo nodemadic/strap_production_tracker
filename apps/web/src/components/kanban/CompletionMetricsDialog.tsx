@@ -102,6 +102,8 @@ export default function CompletionMetricsDialog({
       maxWidth="md"
       fullWidth
       aria-labelledby="metrics-dialog-title"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle id="metrics-dialog-title">
         Completion Metrics - {strapUid}

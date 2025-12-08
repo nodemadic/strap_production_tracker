@@ -51,7 +51,7 @@ export class PCBService {
   /**
    * Register a new PCB during DFU flashing
    */
-  async registerPCB(data: CreatePCBInput, userId: string): Promise<PCB> {
+  async registerPCB(data: CreatePCBInput, username: string): Promise<PCB> {
     const { serialNumber, firmwareVersion, componentId } = data;
 
     // Validate serial format
@@ -86,15 +86,15 @@ export class PCBService {
         component: {
           connect: { id: componentId },
         },
-        // Note: flasher/creator relations removed - store username string instead
-        flashedBy: userId,
-        createdBy: userId,
+        // Store username string for display (not user ID)
+        flashedBy: username,
+        createdBy: username,
       });
 
       logger.info('PCB registered successfully', {
         serialNumber,
         pcbId: pcb.id,
-        userId,
+        username,
       });
 
       return pcb;
@@ -109,7 +109,7 @@ export class PCBService {
    */
   async registerBulkPCBs(
     pcbArray: BulkCreatePCBInput,
-    userId: string
+    username: string
   ): Promise<PCB[]> {
     // Validate batch size
     if (pcbArray.length > 100) {
@@ -169,8 +169,9 @@ export class PCBService {
           status: PCBStatus.Flashed,
           testStatus: 'Pending' as const,
           flashedAt: new Date(),
-          flashedBy: userId,
-          createdBy: userId,
+          // Store username string for display (not user ID)
+          flashedBy: username,
+          createdBy: username,
           componentId: pcb.componentId,
         }));
 
@@ -180,7 +181,7 @@ export class PCBService {
 
       logger.info('Bulk PCB registration successful', {
         count: pcbs.length,
-        userId,
+        username,
       });
 
       return pcbs;

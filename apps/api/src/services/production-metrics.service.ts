@@ -226,6 +226,12 @@ export async function getCompletedInventory(
         workflowName: strap.workflow.name,
         workflowVersion: strap.workflowVersion || strap.workflow?.version || 1, // Use strap's workflowVersion, fallback to workflow version or default to 1
         pcbSerialNumbers: pcbSerialNumbers.length > 0 ? pcbSerialNumbers : undefined,
+        // Sign-out tracking fields (signedOutBy stores username for display)
+        isSignedOut: strap.finishedStrap?.isSignedOut || false,
+        signedOutBy: strap.finishedStrap?.signedOutBy || null,
+        signedOutAt: strap.finishedStrap?.signedOutAt || null,
+        signOutReason: strap.finishedStrap?.signOutReason || null,
+        expectedReturnDate: strap.finishedStrap?.expectedReturnDate || null,
       };
     });
 

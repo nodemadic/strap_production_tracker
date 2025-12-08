@@ -15,7 +15,6 @@ import {
 import { deallocateComponents } from './helpers/strap-inventory.helper';
 import {
   validateStrapNotCompleted,
-  validateOnFinalStep,
   validateQualityCheck,
 } from './helpers/strap-validation.helper';
 import standingInventoryService from './standing-inventory.service';
@@ -23,6 +22,12 @@ import standingInventoryService from './standing-inventory.service';
 /**
  * Story 4.5: Strap Completion and Inventory Entry - Task 4
  * Complete strap production and add to finished inventory (AC #1, #2, #3, #4, #5, #6)
+ *
+ * ENHANCED: Allows completion from any step position when QC is confirmed.
+ * Component consumption happens during step moves (moveStrapToStep), not here.
+ * When a card is moved from step 2 to step 9, all intermediate steps (2-8)
+ * have their components consumed automatically. This provides flexibility
+ * for technicians who may not move cards every single step.
  */
 export async function completeStrap(
   uid: string,
@@ -51,7 +56,9 @@ export async function completeStrap(
 
       // Validate strap can be completed
       validateStrapNotCompleted(strap);
-      validateOnFinalStep(strap);
+      // NOTE: We no longer require the strap to be on the final step.
+      // QC confirmation is sufficient. Component consumption happens during
+      // moveStrapToStep - all skipped steps' components are consumed when moving.
 
       // Mark strap as Complete and set completedAt timestamp (AC #1)
       const now = new Date();

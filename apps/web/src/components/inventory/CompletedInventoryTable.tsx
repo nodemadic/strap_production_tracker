@@ -17,6 +17,7 @@ import {
   Stack,
   IconButton,
   Tooltip,
+  Chip,
 } from '@mui/material';
 import { DataGrid, GridColDef, GridPaginationModel, GridRenderCellParams } from '@mui/x-data-grid';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -83,6 +84,24 @@ export const CompletedInventoryTable = () => {
   // Fetch available product lines dynamically
   const { data: productLinesData } = useProductLines({ isActive: true });
   const productLines = productLinesData?.data || [];
+
+  // Extract unique sizes from product lines dynamically
+  const availableSizes = Array.from(
+    new Set(
+      productLines
+        .flatMap((pl) => pl.availableSizes || [])
+        .filter((size): size is string => typeof size === 'string' && size.length > 0)
+    )
+  ).sort((a, b) => {
+    // Sort sizes in logical order: XS, S, M, L, XL, then alphabetical for others
+    const sizeOrder = ['XS', 'S', 'M', 'L', 'XL'];
+    const aIndex = sizeOrder.indexOf(a);
+    const bIndex = sizeOrder.indexOf(b);
+    if (aIndex !== -1 && bIndex !== -1) return aIndex - bIndex;
+    if (aIndex !== -1) return -1;
+    if (bIndex !== -1) return 1;
+    return a.localeCompare(b);
+  });
 
   // Fetch completed inventory
   const fetchInventory = useCallback(async () => {
@@ -214,6 +233,36 @@ export const CompletedInventoryTable = () => {
       },
       valueFormatter: (params) => {
         return params.value || 'None';
+      },
+    },
+    {
+      field: 'status',
+      headerName: 'Status',
+      width: 180,
+      sortable: false,
+      renderCell: (params: GridRenderCellParams<CompletedInventoryItem>) => {
+        const item = params.row;
+        if (item.isSignedOut && item.signedOutBy) {
+          return (
+            <Tooltip title={`Checked out by ${item.signedOutBy}${item.signOutReason ? `: ${item.signOutReason}` : ''}`}>
+              <Chip
+                label={`Out: ${item.signedOutBy}`}
+                size="small"
+                color="warning"
+                variant="filled"
+                sx={{ maxWidth: '100%' }}
+              />
+            </Tooltip>
+          );
+        }
+        return (
+          <Chip
+            label="Available"
+            size="small"
+            color="success"
+            variant="outlined"
+          />
+        );
       },
     },
     {
@@ -413,10 +462,9 @@ export const CompletedInventoryTable = () => {
               onChange={(e) => setSizeFilter(e.target.value)}
             >
               <MenuItem value="">All</MenuItem>
-              <MenuItem value="S">S</MenuItem>
-              <MenuItem value="M">M</MenuItem>
-              <MenuItem value="L">L</MenuItem>
-              <MenuItem value="XL">XL</MenuItem>
+              {availableSizes.map((size) => (
+                <MenuItem key={size} value={size}>{size}</MenuItem>
+              ))}
               <MenuItem value="N/A">N/A</MenuItem>
             </Select>
           </FormControl>

@@ -172,6 +172,8 @@ export const ScrapStrapDialog: React.FC<ScrapStrapDialogProps> = ({
       maxWidth="sm"
       fullWidth
       aria-labelledby="scrap-strap-dialog-title"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       {/* STEP 1: Form */}
       {step === 'form' && (

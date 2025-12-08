@@ -76,6 +76,8 @@ export const BlockStrapDialog: React.FC<BlockStrapDialogProps> = ({
       fullWidth
       aria-labelledby="block-strap-dialog-title"
       aria-describedby="block-strap-dialog-description"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle id="block-strap-dialog-title">
         {title}

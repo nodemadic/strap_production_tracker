@@ -167,6 +167,7 @@ export interface ValidateResourcesResponse {
   available: boolean;
   components: Array<{
     componentId: string;
+    componentName: string;
     required: number;
     available: number;
     shortfall: number;

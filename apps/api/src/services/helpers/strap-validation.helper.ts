@@ -52,7 +52,9 @@ export function validateStrapNotCompleted(strap: any): void {
  * Validate step index is within workflow bounds
  */
 export function validateStepIndex(stepIndex: number, workflow: Workflow): void {
-  const steps = workflow.steps || [];
+  // Handle both direct steps array and nested {steps: [...]} structure
+  const stepsData = workflow.steps as any;
+  const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
   if (stepIndex < 0 || stepIndex >= steps.length) {
     throw new AppError(
       `Invalid step index. Must be between 0 and ${steps.length - 1}`,
@@ -85,7 +87,9 @@ export function validateOnFinalStep(strap: any): void {
  */
 export function validateNotOnLastStep(strap: any): void {
   const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
-  const steps = workflowSnapshot.steps || [];
+  // Handle both direct steps array and nested {steps: [...]} structure
+  const stepsData = workflowSnapshot.steps as any;
+  const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
   const isLastStep = strap.currentStepIndex >= steps.length - 1;
 
   if (isLastStep) {

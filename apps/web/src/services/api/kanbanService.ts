@@ -4,7 +4,7 @@
  * Handles kanban board data fetching and strap movement
  */
 
-import { apiClient } from './client';
+import { apiClient, isAsyncWriteResponse, AsyncWriteResponse } from './client';
 import type {
   KanbanData,
   KanbanFilters,
@@ -31,14 +31,27 @@ export const getKanbanData = async (
 
 /**
  * Move a strap to a different workflow step (AC #3)
+ * Note: In CQRS mode, returns 202 Accepted - actual move happens async
  */
 export const moveStrap = async (
   strapUid: string,
   request: MoveStrapRequest
 ): Promise<MoveStrapResponse> => {
-  const response = await apiClient.post<MoveStrapResponse>(
+  const response = await apiClient.post<MoveStrapResponse | AsyncWriteResponse>(
     `${STRAPS_BASE_URL}/${strapUid}/move`,
     request
   );
-  return response.data;
+
+  // Handle 202 Accepted from CQRS async write pattern
+  if (isAsyncWriteResponse(response)) {
+    // Return optimistic response - WebSocket will confirm actual move
+    return {
+      strap: {
+        uid: strapUid,
+        currentStepIndex: request.toStep,
+      } as MoveStrapResponse['strap'],
+    };
+  }
+
+  return response.data as MoveStrapResponse;
 };

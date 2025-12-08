@@ -287,6 +287,7 @@ function extractUserId(event: APIGatewayProxyEvent | APIGatewayProxyEventV2): st
 /**
  * Check if the request is a write operation that should be enqueued
  * Auth routes should NOT be enqueued - they need synchronous responses
+ * Read-only POST endpoints (searches, availability checks, validations) should also pass through
  */
 function isWriteOperation(method: string, path: string): boolean {
   // OPTIONS requests are CORS preflight - never enqueue
@@ -302,6 +303,46 @@ function isWriteOperation(method: string, path: string): boolean {
   // Health check routes - pass through
   if (path.includes('/health')) {
     return false;
+  }
+
+  // Bootstrap routes - need synchronous processing
+  if (path.includes('/bootstrap')) {
+    return false;
+  }
+
+  // Read-only POST endpoints that should NOT be enqueued
+  // These are query operations that use POST for complex request bodies
+  if (method.toUpperCase() === 'POST') {
+    const readOnlyPostPatterns = [
+      // Order endpoints - availability checks
+      /\/orders\/check-availability$/,
+
+      // Search endpoints (read-only queries with filter bodies)
+      /\/search$/,
+      /\/search\//,  // e.g., /search/export
+
+      // Export endpoints (read-only data export)
+      /\/export$/,
+
+      // Workflow validation and testing (stateless, no writes)
+      /\/workflows\/validate$/,           // POST /v1/workflows/validate
+      /\/workflows\/[^/]+\/validate$/,    // POST /v1/workflows/:id/validate
+      /\/workflows\/[^/]+\/test$/,        // POST /v1/workflows/:id/test
+      /\/workflows\/[^/]+\/dry-run$/,     // POST /v1/workflows/:id/dry-run
+
+      // Workflow resource/consumption preview (read-only)
+      /\/workflows\/[^/]+\/preview-consumption$/,   // POST /v1/workflows/:id/preview-consumption
+      /\/workflows\/[^/]+\/validate-resources$/,    // POST /v1/workflows/:id/validate-resources
+
+      // Compatibility checks (stateless, no writes)
+      /\/compatibility\/check$/,
+    ];
+
+    for (const pattern of readOnlyPostPatterns) {
+      if (pattern.test(path)) {
+        return false;
+      }
+    }
   }
 
   return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase());

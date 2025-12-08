@@ -155,7 +155,9 @@ export async function moveStrapToStep(
 
     // Parse workflow snapshot to validate step
     const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
-    const steps = workflowSnapshot.steps || [];
+    // Handle both direct steps array and nested {steps: [...]} structure
+    const stepsData = workflowSnapshot.steps as any;
+    const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
 
     // Validate step index
     validateStepIndex(toStep, workflowSnapshot);
@@ -215,68 +217,105 @@ export async function moveStrapToStep(
         }
       }
 
-      // Consume components from the step we're leaving (if moving forward)
+      // Initialize components array - will be modified if consuming steps
+      const strapComponents = (strap.components as any[]) || [];
+
+      // Consume components from ALL steps being skipped (if moving forward)
+      // When moving from step 2 to step 9, we must consume steps 2, 3, 4, 5, 6, 7, 8
       // Only consume if the step type is Action (matching completeStep behavior)
       if (toStep > fromStep) {
-        const currentStep = steps[fromStep];
-        const hasRequiredComponents = currentStep.requiredComponents && currentStep.requiredComponents.length > 0;
-        const hasConditionalComponents = (currentStep as any).conditionalComponents &&
-                                          (currentStep as any).conditionalComponents.length > 0;
+        const consumptionContext: Record<string, any> = {
+          size: strap.size,
+          productLine: workflowSnapshot.productLine,
+        };
+        const formulaService = new FormulaEvaluationService();
+        const inventoryService = await import('./inventory.service');
 
-        logger.info(`moveStrapToStep: checking consumption`, {
-          uid,
-          fromStep,
-          toStep,
-          stepName: currentStep.name,
-          stepType: currentStep.type,
-          hasRequiredComponents,
-          hasConditionalComponents,
-          conditionalComponentsLength: (currentStep as any).conditionalComponents?.length || 0,
-          strapSize: strap.size,
-        });
+        // Iterate through ALL steps from fromStep to toStep-1 (inclusive)
+        // We consume all intermediate steps, not just the one we're leaving
+        for (let stepIdx = fromStep; stepIdx < toStep; stepIdx++) {
+          const stepToConsume = steps[stepIdx];
 
-        if (currentStep.type === 'Action' && (hasRequiredComponents || hasConditionalComponents)) {
-          // Build context for conditional component evaluation
-          const consumptionContext: Record<string, any> = {
-            size: strap.size,
-            productLine: workflowSnapshot.productLine,
-          };
-
-          const inventoryService = await import('./inventory.service');
-          await inventoryService.consumeStepResources(
-            currentStep,
-            strap.uid,
-            undefined, // no consumption overrides during drag
-            tx,
-            userId, // pass userId for inventory adjustment record
-            consumptionContext // pass context for conditional component evaluation
-          );
-
-          // Update strap's components array to mark required components as consumed
-          const strapComponents = (strap.components as any[]) || [];
-          for (const req of currentStep.requiredComponents || []) {
-            if (req.consumeOnComplete) {
-              const component = strapComponents.find((c: any) => c.componentId === req.componentId);
-              if (component) {
-                component.consumedAt = new Date();
-              }
-            }
+          // Safety check: skip if step doesn't exist (out of bounds)
+          if (!stepToConsume) {
+            logger.warn(`moveStrapToStep: step ${stepIdx} not found in workflow, skipping`, {
+              uid,
+              stepIdx,
+              totalSteps: steps.length,
+            });
+            continue;
           }
 
-          // Also mark conditional components as consumed if their condition matches
-          const formulaService = new FormulaEvaluationService();
-          for (const cc of (currentStep as any).conditionalComponents || []) {
-            if (cc.consumeOnComplete && formulaService.shouldConsumeComponent(cc.condition, consumptionContext)) {
-              const component = strapComponents.find((c: any) => c.componentId === cc.componentId);
-              if (component) {
-                component.consumedAt = new Date();
-              } else {
-                // Add the conditional component to the strap's components array
-                strapComponents.push({
-                  componentId: cc.componentId,
-                  quantity: typeof cc.quantity === 'number' ? cc.quantity : 1,
-                  consumedAt: new Date(),
-                });
+          const hasRequiredComponents = stepToConsume.requiredComponents && stepToConsume.requiredComponents.length > 0;
+          const hasConditionalComponents = (stepToConsume as any).conditionalComponents &&
+                                            (stepToConsume as any).conditionalComponents.length > 0;
+
+          logger.info(`moveStrapToStep: checking consumption for step ${stepIdx}`, {
+            uid,
+            stepIdx,
+            fromStep,
+            toStep,
+            stepName: stepToConsume.name,
+            stepType: stepToConsume.type,
+            hasRequiredComponents,
+            hasConditionalComponents,
+            strapSize: strap.size,
+          });
+
+          // Only Action steps consume components
+          if (stepToConsume.type === 'Action' && (hasRequiredComponents || hasConditionalComponents)) {
+            // Check if this step's components were already consumed (avoid double consumption)
+            const stepAlreadyConsumed = strapComponents.some((c: any) => {
+              // Find if any component from this step was already consumed
+              const stepComponentIds = [
+                ...(stepToConsume.requiredComponents || []).map((r: any) => r.componentId),
+                ...((stepToConsume as any).conditionalComponents || []).map((c: any) => c.componentId),
+              ];
+              return stepComponentIds.includes(c.componentId) && c.consumedAt;
+            });
+
+            if (stepAlreadyConsumed) {
+              logger.info(`moveStrapToStep: step ${stepIdx} already consumed, skipping`, {
+                uid,
+                stepIdx,
+                stepName: stepToConsume.name,
+              });
+              continue;
+            }
+
+            await inventoryService.consumeStepResources(
+              stepToConsume,
+              strap.uid,
+              undefined, // no consumption overrides during drag
+              tx,
+              userId,
+              consumptionContext
+            );
+
+            // Mark required components as consumed in strap's components array
+            for (const req of stepToConsume.requiredComponents || []) {
+              if (req.consumeOnComplete) {
+                const component = strapComponents.find((c: any) => c.componentId === req.componentId);
+                if (component && !component.consumedAt) {
+                  component.consumedAt = new Date();
+                }
+              }
+            }
+
+            // Mark conditional components as consumed if their condition matches
+            for (const cc of (stepToConsume as any).conditionalComponents || []) {
+              if (cc.consumeOnComplete && formulaService.shouldConsumeComponent(cc.condition, consumptionContext)) {
+                const component = strapComponents.find((c: any) => c.componentId === cc.componentId);
+                if (component && !component.consumedAt) {
+                  component.consumedAt = new Date();
+                } else if (!component) {
+                  // Add the conditional component to the strap's components array
+                  strapComponents.push({
+                    componentId: cc.componentId,
+                    quantity: typeof cc.quantity === 'number' ? cc.quantity : 1,
+                    consumedAt: new Date(),
+                  });
+                }
               }
             }
           }
@@ -292,8 +331,6 @@ export async function moveStrapToStep(
         notes: null,
       });
 
-      // Update strap (include updated components if consumed)
-      const strapComponents = (strap.components as any[]) || [];
       const updated = await tx.strap.update({
         where: { uid },
         data: {
@@ -435,7 +472,9 @@ export async function getStrapComponents(uid: string): Promise<StrapComponentsRe
 
     // Parse workflow snapshot to get steps
     const workflowSnapshot = strap.workflowSnapshot as unknown as Workflow;
-    const steps = workflowSnapshot.steps || [];
+    // Handle both direct steps array and nested {steps: [...]} structure
+    const stepsData = workflowSnapshot.steps as any;
+    const steps = Array.isArray(stepsData) ? stepsData : (stepsData?.steps || []);
     const currentStepName = steps[strap.currentStepIndex]?.name || 'Unknown';
 
     // Build context for evaluating conditional components

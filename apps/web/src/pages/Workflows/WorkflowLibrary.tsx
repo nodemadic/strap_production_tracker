@@ -21,6 +21,8 @@ import {
   Alert,
   ListItemIcon,
   ListItemText,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
 import { DataGrid, GridColDef, GridActionsCellItem } from '@mui/x-data-grid';
 import {
@@ -34,6 +36,7 @@ import {
   History as HistoryIcon,
   Publish as PublishIcon,
   CloudUpload as ImportIcon,
+  Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import * as workflowService from '@/services/api/workflowService';
@@ -291,7 +294,12 @@ export const WorkflowLibrary: React.FC = () => {
             Manage and organize production workflow templates
           </Typography>
         </Box>
-        <Box sx={{ display: 'flex', gap: 2 }}>
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          <Tooltip title="Refresh">
+            <IconButton onClick={() => loadLibrary()} color="primary">
+              <RefreshIcon />
+            </IconButton>
+          </Tooltip>
           <Button
             variant="outlined"
             startIcon={<ImportIcon />}

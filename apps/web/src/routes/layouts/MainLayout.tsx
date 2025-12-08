@@ -43,8 +43,14 @@ interface MenuItem {
 
 const menuItems: MenuItem[] = [
   {
-    label: 'Completed Straps',
+    label: 'Orders',
     path: '/',
+    icon: <ShoppingCartIcon />,
+    allowedRoles: ['OrderManagement', 'Admin'],
+  },
+  {
+    label: 'Completed Straps',
+    path: '/inventory',
     icon: <DashboardIcon />,
     allowedRoles: ['Engineer', 'OrderManagement', 'Technician', 'Admin'],
     children: [
@@ -93,12 +99,6 @@ const menuItems: MenuItem[] = [
         allowedRoles: ['Engineer', 'Admin'],
       },
     ],
-  },
-  {
-    label: 'Orders',
-    path: '/orders',
-    icon: <ShoppingCartIcon />,
-    allowedRoles: ['OrderManagement', 'Admin'],
   },
 ];
 
@@ -189,7 +189,7 @@ export const MainLayout = () => {
             <MenuIcon />
           </IconButton>
           <Typography variant="h6" noWrap component="div" sx={{ flexGrow: 1 }}>
-            {user?.name || 'User'} ({user?.role})
+            {user?.name || 'User'}
           </Typography>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <DevBadge />

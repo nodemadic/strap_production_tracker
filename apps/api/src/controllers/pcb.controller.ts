@@ -49,8 +49,8 @@ export async function createPCB(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user!.id;
-    const pcb = await pcbService.registerPCB(validationResult.data, userId);
+    const username = req.user!.username || req.user!.email;
+    const pcb = await pcbService.registerPCB(validationResult.data, username);
 
     logger.info(`PCB registered: serial=${pcb.serialNumber}, id=${pcb.id}`);
 
@@ -76,8 +76,8 @@ export async function createBulkPCBs(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user!.id;
-    const pcbs = await pcbService.registerBulkPCBs(validationResult.data, userId);
+    const username = req.user!.username || req.user!.email;
+    const pcbs = await pcbService.registerBulkPCBs(validationResult.data, username);
 
     logger.info(`Bulk PCB registration: ${pcbs.length} PCBs registered`);
 

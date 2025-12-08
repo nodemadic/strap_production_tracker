@@ -409,7 +409,7 @@ export class PCBLifecycleService {
             status: newStatus,
             testStatus: result,
             testedAt: new Date(),
-            testedBy: userId,
+            testedBy: userName, // Store username for display
             history: updatedHistory as any,
           },
           include: { component: true },
@@ -421,7 +421,7 @@ export class PCBLifecycleService {
         serialNumber: pcb.serialNumber,
         result,
         newStatus,
-        userId,
+        userName,
       });
 
       return updatedPCB;

@@ -29,6 +29,7 @@ import {
   Visibility as ViewIcon,
   Search as SearchIcon,
   Clear as ClearIcon,
+  Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import { useProductLines } from '@/hooks/useProductLines';
@@ -65,7 +66,7 @@ export const ProductLineList: React.FC = () => {
   );
 
   // Fetch product lines
-  const { data, isLoading, error } = useProductLines(queryParams);
+  const { data, isLoading, error, refetch } = useProductLines(queryParams);
 
   // Check if user can write (Engineer or Admin)
   const canWrite = user?.role === 'Engineer' || user?.role === 'Admin';
@@ -174,15 +175,22 @@ export const ProductLineList: React.FC = () => {
         <Typography variant="h4" component="h1">
           Product Lines
         </Typography>
-        {canWrite && (
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={() => navigate('/product-lines/new')}
-          >
-            New Product Line
-          </Button>
-        )}
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          <Tooltip title="Refresh">
+            <IconButton onClick={() => refetch()} color="primary">
+              <RefreshIcon />
+            </IconButton>
+          </Tooltip>
+          {canWrite && (
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => navigate('/product-lines/new')}
+            >
+              New Product Line
+            </Button>
+          )}
+        </Box>
       </Box>
 
       {/* Filters */}

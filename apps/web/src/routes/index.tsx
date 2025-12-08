@@ -44,9 +44,20 @@ export const AppRouter = () => {
         />
 
         {/* Protected routes with MainLayout */}
+        {/* Order Management routes - OrderManagement/Admin only (Story 5.1) */}
+        {/* Orders is now the home page */}
+        <Route element={<AuthGuard requiredRole={['OrderManagement', 'Admin']} />}>
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<OrderList />} />
+            <Route path="/orders" element={<OrderList />} />
+            <Route path="/orders/:id" element={<OrderDetail />} />
+          </Route>
+        </Route>
+
         <Route element={<AuthGuard />}>
           <Route element={<MainLayout />}>
-            <Route path="/" element={<DashboardPage />} />
+            {/* Completed Straps / Finished Inventory */}
+            <Route path="/inventory" element={<DashboardPage />} />
             <Route path="/production" element={<ProductionPage />} />
             <Route path="/production/kanban/:workflowId" element={<KanbanBoard />} />
             <Route path="/components" element={<ComponentListPage />} />
@@ -89,14 +100,6 @@ export const AppRouter = () => {
                   />
                 }
               />
-            </Route>
-          </Route>
-
-          {/* Order Management routes - OrderManagement/Admin only (Story 5.1) */}
-          <Route element={<AuthGuard requiredRole={['OrderManagement', 'Admin']} />}>
-            <Route element={<MainLayout />}>
-              <Route path="/orders" element={<OrderList />} />
-              <Route path="/orders/:id" element={<OrderDetail />} />
             </Route>
           </Route>
 

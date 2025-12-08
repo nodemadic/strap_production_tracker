@@ -89,7 +89,7 @@ export const PCBInventoryTable = () => {
   // Pagination state (MUI DataGrid v6 uses paginationModel)
   const [paginationModel, setPaginationModel] = useState({
     page: 0,
-    pageSize: 100,
+    pageSize: 25,
   });
 
   // Filter state

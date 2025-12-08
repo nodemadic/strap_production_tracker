@@ -23,6 +23,9 @@ export class OrderService {
   /**
    * Check inventory availability for order items
    * AC #3: Inventory availability check during order entry
+   *
+   * Note: SQLite doesn't support Prisma's JSON path filtering, so we fetch
+   * and filter in application code.
    */
   async checkOrderInventoryAvailability(items: OrderItem[]): Promise<InventoryAvailability> {
     const missingItems: InventoryAvailability['missingItems'] = [];
@@ -30,37 +33,40 @@ export class OrderService {
 
     for (const item of items) {
       // Build where clause for filtering by specifications
-      const strapWhere: any = {
+      const strapWhere: Record<string, unknown> = {
         orderId: null, // Only count unallocated straps
         scrappedAt: null, // Not scrapped
         completedAt: { not: null }, // Must be completed
       };
-
-      // Filter by product line (match workflow productLine to item.productType)
-      // const workflowWhere: any = {
-      //   productLine: item.productType,
-      // };
 
       // Filter by size if specified
       if (item.specifications?.size) {
         strapWhere.size = item.specifications.size;
       }
 
-      // Count finished straps that match the product specifications
-      const finishedCount = await this.prisma.finishedStrap.count({
+      // Fetch finished straps and filter by productLine in application code
+      // (SQLite doesn't support Prisma's JSON path filtering)
+      const finishedStraps = await this.prisma.finishedStrap.findMany({
         where: {
           isAvailableForOrders: true, // Only count available straps
+          strap: strapWhere,
+        },
+        include: {
           strap: {
-            ...strapWhere,
-            workflowSnapshot: {
-              path: ['productLine'],
-              equals: item.productType,
+            select: {
+              workflowSnapshot: true,
             },
           },
         },
       });
 
-      const available = finishedCount;
+      // Filter by productLine in application code
+      const matchingStraps = finishedStraps.filter((fs) => {
+        const snapshot = fs.strap.workflowSnapshot as Record<string, unknown> | null;
+        return snapshot && snapshot.productLine === item.productType;
+      });
+
+      const available = matchingStraps.length;
       const requested = item.quantity;
 
       if (available < requested) {

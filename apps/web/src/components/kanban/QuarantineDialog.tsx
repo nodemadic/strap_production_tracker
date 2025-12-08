@@ -71,6 +71,8 @@ export default function QuarantineDialog({
       fullWidth
       aria-labelledby="quarantine-dialog-title"
       aria-describedby="quarantine-dialog-description"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle id="quarantine-dialog-title">
         Quarantine Strap

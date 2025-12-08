@@ -26,13 +26,10 @@ import {
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
   Schedule as ScheduleIcon,
-  AccessTime as AccessTimeIcon,
-  Flag as FlagIcon,
-  AccountTree as WorkflowIcon,
 } from '@mui/icons-material';
 import { useDraggable } from '@dnd-kit/core';
 import type { Strap, WorkflowStep, StrapStatus, StrapPriority } from '@shared/types';
-import { formatDistanceToNow, formatDuration, intervalToDuration } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
 import { StepActionMenu } from './StepActionMenu';
 import { StrapComponentPopup } from './StrapComponentPopup';
 import { getStrapColorConfig, getPriorityChipColor } from '../../utils/statusColors';
@@ -52,7 +49,6 @@ export const StrapCard: React.FC<StrapCardProps> = ({
 }) => {
   const [elapsedTime, setElapsedTime] = useState<string>('');
   const [elapsedMinutes, setElapsedMinutes] = useState<number>(0);
-  const [stepDuration, setStepDuration] = useState<string | null>(null);
 
   // AC #3: Popup state
   const [popupAnchorEl, setPopupAnchorEl] = useState<HTMLElement | null>(null);
@@ -93,16 +89,6 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           (Date.now() - new Date(currentStepHistory.startedAt).getTime()) / 60000
         );
         setElapsedMinutes(minutes);
-
-        // Calculate step duration from stepHistory (AC #2)
-        const durationMs = Date.now() - new Date(currentStepHistory.startedAt).getTime();
-        const duration = intervalToDuration({ start: 0, end: durationMs });
-        const formatted = formatDuration(duration, {
-          format: ['hours', 'minutes'],
-          zero: false,
-          delimiter: ' ',
-        });
-        setStepDuration(formatted || '< 1 minute');
       } else {
         // Fallback to strap startedAt
         const elapsed = formatDistanceToNow(new Date(strap.startedAt), {
@@ -114,7 +100,6 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           (Date.now() - new Date(strap.startedAt).getTime()) / 60000
         );
         setElapsedMinutes(minutes);
-        setStepDuration(null);
       }
     };
 
@@ -148,10 +133,6 @@ export const StrapCard: React.FC<StrapCardProps> = ({
   const isOnFinalStep = strap.workflowSnapshot?.steps
     ? strap.currentStepIndex === strap.workflowSnapshot.steps.length - 1
     : false;
-
-  // AC #8: Get workflow name and version from snapshot
-  const workflowName = strap.workflowSnapshot?.name || 'Unknown Workflow';
-  const workflowVersion = strap.workflowVersion || strap.workflowSnapshot?.version;
 
   // AC #3: Handle card click to open popup
   const handleCardClick = useCallback((event: React.MouseEvent<HTMLElement>) => {
@@ -192,25 +173,25 @@ export const StrapCard: React.FC<StrapCardProps> = ({
           },
         }}
       >
-        <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+        <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
           {/* Header - UID, Priority, and Action Menu */}
-          <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
+          <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
             <Typography
-              variant="subtitle2"
+              variant="body2"
               fontWeight="bold"
               color={colors.textColor}
               noWrap
-              sx={{ flex: 1 }}
+              sx={{ flex: 1, fontSize: '0.75rem' }}
             >
               {strap.uid}
             </Typography>
-            <Stack direction="row" spacing={0.5} alignItems="center">
+            <Stack direction="row" spacing={0.25} alignItems="center">
               {strap.priority !== 'Normal' && (
                 <Chip
-                  label={strap.priority}
+                  label={strap.priority[0]} // Just first letter: U, H
                   size="small"
                   color={getPriorityChipColor(strap.priority as StrapPriority)}
-                  sx={{ height: 20, fontSize: '0.7rem' }}
+                  sx={{ height: 16, fontSize: '0.6rem', minWidth: 20, '& .MuiChip-label': { px: 0.5 } }}
                 />
               )}
               {!isDragOverlay && (
@@ -225,168 +206,73 @@ export const StrapCard: React.FC<StrapCardProps> = ({
             </Stack>
           </Box>
 
-          {/* AC #8: Workflow Name and Version Display */}
+          {/* Compact info row: Size + Time */}
           <Stack direction="row" spacing={0.5} alignItems="center" mb={0.5}>
-            <WorkflowIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              noWrap
-              sx={{ maxWidth: 180 }}
-              title={`${workflowName} v${workflowVersion}`}
-            >
-              {workflowName}
-            </Typography>
-            {workflowVersion && (
+            {strap.size && (
               <Chip
-                label={`v${workflowVersion}`}
+                label={strap.size}
                 size="small"
                 variant="outlined"
-                sx={{
-                  height: 16,
-                  fontSize: '0.6rem',
-                  '& .MuiChip-label': { px: 0.5 }
-                }}
+                sx={{ height: 16, fontSize: '0.6rem', '& .MuiChip-label': { px: 0.5 } }}
               />
             )}
-          </Stack>
-
-          {/* Product Line and Size */}
-          <Stack direction="row" spacing={1} alignItems="center" mb={1}>
-            <Typography variant="caption" color="text.secondary">
-              {productLine}
-            </Typography>
-            {strap.size && (
-              <>
-                <Typography variant="caption" color="text.secondary">•</Typography>
-                <Chip
-                  label={`Size: ${strap.size}`}
-                  size="small"
-                  variant="outlined"
-                  sx={{ height: 18, fontSize: '0.65rem' }}
-                />
-              </>
-            )}
-            {!strap.size && (
-              <>
-                <Typography variant="caption" color="text.secondary">•</Typography>
-                <Typography variant="caption" color="text.disabled" sx={{ fontStyle: 'italic' }}>
-                  Size: N/A
-                </Typography>
-              </>
-            )}
-          </Stack>
-
-          {/* Status and Time - Story 4.4 AC #2: Step Duration Display */}
-          <Stack direction="row" spacing={0.5} alignItems="center" mb={1}>
-            <ScheduleIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
-            <Typography variant="caption" color="text.secondary">
+            <ScheduleIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
+            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem' }}>
               {elapsedTime}
             </Typography>
             {workflowStep.estimatedDuration && elapsedMinutes > workflowStep.estimatedDuration && (
               <Tooltip title="Over estimated duration">
-                <WarningIcon sx={{ fontSize: 14, color: colors.border }} />
+                <WarningIcon sx={{ fontSize: 12, color: colors.border }} />
               </Tooltip>
             )}
           </Stack>
 
-          {/* Current Step Duration with Color Coding (AC #2) */}
-          {stepDuration && workflowStep.estimatedDuration && (
-            <Stack direction="row" spacing={0.5} alignItems="center" mb={1}>
-              <AccessTimeIcon
-                sx={{
-                  fontSize: 14,
-                  color:
-                    elapsedMinutes > workflowStep.estimatedDuration * 2
-                      ? 'error.main'
-                      : elapsedMinutes > workflowStep.estimatedDuration
-                      ? 'warning.main'
-                      : 'success.main',
-                }}
-              />
-              <Tooltip
-                title={`Estimated: ${Math.floor(workflowStep.estimatedDuration / 60)}h ${
-                  workflowStep.estimatedDuration % 60
-                }m`}
-              >
-                <Typography
-                  variant="caption"
-                  sx={{
-                    color:
-                      elapsedMinutes > workflowStep.estimatedDuration * 2
-                        ? 'error.main'
-                        : elapsedMinutes > workflowStep.estimatedDuration
-                        ? 'warning.main'
-                        : 'success.main',
-                    fontWeight: elapsedMinutes > workflowStep.estimatedDuration ? 'bold' : 'normal',
-                  }}
-                >
-                  Step: {stepDuration}
-                </Typography>
-              </Tooltip>
-            </Stack>
-          )}
-
-          {/* Components and PCB Indicators */}
-          <Stack direction="row" spacing={1} alignItems="center">
-            {/* Current Step Components Count */}
-            <Tooltip title={`${currentStepComponentCount} component${currentStepComponentCount !== 1 ? 's' : ''} in this stage - Click for details`}>
+          {/* Components and PCB - compact row */}
+          <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap">
+            <Tooltip title={`${currentStepComponentCount} components`}>
               <Chip
-                icon={<InventoryIcon />}
+                icon={<InventoryIcon sx={{ fontSize: '12px !important' }} />}
                 label={currentStepComponentCount}
                 size="small"
                 variant="outlined"
-                sx={{ height: 22, fontSize: '0.7rem' }}
+                sx={{ height: 18, fontSize: '0.6rem', '& .MuiChip-label': { px: 0.25 } }}
               />
             </Tooltip>
 
-            {/* AC #6: PCB Status with clear indicator */}
             <Tooltip
               title={
                 hasPCB && pcbSerialNumber
                   ? `PCB: ${pcbSerialNumber}`
                   : isPCBAssignmentStep && !hasPCB
-                  ? 'PCB assignment required'
-                  : 'No PCB assigned'
+                  ? 'PCB required'
+                  : 'No PCB'
               }
             >
               <Chip
-                icon={hasPCB ? <CheckCircleIcon /> : <MemoryIcon />}
-                label={pcbSerialNumber || (hasPCB ? 'PCB' : 'No PCB')}
+                icon={hasPCB ? <CheckCircleIcon sx={{ fontSize: '12px !important' }} /> : <MemoryIcon sx={{ fontSize: '12px !important' }} />}
+                label={pcbSerialNumber ? pcbSerialNumber.slice(-4) : (hasPCB ? '✓' : '—')}
                 size="small"
                 variant={hasPCB ? 'filled' : 'outlined'}
-                color={
-                  hasPCB
-                    ? 'success'
-                    : isPCBAssignmentStep
-                    ? 'warning'
-                    : 'default'
-                }
-                sx={{ height: 22, fontSize: '0.7rem' }}
+                color={hasPCB ? 'success' : isPCBAssignmentStep ? 'warning' : 'default'}
+                sx={{ height: 18, fontSize: '0.6rem', '& .MuiChip-label': { px: 0.25 } }}
               />
             </Tooltip>
-          </Stack>
 
-          {/* Status Badges */}
-          <Stack direction="row" spacing={0.5} mt={1}>
+            {/* Status Badges - inline */}
             {strap.status === 'Blocked' && (
               <Chip
-                icon={<WarningIcon />}
-                label="Blocked"
+                label="BLK"
                 size="small"
                 color="warning"
-                sx={{ height: 22, fontSize: '0.7rem' }}
+                sx={{ height: 18, fontSize: '0.6rem', '& .MuiChip-label': { px: 0.5 } }}
               />
             )}
-
-            {/* Story 4.5 AC #1: Show "Ready for Completion" badge on final step */}
             {isOnFinalStep && strap.status === 'InProgress' && (
               <Chip
-                icon={<FlagIcon />}
-                label="Ready for Completion"
+                label="RDY"
                 size="small"
                 color="success"
-                sx={{ height: 22, fontSize: '0.7rem' }}
+                sx={{ height: 18, fontSize: '0.6rem', '& .MuiChip-label': { px: 0.5 } }}
               />
             )}
           </Stack>

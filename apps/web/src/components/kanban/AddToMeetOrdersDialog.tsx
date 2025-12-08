@@ -123,6 +123,8 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
       PaperProps={{
         sx: { minHeight: 300 }
       }}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle>
         <Box display="flex" justifyContent="space-between" alignItems="center">

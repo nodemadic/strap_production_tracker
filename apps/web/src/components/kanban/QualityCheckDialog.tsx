@@ -37,10 +37,7 @@ interface QualityCheckItem {
 // Default quality checklist items (would typically come from workflow configuration)
 const DEFAULT_QUALITY_CHECKS: QualityCheckItem[] = [
   { id: 'visual_inspection', label: 'Visual inspection passed (no defects or damage)', required: true },
-  { id: 'component_verification', label: 'All components properly installed and secured', required: true },
   { id: 'pcb_functionality', label: 'PCB functionality verified (if applicable)', required: true },
-  { id: 'measurements', label: 'Physical measurements within tolerance', required: true },
-  { id: 'documentation', label: 'All production documentation complete', required: true },
 ];
 
 export default function QualityCheckDialog({
@@ -92,6 +89,8 @@ export default function QualityCheckDialog({
       fullWidth
       aria-labelledby="quality-check-dialog-title"
       aria-describedby="quality-check-dialog-description"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle id="quality-check-dialog-title">
         Quality Check Confirmation

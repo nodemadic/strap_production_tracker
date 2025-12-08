@@ -9,9 +9,9 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { productionService } from '@/services/api/productionService';
 import { standingInventoryService } from '@/services/api/standingInventoryService';
-import { workflowService } from '@/services/api/workflowService';
+import { useProductLines } from '@/hooks/useProductLines';
 import StandingInventoryCard from './StandingInventoryCard';
-import { StandingInventory, TrackingMode, SizeOption, SizeConfiguration, Workflow } from '@strap-tracker/shared/types';
+import { StandingInventory, TrackingMode, ProductLineResponse } from '@strap-tracker/shared/types';
 
 /**
  * Story 4.5.4: Standing Inventory Section Component
@@ -65,17 +65,11 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
     refetchInterval: 30000, // Refresh every 30 seconds
   });
 
-  // Fetch workflows to get size configurations
-  const {
-    data: workflows = [],
-    isLoading: isLoadingWorkflows,
-  } = useQuery({
-    queryKey: ['workflows', 'published'],
-    queryFn: () => workflowService.getWorkflows({ isActive: true }),
-    refetchInterval: 60000, // Refresh every minute
-  });
+  // Fetch product lines to get available sizes dynamically
+  const { data: productLinesData, isLoading: isLoadingProductLines } = useProductLines({ isActive: true });
+  const productLinesFromApi = productLinesData?.data || [];
 
-  const isLoading = isLoadingTargets || isLoadingCompleted || isLoadingWorkflows;
+  const isLoading = isLoadingTargets || isLoadingCompleted || isLoadingProductLines;
   const isError = isErrorTargets || isErrorCompleted;
   const error = errorTargets || errorCompleted;
 
@@ -93,24 +87,6 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
     }
   }, [isLoading, hasLoadedOnce]);
 
-  // Helper function to get sizes from workflow configuration
-  const getSizesFromConfig = (config?: SizeConfiguration): string[] => {
-    if (!config) return ['S', 'M', 'L']; // Default to standard
-
-    switch (config.option) {
-      case SizeOption.NoSizes:
-        return ['One Size'];
-      case SizeOption.Standard:
-        return ['S', 'M', 'L'];
-      case SizeOption.Extended:
-        return ['XS', 'S', 'M', 'L', 'XL'];
-      case SizeOption.Custom:
-        return config.customSizes || [];
-      default:
-        return ['S', 'M', 'L'];
-    }
-  };
-
   // Merge standing inventory targets with actual completed counts
   const inventoryItems = useMemo<StandingInventory[]>(() => {
     // First, count completed straps by product type and size
@@ -127,30 +103,20 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
 
     // If we have standing inventory targets, filter and normalize them
     if (standingInventoryData.length > 0) {
-      // Build size configuration map from workflows
+      // Build size configuration map from product lines ONLY (not workflows)
       const validSizes: Record<string, string[]> = {};
 
-      workflows.forEach((workflow: Workflow) => {
-        const sizes = getSizesFromConfig(workflow.sizeConfiguration);
-        validSizes[workflow.name] = sizes;
-        // Also map by product line if different
-        if (workflow.productLine) {
-          validSizes[workflow.productLine] = sizes;
+      // Get sizes from product lines - this is the ONLY source of truth
+      productLinesFromApi.forEach((pl: ProductLineResponse) => {
+        if (pl.availableSizes && pl.availableSizes.length > 0) {
+          validSizes[pl.name] = pl.availableSizes;
         }
       });
-
-      // Add fallback configurations for known product lines
-      if (!validSizes['Respiration']) {
-        validSizes['Respiration'] = ['S', 'M', 'L'];
-      }
-      if (!validSizes['Internal']) {
-        validSizes['Internal'] = ['S', 'M', 'L'];
-      }
 
       // Filter out invalid entries and ensure we only show the correct sizes
       const filteredItems = standingInventoryData.filter(item => {
         const validForProduct = validSizes[item.productLine];
-        if (!validForProduct) return true; // Keep items if no configuration found
+        if (!validForProduct || validForProduct.length === 0) return true; // Keep items if no configuration found
 
         // For size-based products, check if the size is valid
         if (item.trackingMode === TrackingMode.PER_SIZE) {
@@ -178,14 +144,14 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
       ));
 
       // Add missing configurations with default targets
-      Object.entries(validSizes).forEach(([productLine, sizes]) => {
+      Object.entries(validSizes).forEach(([productLineName, sizes]) => {
         sizes.forEach(size => {
-          const key = `${productLine}-${size}`;
+          const key = `${productLineName}-${size}`;
           if (!existingKeys.has(key)) {
-            const actualCount = completedCounts.get(`${productLine}-${size === 'One Size' ? 'N/A' : size}`) || 0;
+            const actualCount = completedCounts.get(`${productLineName}-${size === 'One Size' ? 'N/A' : size}`) || 0;
             mappedItems.push({
               id: key,
-              productLine,
+              productLine: productLineName,
               targetCount: 10, // Default target
               currentCount: actualCount,
               trackingMode: size === 'One Size' ? TrackingMode.TOTAL : TrackingMode.PER_SIZE,
@@ -201,32 +167,26 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
       return mappedItems;
     }
 
-    // Fallback: Create default standing inventory items based on workflows
+    // Fallback: Create default standing inventory items based on product lines ONLY
     const items: StandingInventory[] = [];
 
-    // Build product configurations from workflows
+    // Build product configurations from product lines - this is the ONLY source of truth
     const productConfigs: { name: string; sizes: string[]; target: number }[] = [];
 
-    workflows.forEach((workflow: Workflow) => {
-      const sizes = getSizesFromConfig(workflow.sizeConfiguration);
-      const productName = workflow.productLine || workflow.name;
-
-      // Avoid duplicates
-      if (!productConfigs.find(c => c.name === productName)) {
+    // Get configurations from product lines only
+    productLinesFromApi.forEach((pl: ProductLineResponse) => {
+      if (pl.availableSizes && pl.availableSizes.length > 0) {
         productConfigs.push({
-          name: productName,
-          sizes,
+          name: pl.name,
+          sizes: pl.availableSizes,
           target: 10, // Default target
         });
       }
     });
 
-    // Add defaults if no workflows found
+    // If no product lines found, return empty array (no hardcoded fallbacks)
     if (productConfigs.length === 0) {
-      productConfigs.push(
-        { name: 'Respiration', sizes: ['S', 'M', 'L'], target: 10 },
-        { name: 'Internal', sizes: ['S', 'M', 'L'], target: 10 }
-      );
+      return items;
     }
 
     productConfigs.forEach(config => {
@@ -249,7 +209,7 @@ const StandingInventorySection: React.FC<StandingInventorySectionProps> = ({
     });
 
     return items;
-  }, [standingInventoryData, completedData, workflows]);
+  }, [standingInventoryData, completedData, productLinesFromApi]);
 
   // Group inventory items by product line
   const groupedInventory = inventoryItems.reduce<Record<string, StandingInventory[]>>(

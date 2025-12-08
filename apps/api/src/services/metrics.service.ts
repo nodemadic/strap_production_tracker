@@ -28,14 +28,21 @@ export class MetricsService {
         : 0;
 
       // Calculate per-step durations
+      // Handle both stepIndex (0-based) and stepNumber (1-based) for backward compatibility with seed data
       const stepDurations = stepHistory
         .filter(entry => entry.completedAt)
         .map(entry => {
           const durationMs = entry.duration || 0;
-          const stepName = workflowSnapshot.steps?.[entry.stepIndex]?.name || `Step ${entry.stepIndex}`;
+          // Support both stepIndex (0-based) and stepNumber (1-based) - seed data uses stepNumber
+          // Cast to any to access potentially non-typed stepNumber field from seed data
+          const entryAny = entry as any;
+          const stepIndex = entry.stepIndex !== undefined
+            ? entry.stepIndex
+            : (entryAny.stepNumber !== undefined ? entryAny.stepNumber - 1 : 0);
+          const stepName = workflowSnapshot.steps?.[stepIndex]?.name || `Step ${stepIndex}`;
 
           return {
-            stepIndex: entry.stepIndex,
+            stepIndex,
             stepName,
             durationMs,
           };
@@ -59,8 +66,12 @@ export class MetricsService {
       }));
 
       // Identify bottleneck steps (top 3 longest durations)
+      // Filter out undefined values to ensure valid JSON (Prisma rejects undefined in arrays)
       const sortedByDuration = [...stepDurations].sort((a, b) => b.durationMs - a.durationMs);
-      const bottleneckSteps = sortedByDuration.slice(0, 3).map(step => step.stepIndex);
+      const bottleneckSteps = sortedByDuration
+        .slice(0, 3)
+        .map(step => step.stepIndex)
+        .filter((idx): idx is number => idx !== undefined);
 
       const metrics: CompletionMetrics = {
         totalDurationMs,

@@ -268,7 +268,7 @@ export const AllocationPanel: React.FC<AllocationPanelProps> = ({ order, onOrder
           </span>
         </Tooltip>
         <Tooltip title="Refresh">
-          <IconButton onClick={loadAvailableStraps} disabled={isLoading}>
+          <IconButton onClick={() => loadAvailableStraps()} color="primary">
             <RefreshIcon />
           </IconButton>
         </Tooltip>

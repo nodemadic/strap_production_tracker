@@ -27,6 +27,7 @@ import { componentService } from '@/services/api/componentService';
 
 interface StepConfigPanelProps {
   stepId: string | null;
+  availableSizes?: string[];
 }
 
 interface StepFormData {
@@ -41,7 +42,7 @@ interface StepFormData {
 /**
  * StepConfigPanel - Configuration form for workflow steps
  */
-export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
+export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId, availableSizes = [] }) => {
   const { steps, updateStep } = useWorkflowStore();
   const step = stepId ? steps.get(stepId) : null;
 
@@ -231,6 +232,7 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
               conditionalComponents={conditionalComponents}
               onChange={handleResourceConsumptionChange}
               availableComponents={availableComponents.map(c => ({ id: c.id, name: c.name, sku: c.sku }))}
+              availableSizes={availableSizes}
             />
           )}
 

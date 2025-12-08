@@ -44,7 +44,7 @@ export async function assignPCBHandler(
     }
 
     const { pcbSerialNumber, notes, forceScrap, scrapReason } = validationResult.data;
-    const userId = (req as any).user?.id;
+    const userId = (req as any).user?.username || (req as any).user?.email;
 
     if (!userId) {
       throw new AppError('User not authenticated', 401);

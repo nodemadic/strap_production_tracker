@@ -19,6 +19,8 @@ import {
   Chip,
   Autocomplete,
   Alert,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
 import {
   Search as SearchIcon,
@@ -26,6 +28,7 @@ import {
   Download as DownloadIcon,
   Save as SaveIcon,
   BookmarkBorder as BookmarkIcon,
+  Refresh as RefreshIcon,
 } from '@mui/icons-material';
 import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import { useComponents } from '@/hooks/useComponents';
@@ -113,6 +116,7 @@ export const StrapSearchPage: React.FC = () => {
     data: searchResults,
     isLoading: searchLoading,
     error: searchError,
+    refetch: refetchSearch,
   } = useStrapSearch(searchParams, hasFilters);
 
   // Saved searches
@@ -267,7 +271,14 @@ export const StrapSearchPage: React.FC = () => {
         }}
       >
         <Typography variant="h4">Search Straps</Typography>
-        <Box sx={{ display: 'flex', gap: 1 }}>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          {hasFilters && (
+            <Tooltip title="Refresh">
+              <IconButton onClick={() => refetchSearch()} color="primary">
+                <RefreshIcon />
+              </IconButton>
+            </Tooltip>
+          )}
           {hasFilters && searchResults && (
             <>
               <Button

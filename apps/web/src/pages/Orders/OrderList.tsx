@@ -13,8 +13,10 @@ import {
   MenuItem,
   Grid,
   Chip,
+  IconButton,
+  Tooltip,
 } from '@mui/material';
-import { Add as AddIcon } from '@mui/icons-material';
+import { Add as AddIcon, Refresh as RefreshIcon } from '@mui/icons-material';
 import { DataGrid, GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
 import { useNavigate } from 'react-router-dom';
 import { useOrderStore } from '@/stores/orderStore';
@@ -70,7 +72,18 @@ export const OrderList: React.FC = () => {
     fetchOrders();
   }, []);
 
-  // Handle filter changes
+  // Auto-apply filters when status dropdown changes (immediate feedback)
+  const handleStatusChange = (newStatus: OrderStatus | '') => {
+    setStatusFilter(newStatus);
+    const newFilters: any = { page: 1, limit };
+    if (newStatus) newFilters.status = newStatus;
+    if (customerSearch) newFilters.customer = customerSearch;
+    if (fromDate) newFilters.fromDate = new Date(fromDate);
+    if (toDate) newFilters.toDate = new Date(toDate);
+    setFilters(newFilters);
+  };
+
+  // Handle manual filter apply (for text/date fields)
   const handleApplyFilters = () => {
     const newFilters: any = {
       page: 1, // Reset to first page
@@ -197,13 +210,20 @@ export const OrderList: React.FC = () => {
         }}
       >
         <Typography variant="h4">Orders</Typography>
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={() => setCreateDialogOpen(true)}
-        >
-          Create Order
-        </Button>
+        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+          <Tooltip title="Refresh">
+            <IconButton onClick={() => fetchOrders()} color="primary">
+              <RefreshIcon />
+            </IconButton>
+          </Tooltip>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => setCreateDialogOpen(true)}
+          >
+            Create Order
+          </Button>
+        </Box>
       </Box>
 
       {/* Filters */}
@@ -218,7 +238,7 @@ export const OrderList: React.FC = () => {
               select
               fullWidth
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as OrderStatus | '')}
+              onChange={(e) => handleStatusChange(e.target.value as OrderStatus | '')}
             >
               <MenuItem value="">All</MenuItem>
               {Object.values(OrderStatus).map((status) => (

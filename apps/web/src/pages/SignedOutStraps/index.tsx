@@ -159,9 +159,11 @@ export const SignedOutStrapsPage = () => {
   };
 
   // Check if user can sign in this strap
+  // borrower.id now contains the username (not UUID) since signedOutBy stores username
   const canSignIn = (strap: SignedOutStrapListItem): boolean => {
     if (!user) return false;
-    return strap.borrower.id === user.id || user.role === 'Admin';
+    const currentUsername = user.username || user.email;
+    return strap.borrower.id === currentUsername || user.role === 'Admin';
   };
 
   // DataGrid columns
@@ -306,11 +308,7 @@ export const SignedOutStrapsPage = () => {
 
           <Stack direction="row" spacing={1}>
             <Tooltip title="Refresh">
-              <IconButton
-                onClick={loadStraps}
-                disabled={isLoading}
-                aria-label="Refresh list"
-              >
+              <IconButton onClick={() => loadStraps()} color="primary">
                 <RefreshIcon />
               </IconButton>
             </Tooltip>

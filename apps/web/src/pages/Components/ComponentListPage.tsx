@@ -24,6 +24,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import FileUploadIcon from '@mui/icons-material/FileUpload';
 import AddCircleIcon from '@mui/icons-material/AddCircle';
 import HistoryIcon from '@mui/icons-material/History';
+import RefreshIcon from '@mui/icons-material/Refresh';
 import { useComponents, useDeleteComponent } from '@/hooks/useComponents';
 import { BulkImportDialog } from '@/components/BulkImportDialog';
 import { BulkAdjustmentDialog } from '@/components/inventory/BulkAdjustmentDialog';
@@ -278,6 +279,11 @@ export const ComponentListPage = () => {
       <Box display="flex" justifyContent="space-between" alignItems="center" mb={3}>
         <Typography variant="h4">Component Management</Typography>
         <Stack direction="row" spacing={2}>
+          <Tooltip title="Refresh">
+            <IconButton onClick={() => refetch()} color="primary">
+              <RefreshIcon />
+            </IconButton>
+          </Tooltip>
           <Button
             variant="outlined"
             startIcon={<FileUploadIcon />}

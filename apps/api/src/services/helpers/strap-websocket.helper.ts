@@ -220,8 +220,8 @@ export async function broadcastStrapCompleted(
   completedBy: string,
   completionMetrics: any
 ): Promise<void> {
-  // Note: Using workflow- prefix for backwards compatibility
-  const room = `workflow-${workflowId}`;
+  // Use consistent workflow:id room naming (colon separator)
+  const room = `workflow:${workflowId}`;
   await broadcastToRoom(room, 'strap.completed', {
     type: 'strap.completed',
     strapUid,
@@ -243,8 +243,8 @@ export async function broadcastStrapQuarantined(
   issueDescription: string,
   quarantinedBy: string
 ): Promise<void> {
-  // Note: Using workflow- prefix for backwards compatibility
-  const room = `workflow-${workflowId}`;
+  // Use consistent workflow:id room naming (colon separator)
+  const room = `workflow:${workflowId}`;
   await broadcastToRoom(room, 'strap.quarantined', {
     type: 'strap.quarantined',
     strapUid,

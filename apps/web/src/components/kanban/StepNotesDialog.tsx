@@ -56,6 +56,8 @@ export const StepNotesDialog: React.FC<StepNotesDialogProps> = ({
       fullWidth
       aria-labelledby="step-notes-dialog-title"
       aria-describedby="step-notes-dialog-description"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle id="step-notes-dialog-title">
         Complete Step{stepName ? `: ${stepName}` : ''}

@@ -132,7 +132,7 @@ export const ResourceAllocationCheck: React.FC<ResourceAllocationCheckProps> = (
             <Table size="small">
               <TableHead>
                 <TableRow>
-                  <TableCell>Component ID</TableCell>
+                  <TableCell>Component</TableCell>
                   <TableCell align="right">Required</TableCell>
                   <TableCell align="right">Available</TableCell>
                   <TableCell align="right">Shortfall</TableCell>
@@ -165,7 +165,7 @@ export const ResourceAllocationCheck: React.FC<ResourceAllocationCheckProps> = (
                     >
                       <TableCell>
                         <Typography variant="body2" fontWeight="medium">
-                          {component.componentId}
+                          {component.componentName}
                         </Typography>
                       </TableCell>
                       <TableCell align="right">

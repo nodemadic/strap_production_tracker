@@ -343,7 +343,7 @@ export const FinishedInventory = () => {
 
           <Stack direction="row" spacing={1}>
             <Tooltip title="Refresh">
-              <IconButton onClick={loadInventory} disabled={isLoading} aria-label="Refresh inventory">
+              <IconButton onClick={() => loadInventory()} color="primary">
                 <RefreshIcon />
               </IconButton>
             </Tooltip>

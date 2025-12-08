@@ -2,16 +2,30 @@
  * Database Seed Script
  * Story 1.2: Database Schema and Migration System
  *
- * Creates initial sample data for development and testing:
- * - 4 users (one per role)
- * - Sample components across all categories (enclosures, PCBs, fibers, materials)
+ * Creates comprehensive sample data for development and testing.
+ * Each table is seeded with items in various states to support UI testing.
+ *
+ * Seed Data Summary:
+ * - 4 users (Admin, Engineer, Technician, OrderManagement)
+ * - 3 product lines (Respiration, Blast, Internal)
+ * - 28 components across all categories (enclosures, PCBs, fibers, materials)
  * - 3 workflows (Respiration, Blast, Internal Concept) - all Published
- * - 60+ PCBs with sequential serial numbers linked to specific PCB components
- * - 50+ respiration straps across all stages, plus Blast and Internal straps
- * - Standing inventory items tracking completed straps
+ * - 65 PCBs with various statuses (Available, Flashed, InUse, Failed, Quarantined)
+ * - 45+ straps across all stages (4 InProgress on Kanban, plus Blocked, Testing, Complete, Scrapped, Shipped)
+ * - Finished strap records for completed straps
+ * - 7 orders in all statuses (Draft, Confirmed, PartiallyAllocated, ReadyToShip, Shipped, Delivered, Cancelled)
+ * - Standing inventory items with target/current counts
+ * - Strap sign-out logs (signed out, returned, multiple cycles)
+ * - Inventory adjustments (Recount, Consumption, Increment, Decrement)
+ * - Inventory snapshots (historical records)
+ * - Component compatibility rules (compatible, incompatible, expired)
+ * - Workflow validations (full, dry-run, compatibility)
+ * - Saved searches per user
+ * - Standing inventory adjustments
+ * - Audit logs (status changes, stock updates, logins)
  */
 
-import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, StrapStatus, StrapPriority, WorkflowStatus, TrackingMode, SizeOption, Prisma } from '@prisma/client';
+import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, StrapStatus, StrapPriority, WorkflowStatus, TrackingMode, SizeOption, OrderStatus, AdjustmentType, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { getWorkflowDefinitions } from './seed-workflows';
 
@@ -807,10 +821,10 @@ async function seedPCBs() {
         notes: pcb.notes,
         history: [],
         flashedAt: pcb.status !== PCBStatus.Unflashed ? new Date('2024-01-10T09:00:00Z') : undefined,
-        flashedBy: pcb.status !== PCBStatus.Unflashed ? technician.id : undefined,
+        flashedBy: pcb.status !== PCBStatus.Unflashed ? technician.name : undefined,
         testedAt: pcb.testStatus !== TestStatus.Pending ? new Date('2024-01-10T10:00:00Z') : undefined,
-        testedBy: pcb.testStatus !== TestStatus.Pending ? technician.id : undefined,
-        createdBy: technician.id,
+        testedBy: pcb.testStatus !== TestStatus.Pending ? technician.name : undefined,
+        createdBy: technician.name,
       },
     });
   }
@@ -978,48 +992,40 @@ async function seedStraps() {
   };
 
   // ============================================================================
-  // RESPIRATION STRAPS (50 total across all stages)
+  // RESPIRATION STRAPS (31 total across all stages - 4 InProgress on Kanban)
   // ============================================================================
 
   const totalSteps = (respirationWorkflow.steps as any[]).length; // 8 steps
 
-  // Queued straps (8 straps - not yet started)
+  // InProgress straps at step 0 (2 straps - just started)
+  // Note: Limited to 4 total InProgress straps for cleaner Kanban board demo
   const sizes = ['S', 'M', 'L'];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 2; i++) {
     const size = sizes[i % 3];
+    const day = String(20 + Math.floor(i / 3)).padStart(2, '0');
+    const startedAt = new Date(`2024-01-${day}T08:00:00Z`);
     straps.push({
       uid: getNextUID('RESP'),
       workflowId: respirationWorkflow.id,
       workflowVersion: respirationWorkflow.version,
       workflowSnapshot: respirationWorkflow,
-      status: StrapStatus.Queued,
-      priority: i < 2 ? StrapPriority.High : StrapPriority.Normal,
+      status: StrapStatus.InProgress,
+      priority: i < 1 ? StrapPriority.High : StrapPriority.Normal,
       currentStepIndex: 0,
       size,
       components: preAllocateComponents(respirationWorkflow, size),
       stepHistory: [],
-      productionNotes: `Queued for production - ${size} size strap`,
+      productionNotes: `Just started production - ${size} size strap`,
+      assignedTo: technician?.id,
+      startedAt,
       createdBy: technician?.id,
     });
   }
 
-  // InProgress straps at various steps (15 straps)
+  // InProgress straps at various steps (2 straps - limited for cleaner Kanban board)
   const inProgressConfigs = [
-    { step: 1, size: 'S', priority: StrapPriority.Normal, note: 'Strap embroidery in progress' },
-    { step: 1, size: 'M', priority: StrapPriority.Normal, note: 'Strap embroidery in progress' },
-    { step: 2, size: 'M', priority: StrapPriority.High, note: 'Tack mold application underway' },
-    { step: 2, size: 'L', priority: StrapPriority.Normal, note: 'Tack mold curing' },
-    { step: 3, size: 'S', priority: StrapPriority.Normal, note: 'Over mold in progress' },
-    { step: 3, size: 'M', priority: StrapPriority.Normal, note: 'Over mold application' },
-    { step: 4, size: 'L', priority: StrapPriority.High, note: 'Enclosure integration' },
-    { step: 4, size: 'M', priority: StrapPriority.Normal, note: 'Enclosure fitting' },
-    { step: 5, size: 'S', priority: StrapPriority.Normal, note: 'Bridge mold application' },
-    { step: 5, size: 'L', priority: StrapPriority.Normal, note: 'Bridge mold curing' },
-    { step: 6, size: 'M', priority: StrapPriority.High, note: 'PCB integration step', assignPCB: true },
-    { step: 6, size: 'S', priority: StrapPriority.Normal, note: 'PCB assignment pending', assignPCB: true },
-    { step: 7, size: 'L', priority: StrapPriority.Normal, note: 'Baseline testing in progress', assignPCB: true },
-    { step: 7, size: 'M', priority: StrapPriority.High, note: 'Gain resistor swap', assignPCB: true },
-    { step: 8, size: 'S', priority: StrapPriority.Normal, note: 'Stretch rig testing', assignPCB: true },
+    { step: 3, size: 'M', priority: StrapPriority.High, note: 'Over mold application' },
+    { step: 6, size: 'L', priority: StrapPriority.Normal, note: 'PCB integration step', assignPCB: true },
   ];
 
   for (let i = 0; i < inProgressConfigs.length; i++) {
@@ -1186,20 +1192,24 @@ async function seedStraps() {
   // ============================================================================
   const blastTotalSteps = (blastWorkflow.steps as any[]).length; // 13 steps
 
-  // Blast - Queued (2)
+  // Blast - InProgress at step 0 (2)
   for (let i = 0; i < 2; i++) {
+    const blastStartDay = String(18 + i).padStart(2, '0');
+    const startedAt = new Date(`2024-01-${blastStartDay}T08:00:00Z`);
     straps.push({
       uid: getNextUID('BLAST'),
       workflowId: blastWorkflow.id,
       workflowVersion: blastWorkflow.version,
       workflowSnapshot: blastWorkflow,
-      status: StrapStatus.Queued,
+      status: StrapStatus.InProgress,
       priority: i === 0 ? StrapPriority.High : StrapPriority.Normal,
       currentStepIndex: 0,
       size: 'M', // Blast uses medium strap material
       components: preAllocateComponents(blastWorkflow, 'M'),
       stepHistory: [],
-      productionNotes: 'Queued for Blast strap production',
+      productionNotes: 'Just started Blast strap production',
+      assignedTo: technician?.id,
+      startedAt,
       createdBy: technician?.id,
     });
   }
@@ -1267,19 +1277,22 @@ async function seedStraps() {
   // ============================================================================
   const internalTotalSteps = (internalWorkflow.steps as any[]).length; // 6 steps
 
-  // Internal - Queued (1)
+  // Internal - InProgress at step 0 (1)
+  const internalStartedAt = new Date('2024-01-19T09:00:00Z');
   straps.push({
     uid: getNextUID('INT'),
     workflowId: internalWorkflow.id,
     workflowVersion: internalWorkflow.version,
     workflowSnapshot: internalWorkflow,
-    status: StrapStatus.Queued,
+    status: StrapStatus.InProgress,
     priority: StrapPriority.Normal,
     currentStepIndex: 0,
     size: 'M',
     components: preAllocateComponents(internalWorkflow, 'M'),
     stepHistory: [],
-    productionNotes: 'Internal concept - queued for prototype build',
+    productionNotes: 'Internal concept - just started prototype build',
+    assignedTo: technician?.id,
+    startedAt: internalStartedAt,
     createdBy: technician?.id,
   });
 
@@ -1359,7 +1372,6 @@ async function seedStraps() {
 
   console.log(`✓ Created ${straps.length} straps:`);
   console.log(`  - Respiration (${respirationStraps.length} total):`);
-  console.log(`      Queued: ${countByStatus(respirationStraps, StrapStatus.Queued)}`);
   console.log(`      InProgress: ${countByStatus(respirationStraps, StrapStatus.InProgress)}`);
   console.log(`      Blocked: ${countByStatus(respirationStraps, StrapStatus.Blocked)}`);
   console.log(`      Testing: ${countByStatus(respirationStraps, StrapStatus.Testing)}`);
@@ -1367,11 +1379,9 @@ async function seedStraps() {
   console.log(`      Scrapped: ${countByStatus(respirationStraps, StrapStatus.Scrapped)}`);
   console.log(`      Shipped: ${countByStatus(respirationStraps, StrapStatus.Shipped)}`);
   console.log(`  - Blast (${blastStraps.length} total):`);
-  console.log(`      Queued: ${countByStatus(blastStraps, StrapStatus.Queued)}`);
   console.log(`      InProgress: ${countByStatus(blastStraps, StrapStatus.InProgress)}`);
   console.log(`      Complete: ${countByStatus(blastStraps, StrapStatus.Complete)}`);
   console.log(`  - Internal (${internalStraps.length} total):`);
-  console.log(`      Queued: ${countByStatus(internalStraps, StrapStatus.Queued)}`);
   console.log(`      InProgress: ${countByStatus(internalStraps, StrapStatus.InProgress)}`);
   console.log(`      Complete: ${countByStatus(internalStraps, StrapStatus.Complete)}`);
 }
@@ -1429,6 +1439,346 @@ async function seedFinishedStraps() {
   }
 
   console.log(`✓ Created ${createdCount} finished strap records`);
+}
+
+/**
+ * Seed Orders
+ * Story 5.1: Order Entry and Management
+ */
+async function seedOrders() {
+  console.log('Seeding orders...');
+
+  // Get order management user
+  const orderMgmt = await prisma.user.findFirst({
+    where: { role: UserRole.OrderManagement },
+  });
+
+  // Get some completed straps to allocate to orders
+  const completedStraps = await prisma.strap.findMany({
+    where: { status: StrapStatus.Complete },
+    take: 10,
+  });
+
+  const orders: Array<{
+    orderNumber: string;
+    customer: any;
+    items: any;
+    allocatedStraps: string[];
+    status: OrderStatus;
+    requestedDelivery: Date | null;
+    shippingInfo: any;
+    changeHistory: any[];
+    notes: string | null;
+    createdBy: string | undefined;
+  }> = [
+    // Draft order - just created, nothing allocated
+    {
+      orderNumber: 'ORD-2024-001',
+      customer: {
+        name: 'Acme Medical Devices',
+        email: 'orders@acmemedical.com',
+        phone: '+1-555-0101',
+        address: {
+          street: '123 Innovation Blvd',
+          city: 'Boston',
+          state: 'MA',
+          zip: '02101',
+          country: 'USA',
+        },
+      },
+      items: [
+        { productLine: 'Respiration', size: 'S', quantity: 5, allocated: 0 },
+        { productLine: 'Respiration', size: 'M', quantity: 10, allocated: 0 },
+        { productLine: 'Respiration', size: 'L', quantity: 5, allocated: 0 },
+      ],
+      allocatedStraps: [],
+      status: OrderStatus.Draft,
+      requestedDelivery: new Date('2024-03-15'),
+      shippingInfo: null,
+      changeHistory: [],
+      notes: 'New customer - first order',
+      createdBy: orderMgmt?.id,
+    },
+    // Confirmed order - confirmed but not yet allocated
+    {
+      orderNumber: 'ORD-2024-002',
+      customer: {
+        name: 'Global Health Systems',
+        email: 'procurement@globalhealth.com',
+        phone: '+1-555-0202',
+        address: {
+          street: '456 Healthcare Way',
+          city: 'Chicago',
+          state: 'IL',
+          zip: '60601',
+          country: 'USA',
+        },
+      },
+      items: [
+        { productLine: 'Respiration', size: 'M', quantity: 8, allocated: 0 },
+        { productLine: 'Blast', size: null, quantity: 3, allocated: 0 },
+      ],
+      allocatedStraps: [],
+      status: OrderStatus.Confirmed,
+      requestedDelivery: new Date('2024-02-28'),
+      shippingInfo: null,
+      changeHistory: [
+        {
+          timestamp: new Date('2024-01-20T10:00:00Z').toISOString(),
+          action: 'confirmed',
+          performedBy: orderMgmt?.id,
+          details: 'Order confirmed by customer',
+        },
+      ],
+      notes: 'Priority customer - recurring orders',
+      createdBy: orderMgmt?.id,
+    },
+    // Partially allocated order
+    {
+      orderNumber: 'ORD-2024-003',
+      customer: {
+        name: 'Research Institute of Technology',
+        email: 'lab@rit.edu',
+        phone: '+1-555-0303',
+        address: {
+          street: '789 Research Park',
+          city: 'Rochester',
+          state: 'NY',
+          zip: '14623',
+          country: 'USA',
+        },
+      },
+      items: [
+        { productLine: 'Respiration', size: 'S', quantity: 3, allocated: 2 },
+        { productLine: 'Respiration', size: 'M', quantity: 4, allocated: 2 },
+        { productLine: 'Internal', size: 'M', quantity: 2, allocated: 0 },
+      ],
+      allocatedStraps: completedStraps.slice(0, 4).map(s => s.uid),
+      status: OrderStatus.PartiallyAllocated,
+      requestedDelivery: new Date('2024-02-15'),
+      shippingInfo: null,
+      changeHistory: [
+        {
+          timestamp: new Date('2024-01-15T09:00:00Z').toISOString(),
+          action: 'confirmed',
+          performedBy: orderMgmt?.id,
+          details: 'Order confirmed',
+        },
+        {
+          timestamp: new Date('2024-01-18T14:00:00Z').toISOString(),
+          action: 'allocation',
+          performedBy: orderMgmt?.id,
+          details: 'Allocated 4 straps',
+        },
+      ],
+      notes: 'Academic research project',
+      createdBy: orderMgmt?.id,
+    },
+    // Ready to ship order
+    {
+      orderNumber: 'ORD-2024-004',
+      customer: {
+        name: 'Military Defense Corp',
+        email: 'supply@mildef.gov',
+        phone: '+1-555-0404',
+        address: {
+          street: '101 Pentagon Drive',
+          city: 'Arlington',
+          state: 'VA',
+          zip: '22202',
+          country: 'USA',
+        },
+      },
+      items: [
+        { productLine: 'Blast', size: null, quantity: 2, allocated: 2 },
+      ],
+      allocatedStraps: completedStraps.slice(4, 6).map(s => s.uid),
+      status: OrderStatus.ReadyToShip,
+      requestedDelivery: new Date('2024-02-01'),
+      shippingInfo: {
+        carrier: 'FedEx',
+        method: 'Express',
+        trackingNumber: null,
+        estimatedDelivery: new Date('2024-02-01'),
+      },
+      changeHistory: [
+        {
+          timestamp: new Date('2024-01-10T08:00:00Z').toISOString(),
+          action: 'confirmed',
+          performedBy: orderMgmt?.id,
+          details: 'Priority order confirmed',
+        },
+        {
+          timestamp: new Date('2024-01-12T11:00:00Z').toISOString(),
+          action: 'allocation',
+          performedBy: orderMgmt?.id,
+          details: 'Fully allocated',
+        },
+        {
+          timestamp: new Date('2024-01-15T16:00:00Z').toISOString(),
+          action: 'ready',
+          performedBy: orderMgmt?.id,
+          details: 'QC passed, ready for shipment',
+        },
+      ],
+      notes: 'Government contract - expedited handling',
+      createdBy: orderMgmt?.id,
+    },
+    // Shipped order
+    {
+      orderNumber: 'ORD-2024-005',
+      customer: {
+        name: 'European Medical Partners',
+        email: 'orders@eumedpartners.eu',
+        phone: '+49-30-555-0505',
+        address: {
+          street: 'Gesundheitsstrasse 42',
+          city: 'Berlin',
+          state: '',
+          zip: '10115',
+          country: 'Germany',
+        },
+      },
+      items: [
+        { productLine: 'Respiration', size: 'M', quantity: 3, allocated: 3 },
+      ],
+      allocatedStraps: completedStraps.slice(6, 9).map(s => s.uid),
+      status: OrderStatus.Shipped,
+      requestedDelivery: new Date('2024-01-25'),
+      shippingInfo: {
+        carrier: 'DHL',
+        method: 'International Express',
+        trackingNumber: 'DHL1234567890',
+        shippedAt: new Date('2024-01-20T09:00:00Z'),
+        estimatedDelivery: new Date('2024-01-25'),
+      },
+      changeHistory: [
+        {
+          timestamp: new Date('2024-01-05T10:00:00Z').toISOString(),
+          action: 'confirmed',
+          performedBy: orderMgmt?.id,
+          details: 'International order confirmed',
+        },
+        {
+          timestamp: new Date('2024-01-15T14:00:00Z').toISOString(),
+          action: 'shipped',
+          performedBy: orderMgmt?.id,
+          details: 'Shipped via DHL International',
+        },
+      ],
+      notes: 'International shipment - customs docs attached',
+      createdBy: orderMgmt?.id,
+    },
+    // Delivered order
+    {
+      orderNumber: 'ORD-2024-006',
+      customer: {
+        name: 'Pacific Rim Healthcare',
+        email: 'supply@pacrimhealth.com',
+        phone: '+1-808-555-0606',
+        address: {
+          street: '200 Aloha Blvd',
+          city: 'Honolulu',
+          state: 'HI',
+          zip: '96813',
+          country: 'USA',
+        },
+      },
+      items: [
+        { productLine: 'Respiration', size: 'L', quantity: 2, allocated: 2 },
+      ],
+      allocatedStraps: completedStraps.slice(9, 10).map(s => s.uid),
+      status: OrderStatus.Delivered,
+      requestedDelivery: new Date('2024-01-10'),
+      shippingInfo: {
+        carrier: 'UPS',
+        method: 'Ground',
+        trackingNumber: 'UPS9876543210',
+        shippedAt: new Date('2024-01-05T08:00:00Z'),
+        deliveredAt: new Date('2024-01-10T14:00:00Z'),
+      },
+      changeHistory: [
+        {
+          timestamp: new Date('2023-12-20T11:00:00Z').toISOString(),
+          action: 'confirmed',
+          performedBy: orderMgmt?.id,
+          details: 'Order confirmed',
+        },
+        {
+          timestamp: new Date('2024-01-05T08:00:00Z').toISOString(),
+          action: 'shipped',
+          performedBy: orderMgmt?.id,
+          details: 'Shipped via UPS',
+        },
+        {
+          timestamp: new Date('2024-01-10T14:00:00Z').toISOString(),
+          action: 'delivered',
+          performedBy: orderMgmt?.id,
+          details: 'Delivery confirmed',
+        },
+      ],
+      notes: 'Completed order',
+      createdBy: orderMgmt?.id,
+    },
+    // Cancelled order
+    {
+      orderNumber: 'ORD-2024-007',
+      customer: {
+        name: 'Cancelled Corp',
+        email: 'cancelled@example.com',
+        phone: '+1-555-0707',
+        address: {
+          street: '999 Void Street',
+          city: 'Nowhere',
+          state: 'TX',
+          zip: '00000',
+          country: 'USA',
+        },
+      },
+      items: [
+        { productLine: 'Respiration', size: 'S', quantity: 10, allocated: 0 },
+      ],
+      allocatedStraps: [],
+      status: OrderStatus.Cancelled,
+      requestedDelivery: new Date('2024-03-01'),
+      shippingInfo: null,
+      changeHistory: [
+        {
+          timestamp: new Date('2024-01-08T09:00:00Z').toISOString(),
+          action: 'created',
+          performedBy: orderMgmt?.id,
+          details: 'Order created',
+        },
+        {
+          timestamp: new Date('2024-01-10T15:00:00Z').toISOString(),
+          action: 'cancelled',
+          performedBy: orderMgmt?.id,
+          details: 'Customer requested cancellation - budget constraints',
+        },
+      ],
+      notes: 'Cancelled by customer request',
+      createdBy: orderMgmt?.id,
+    },
+  ];
+
+  for (const order of orders) {
+    await prisma.order.upsert({
+      where: { orderNumber: order.orderNumber },
+      update: {},
+      create: order,
+    });
+  }
+
+  // Count by status for summary
+  const statusCounts = orders.reduce((acc, o) => {
+    acc[o.status] = (acc[o.status] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
+  console.log(`✓ Created ${orders.length} orders:`);
+  Object.entries(statusCounts).forEach(([status, count]) => {
+    console.log(`    ${status}: ${count}`);
+  });
 }
 
 /**
@@ -1576,12 +1926,908 @@ async function seedStandingInventory() {
 }
 
 /**
+ * Seed Strap Sign-Out Logs
+ * Story 5.7: Engineer Sign-Out System
+ */
+async function seedStrapSignOutLogs() {
+  console.log('Seeding strap sign-out logs...');
+
+  // Get engineer user
+  const engineer = await prisma.user.findFirst({
+    where: { role: UserRole.Engineer },
+  });
+
+  // Get some completed straps to create sign-out history
+  const completedStraps = await prisma.strap.findMany({
+    where: { status: StrapStatus.Complete },
+    take: 6,
+  });
+
+  if (!engineer || completedStraps.length === 0) {
+    console.log('⚠ Required data not found, skipping sign-out log seeding');
+    return;
+  }
+
+  const signOutLogs: Array<{
+    strapUid: string;
+    action: string;
+    performedBy: string;
+    performedAt: Date;
+    reason: string | null;
+    expectedReturn: Date | null;
+    notes: string | null;
+  }> = [];
+
+  // Strap 1: Currently signed out
+  if (completedStraps[0]) {
+    signOutLogs.push({
+      strapUid: completedStraps[0].uid,
+      action: 'SIGN_OUT',
+      performedBy: engineer.name,
+      performedAt: new Date('2024-01-20T09:00:00Z'),
+      reason: 'Calibration testing in lab',
+      expectedReturn: new Date('2024-01-27T17:00:00Z'),
+      notes: 'Testing sensor accuracy with new calibration equipment',
+    });
+
+    // Update the finished strap record
+    await prisma.finishedStrap.updateMany({
+      where: { strapUid: completedStraps[0].uid },
+      data: {
+        isSignedOut: true,
+        signedOutBy: engineer.name,
+        signedOutAt: new Date('2024-01-20T09:00:00Z'),
+        signOutReason: 'Calibration testing in lab',
+        expectedReturnDate: new Date('2024-01-27T17:00:00Z'),
+      },
+    });
+  }
+
+  // Strap 2: Currently signed out (overdue)
+  if (completedStraps[1]) {
+    signOutLogs.push({
+      strapUid: completedStraps[1].uid,
+      action: 'SIGN_OUT',
+      performedBy: engineer.name,
+      performedAt: new Date('2024-01-10T10:00:00Z'),
+      reason: 'Customer demo',
+      expectedReturn: new Date('2024-01-15T17:00:00Z'),
+      notes: 'Demo for potential large customer',
+    });
+
+    await prisma.finishedStrap.updateMany({
+      where: { strapUid: completedStraps[1].uid },
+      data: {
+        isSignedOut: true,
+        signedOutBy: engineer.name,
+        signedOutAt: new Date('2024-01-10T10:00:00Z'),
+        signOutReason: 'Customer demo',
+        expectedReturnDate: new Date('2024-01-15T17:00:00Z'),
+      },
+    });
+  }
+
+  // Strap 3: Was signed out and returned
+  if (completedStraps[2]) {
+    signOutLogs.push(
+      {
+        strapUid: completedStraps[2].uid,
+        action: 'SIGN_OUT',
+        performedBy: engineer.name,
+        performedAt: new Date('2024-01-05T08:00:00Z'),
+        reason: 'Firmware update testing',
+        expectedReturn: new Date('2024-01-07T17:00:00Z'),
+        notes: 'Testing new firmware v2.2',
+      },
+      {
+        strapUid: completedStraps[2].uid,
+        action: 'SIGN_IN',
+        performedBy: engineer.name,
+        performedAt: new Date('2024-01-07T14:00:00Z'),
+        reason: 'Testing completed',
+        expectedReturn: null,
+        notes: 'Firmware update successful, returned to inventory',
+      }
+    );
+  }
+
+  // Strap 4: Multiple sign-out/sign-in cycles
+  if (completedStraps[3]) {
+    signOutLogs.push(
+      {
+        strapUid: completedStraps[3].uid,
+        action: 'SIGN_OUT',
+        performedBy: engineer.name,
+        performedAt: new Date('2023-12-15T09:00:00Z'),
+        reason: 'Quality assurance testing',
+        expectedReturn: new Date('2023-12-18T17:00:00Z'),
+        notes: 'Initial QA batch testing',
+      },
+      {
+        strapUid: completedStraps[3].uid,
+        action: 'SIGN_IN',
+        performedBy: engineer.name,
+        performedAt: new Date('2023-12-17T16:00:00Z'),
+        reason: 'QA complete',
+        expectedReturn: null,
+        notes: 'All tests passed',
+      },
+      {
+        strapUid: completedStraps[3].uid,
+        action: 'SIGN_OUT',
+        performedBy: engineer.name,
+        performedAt: new Date('2024-01-02T10:00:00Z'),
+        reason: 'Field testing',
+        expectedReturn: new Date('2024-01-05T17:00:00Z'),
+        notes: 'Field durability testing',
+      },
+      {
+        strapUid: completedStraps[3].uid,
+        action: 'SIGN_IN',
+        performedBy: engineer.name,
+        performedAt: new Date('2024-01-04T15:00:00Z'),
+        reason: 'Field test complete',
+        expectedReturn: null,
+        notes: 'Passed all field tests',
+      }
+    );
+  }
+
+  for (const log of signOutLogs) {
+    await prisma.strapSignOutLog.create({
+      data: log,
+    });
+  }
+
+  console.log(`✓ Created ${signOutLogs.length} strap sign-out log entries`);
+  console.log(`  - 2 straps currently signed out`);
+  console.log(`  - 2 straps with complete sign-out/sign-in history`);
+}
+
+/**
+ * Seed Inventory Adjustments
+ * Story 4.5: Component inventory tracking
+ */
+async function seedInventoryAdjustments() {
+  console.log('Seeding inventory adjustments...');
+
+  const technician = await prisma.user.findFirst({
+    where: { role: UserRole.Technician },
+  });
+
+  if (!technician) {
+    console.log('⚠ Technician not found, skipping inventory adjustment seeding');
+    return;
+  }
+
+  // Get some components for adjustments
+  const components = await prisma.component.findMany({ take: 8 });
+
+  const adjustments: Array<{
+    componentId: string;
+    adjustmentType: AdjustmentType;
+    previousQuantity: number;
+    newQuantity: number;
+    quantityChange: number;
+    reason: string;
+    relatedStrapId: string | null;
+    performedBy: string;
+    performedAt: Date;
+  }> = [];
+
+  if (components[0]) {
+    // Recount adjustment
+    adjustments.push({
+      componentId: components[0].id,
+      adjustmentType: AdjustmentType.Recount,
+      previousQuantity: 145,
+      newQuantity: 150,
+      quantityChange: 5,
+      reason: 'Monthly inventory count - found additional units',
+      relatedStrapId: null,
+      performedBy: technician.name,
+      performedAt: new Date('2024-01-15T08:00:00Z'),
+    });
+  }
+
+  if (components[1]) {
+    // Consumption during production
+    adjustments.push({
+      componentId: components[1].id,
+      adjustmentType: AdjustmentType.Consumption,
+      previousQuantity: 85,
+      newQuantity: 80,
+      quantityChange: -5,
+      reason: 'Consumed during strap production',
+      relatedStrapId: null,
+      performedBy: technician.name,
+      performedAt: new Date('2024-01-16T10:30:00Z'),
+    });
+  }
+
+  if (components[2]) {
+    // Increment - received shipment
+    adjustments.push({
+      componentId: components[2].id,
+      adjustmentType: AdjustmentType.Increment,
+      previousQuantity: 50,
+      newQuantity: 100,
+      quantityChange: 50,
+      reason: 'Received shipment from supplier - PO#2024-001',
+      relatedStrapId: null,
+      performedBy: technician.name,
+      performedAt: new Date('2024-01-10T14:00:00Z'),
+    });
+  }
+
+  if (components[3]) {
+    // Decrement - damaged goods
+    adjustments.push({
+      componentId: components[3].id,
+      adjustmentType: AdjustmentType.Decrement,
+      previousQuantity: 75,
+      newQuantity: 72,
+      quantityChange: -3,
+      reason: 'Damaged during handling - marked as scrap',
+      relatedStrapId: null,
+      performedBy: technician.name,
+      performedAt: new Date('2024-01-18T11:00:00Z'),
+    });
+  }
+
+  if (components[4]) {
+    // Multiple adjustments on same component
+    adjustments.push(
+      {
+        componentId: components[4].id,
+        adjustmentType: AdjustmentType.Consumption,
+        previousQuantity: 500,
+        newQuantity: 480,
+        quantityChange: -20,
+        reason: 'Fiber used in batch production',
+        relatedStrapId: null,
+        performedBy: technician.name,
+        performedAt: new Date('2024-01-12T09:00:00Z'),
+      },
+      {
+        componentId: components[4].id,
+        adjustmentType: AdjustmentType.Increment,
+        previousQuantity: 480,
+        newQuantity: 600,
+        quantityChange: 120,
+        reason: 'Restocked from warehouse',
+        relatedStrapId: null,
+        performedBy: technician.name,
+        performedAt: new Date('2024-01-14T15:00:00Z'),
+      }
+    );
+  }
+
+  for (const adj of adjustments) {
+    await prisma.inventoryAdjustment.create({
+      data: adj,
+    });
+  }
+
+  console.log(`✓ Created ${adjustments.length} inventory adjustment records`);
+}
+
+/**
+ * Seed Inventory Snapshots
+ * Periodic inventory snapshots for audit trail
+ */
+async function seedInventorySnapshots() {
+  console.log('Seeding inventory snapshots...');
+
+  const admin = await prisma.user.findFirst({
+    where: { role: UserRole.Admin },
+  });
+
+  if (!admin) {
+    console.log('⚠ Admin not found, skipping inventory snapshot seeding');
+    return;
+  }
+
+  // Get current component data for snapshots
+  const components = await prisma.component.findMany();
+
+  const snapshots = [
+    {
+      name: 'End of Year 2023 Inventory',
+      description: 'Annual inventory count for fiscal year 2023',
+      snapshotData: {
+        capturedAt: new Date('2023-12-31T23:59:59Z').toISOString(),
+        totalComponents: components.length,
+        components: components.map(c => ({
+          id: c.id,
+          sku: c.sku,
+          name: c.name,
+          category: c.category,
+          currentStock: Math.round(c.currentStock * 0.95), // Slightly different historical values
+          reorderThreshold: c.reorderThreshold,
+        })),
+        summary: {
+          totalValue: 45000.00,
+          lowStockItems: 3,
+          outOfStockItems: 0,
+        },
+      },
+      createdAt: new Date('2023-12-31T23:59:59Z'),
+      createdBy: admin.name,
+    },
+    {
+      name: 'January 2024 Weekly Snapshot',
+      description: 'Weekly inventory check - Week 1',
+      snapshotData: {
+        capturedAt: new Date('2024-01-07T17:00:00Z').toISOString(),
+        totalComponents: components.length,
+        components: components.slice(0, 10).map(c => ({
+          id: c.id,
+          sku: c.sku,
+          name: c.name,
+          category: c.category,
+          currentStock: c.currentStock,
+          reorderThreshold: c.reorderThreshold,
+        })),
+        summary: {
+          totalValue: 47500.00,
+          lowStockItems: 2,
+          outOfStockItems: 0,
+        },
+      },
+      createdAt: new Date('2024-01-07T17:00:00Z'),
+      createdBy: admin.name,
+    },
+    {
+      name: 'January 2024 Mid-Month Snapshot',
+      description: 'Bi-weekly inventory verification',
+      snapshotData: {
+        capturedAt: new Date('2024-01-15T17:00:00Z').toISOString(),
+        totalComponents: components.length,
+        components: components.map(c => ({
+          id: c.id,
+          sku: c.sku,
+          name: c.name,
+          category: c.category,
+          currentStock: c.currentStock,
+          reorderThreshold: c.reorderThreshold,
+        })),
+        summary: {
+          totalValue: 48200.00,
+          lowStockItems: 1,
+          outOfStockItems: 0,
+        },
+      },
+      createdAt: new Date('2024-01-15T17:00:00Z'),
+      createdBy: admin.name,
+    },
+  ];
+
+  for (const snapshot of snapshots) {
+    await prisma.inventorySnapshot.create({
+      data: snapshot,
+    });
+  }
+
+  console.log(`✓ Created ${snapshots.length} inventory snapshots`);
+}
+
+/**
+ * Seed Component Compatibility Rules
+ * Story 1.4: Component compatibility matrix
+ */
+async function seedComponentCompatibility() {
+  console.log('Seeding component compatibility rules...');
+
+  const engineer = await prisma.user.findFirst({
+    where: { role: UserRole.Engineer },
+  });
+
+  // Get components by SKU
+  const components = await prisma.component.findMany();
+  const bySku = new Map(components.map(c => [c.sku, c]));
+
+  const compatibilityRules: Array<{
+    componentAId: string;
+    componentBId: string;
+    isCompatible: boolean;
+    notes: string | null;
+    effectiveDate: Date | null;
+    expiryDate: Date | null;
+    createdBy: string | null;
+  }> = [];
+
+  // PCB-R505 compatible with R505 Enclosure
+  const pcbR505 = bySku.get('PCB-R505');
+  const encR505 = bySku.get('ENC-R505-V202');
+  if (pcbR505 && encR505) {
+    compatibilityRules.push({
+      componentAId: pcbR505.id,
+      componentBId: encR505.id,
+      isCompatible: true,
+      notes: 'Standard pairing for Respiration straps',
+      effectiveDate: new Date('2024-01-01'),
+      expiryDate: null,
+      createdBy: engineer?.name ?? null,
+    });
+  }
+
+  // PCB-B501 compatible with Blast Enclosure
+  const pcbB501 = bySku.get('PCB-B501');
+  const encBlast = bySku.get('ENC-R505-BLAST-V202');
+  if (pcbB501 && encBlast) {
+    compatibilityRules.push({
+      componentAId: pcbB501.id,
+      componentBId: encBlast.id,
+      isCompatible: true,
+      notes: 'Standard pairing for Blast straps',
+      effectiveDate: new Date('2024-01-01'),
+      expiryDate: null,
+      createdBy: engineer?.name ?? null,
+    });
+  }
+
+  // PCB-RT01 compatible with Internal Enclosure
+  const pcbRT01 = bySku.get('PCB-RT01');
+  const encInternal = bySku.get('ENC-RT01-INTERNAL');
+  if (pcbRT01 && encInternal) {
+    compatibilityRules.push({
+      componentAId: pcbRT01.id,
+      componentBId: encInternal.id,
+      isCompatible: true,
+      notes: 'Internal concept prototype pairing',
+      effectiveDate: new Date('2024-01-01'),
+      expiryDate: null,
+      createdBy: engineer?.name ?? null,
+    });
+  }
+
+  // Crystaltec fibers compatible with specific enclosures
+  const fibCrys18 = bySku.get('FIB-CRYS-18MM');
+  if (fibCrys18 && encR505) {
+    compatibilityRules.push({
+      componentAId: fibCrys18.id,
+      componentBId: encR505.id,
+      isCompatible: true,
+      notes: '1.8mm fiber optimal for R505 enclosure routing',
+      effectiveDate: new Date('2024-01-01'),
+      expiryDate: null,
+      createdBy: engineer?.name ?? null,
+    });
+  }
+
+  // Incompatible pairing example
+  const pcbR504 = bySku.get('PCB-R504');
+  if (pcbR504 && encBlast) {
+    compatibilityRules.push({
+      componentAId: pcbR504.id,
+      componentBId: encBlast.id,
+      isCompatible: false,
+      notes: 'Legacy R504 PCB not compatible with Blast enclosure form factor',
+      effectiveDate: new Date('2024-01-01'),
+      expiryDate: null,
+      createdBy: engineer?.name ?? null,
+    });
+  }
+
+  // Expired compatibility (was compatible but no longer)
+  const pcbB4D = bySku.get('PCB-B4D');
+  if (pcbB4D && encBlast) {
+    compatibilityRules.push({
+      componentAId: pcbB4D.id,
+      componentBId: encBlast.id,
+      isCompatible: true,
+      notes: 'Legacy pairing - phasing out by end of Q1',
+      effectiveDate: new Date('2023-01-01'),
+      expiryDate: new Date('2024-03-31'),
+      createdBy: engineer?.name ?? null,
+    });
+  }
+
+  for (const rule of compatibilityRules) {
+    await prisma.componentCompatibility.upsert({
+      where: {
+        componentAId_componentBId: {
+          componentAId: rule.componentAId,
+          componentBId: rule.componentBId,
+        },
+      },
+      update: {},
+      create: rule,
+    });
+  }
+
+  console.log(`✓ Created ${compatibilityRules.length} component compatibility rules`);
+}
+
+/**
+ * Seed Workflow Validations
+ * Story 3.5: Workflow library and validation
+ */
+async function seedWorkflowValidations() {
+  console.log('Seeding workflow validations...');
+
+  const engineer = await prisma.user.findFirst({
+    where: { role: UserRole.Engineer },
+  });
+
+  if (!engineer) {
+    console.log('⚠ Engineer not found, skipping workflow validation seeding');
+    return;
+  }
+
+  const workflows = await prisma.workflow.findMany();
+
+  const validations: Array<{
+    workflowId: string;
+    workflowVersion: number;
+    validationType: string;
+    result: string;
+    errors: any;
+    warnings: any;
+    executionLog: any;
+    performanceMetrics: any;
+    performedAt: Date;
+    performedBy: string;
+  }> = [];
+
+  for (const workflow of workflows) {
+    // Full validation - passed
+    validations.push({
+      workflowId: workflow.id,
+      workflowVersion: workflow.version,
+      validationType: 'full',
+      result: 'passed',
+      errors: [],
+      warnings: [],
+      executionLog: {
+        steps: (workflow.steps as any[]).map((s, i) => ({
+          stepNumber: i + 1,
+          name: s.name,
+          validated: true,
+          componentsChecked: true,
+        })),
+      },
+      performanceMetrics: {
+        totalValidationTimeMs: 1250,
+        stepsValidated: (workflow.steps as any[]).length,
+        componentsVerified: 15,
+      },
+      performedAt: new Date('2024-01-05T10:00:00Z'),
+      performedBy: engineer.name,
+    });
+
+    // Dry-run validation
+    validations.push({
+      workflowId: workflow.id,
+      workflowVersion: workflow.version,
+      validationType: 'dry-run',
+      result: 'passed',
+      errors: [],
+      warnings: [
+        'Some optional components have low stock levels',
+      ],
+      executionLog: {
+        simulatedSteps: (workflow.steps as any[]).length,
+        estimatedDuration: '4.5 hours',
+        resourcesRequired: {
+          pcbs: 1,
+          enclosures: 1,
+          fibers: 1,
+          materials: 5,
+        },
+      },
+      performanceMetrics: {
+        simulationTimeMs: 850,
+        memoryUsedMb: 45,
+      },
+      performedAt: new Date('2024-01-06T14:00:00Z'),
+      performedBy: engineer.name,
+    });
+
+    // Compatibility check
+    validations.push({
+      workflowId: workflow.id,
+      workflowVersion: workflow.version,
+      validationType: 'compatibility',
+      result: 'passed',
+      errors: [],
+      warnings: [],
+      executionLog: null,
+      performanceMetrics: {
+        compatibilityChecks: 25,
+        validationTimeMs: 320,
+      },
+      performedAt: new Date('2024-01-07T09:00:00Z'),
+      performedBy: engineer.name,
+    });
+  }
+
+  for (const validation of validations) {
+    await prisma.workflowValidation.create({
+      data: validation,
+    });
+  }
+
+  console.log(`✓ Created ${validations.length} workflow validations (${validations.length / workflows.length} per workflow)`);
+}
+
+/**
+ * Seed Saved Searches
+ * Story 5.3: Advanced Component Search
+ */
+async function seedSavedSearches() {
+  console.log('Seeding saved searches...');
+
+  const users = await prisma.user.findMany();
+
+  const savedSearches: Array<{
+    userId: string;
+    name: string;
+    filters: any;
+  }> = [];
+
+  // Find specific users
+  const engineer = users.find(u => u.role === UserRole.Engineer);
+  const technician = users.find(u => u.role === UserRole.Technician);
+  const admin = users.find(u => u.role === UserRole.Admin);
+
+  if (engineer) {
+    savedSearches.push(
+      {
+        userId: engineer.id,
+        name: 'Low Stock PCBs',
+        filters: {
+          componentFilters: ['PCB'],
+          stockFilters: ['low-stock'],
+          statusFilters: ['active'],
+        },
+      },
+      {
+        userId: engineer.id,
+        name: 'Respiration Components',
+        filters: {
+          componentFilters: ['PCB', 'Enclosure', 'Fiber'],
+          subCategoryFilters: ['Respiration'],
+          statusFilters: ['active'],
+        },
+      },
+      {
+        userId: engineer.id,
+        name: 'All Active Fibers',
+        filters: {
+          componentFilters: ['Fiber'],
+          statusFilters: ['active'],
+        },
+      }
+    );
+  }
+
+  if (technician) {
+    savedSearches.push(
+      {
+        userId: technician.id,
+        name: 'Available Materials',
+        filters: {
+          componentFilters: ['Material'],
+          stockFilters: ['in-stock'],
+          statusFilters: ['active'],
+        },
+      },
+      {
+        userId: technician.id,
+        name: 'Blast Production Kit',
+        filters: {
+          componentFilters: ['PCB', 'Enclosure', 'Material'],
+          subCategoryFilters: ['Blast'],
+          statusFilters: ['active'],
+        },
+      }
+    );
+  }
+
+  if (admin) {
+    savedSearches.push(
+      {
+        userId: admin.id,
+        name: 'Reorder Alert Items',
+        filters: {
+          stockFilters: ['below-reorder'],
+          statusFilters: ['active'],
+        },
+      },
+      {
+        userId: admin.id,
+        name: 'All Components Overview',
+        filters: {
+          componentFilters: [],
+          statusFilters: ['active', 'inactive'],
+        },
+      }
+    );
+  }
+
+  for (const search of savedSearches) {
+    await prisma.savedSearch.upsert({
+      where: {
+        userId_name: {
+          userId: search.userId,
+          name: search.name,
+        },
+      },
+      update: {},
+      create: search,
+    });
+  }
+
+  console.log(`✓ Created ${savedSearches.length} saved searches`);
+}
+
+/**
+ * Seed Standing Inventory Adjustments
+ * Story 4.5.4: Standing Inventory audit trail
+ */
+async function seedStandingInventoryAdjustments() {
+  console.log('Seeding standing inventory adjustments...');
+
+  const admin = await prisma.user.findFirst({
+    where: { role: UserRole.Admin },
+  });
+
+  if (!admin) {
+    console.log('⚠ Admin not found, skipping standing inventory adjustment seeding');
+    return;
+  }
+
+  const inventoryItems = await prisma.standingInventory.findMany();
+
+  const adjustments: Array<{
+    inventoryId: string;
+    previousCount: number;
+    newCount: number;
+    adjustedBy: string;
+    adjustedAt: Date;
+    reason: string | null;
+  }> = [];
+
+  for (const item of inventoryItems) {
+    // Initial setup adjustment
+    adjustments.push({
+      inventoryId: item.id,
+      previousCount: 0,
+      newCount: item.currentCount,
+      adjustedBy: admin.name,
+      adjustedAt: new Date('2024-01-01T09:00:00Z'),
+      reason: 'Initial standing inventory setup',
+    });
+
+    // Simulate a target change
+    if (item.productLine === 'Respiration') {
+      adjustments.push({
+        inventoryId: item.id,
+        previousCount: item.currentCount,
+        newCount: item.currentCount + 2,
+        adjustedBy: admin.name,
+        adjustedAt: new Date('2024-01-10T14:00:00Z'),
+        reason: 'Production completed - added to standing inventory',
+      });
+    }
+  }
+
+  for (const adj of adjustments) {
+    await prisma.standingInventoryAdjustment.create({
+      data: adj,
+    });
+  }
+
+  console.log(`✓ Created ${adjustments.length} standing inventory adjustments`);
+}
+
+/**
+ * Seed Audit Logs
+ * General audit trail for system activity
+ */
+async function seedAuditLogs() {
+  console.log('Seeding audit logs...');
+
+  const users = await prisma.user.findMany();
+  const straps = await prisma.strap.findMany({ take: 5 });
+  const components = await prisma.component.findMany({ take: 3 });
+  const workflows = await prisma.workflow.findMany({ take: 2 });
+
+  const auditLogs: Array<{
+    entityType: string;
+    entityId: string;
+    action: string;
+    changes: any;
+    userId: string | null;
+    createdAt: Date;
+  }> = [];
+
+  // Strap status changes
+  for (const strap of straps) {
+    auditLogs.push({
+      entityType: 'strap',
+      entityId: strap.uid,
+      action: 'status_change',
+      changes: {
+        field: 'status',
+        oldValue: 'Queued',
+        newValue: strap.status,
+        timestamp: strap.startedAt?.toISOString() || strap.createdAt.toISOString(),
+      },
+      userId: users[0]?.name ?? null,
+      createdAt: strap.startedAt || strap.createdAt,
+    });
+  }
+
+  // Component stock updates
+  for (const component of components) {
+    auditLogs.push({
+      entityType: 'component',
+      entityId: component.id,
+      action: 'stock_update',
+      changes: {
+        field: 'currentStock',
+        oldValue: component.currentStock - 10,
+        newValue: component.currentStock,
+        reason: 'Inventory recount',
+      },
+      userId: users[1]?.name ?? null,
+      createdAt: new Date('2024-01-15T11:00:00Z'),
+    });
+  }
+
+  // Workflow publications
+  for (const workflow of workflows) {
+    auditLogs.push({
+      entityType: 'workflow',
+      entityId: workflow.id,
+      action: 'publish',
+      changes: {
+        field: 'status',
+        oldValue: 'Draft',
+        newValue: 'Published',
+        version: workflow.version,
+      },
+      userId: users[0]?.name ?? null,
+      createdAt: new Date('2024-01-05T10:00:00Z'),
+    });
+  }
+
+  // User login events
+  for (const user of users.slice(0, 3)) {
+    auditLogs.push({
+      entityType: 'user',
+      entityId: user.id,
+      action: 'login',
+      changes: {
+        event: 'successful_login',
+        ipAddress: '192.168.1.100',
+        userAgent: 'Mozilla/5.0',
+      },
+      userId: user.name,
+      createdAt: new Date('2024-01-20T08:30:00Z'),
+    });
+  }
+
+  for (const log of auditLogs) {
+    await prisma.auditLog.create({
+      data: log,
+    });
+  }
+
+  console.log(`✓ Created ${auditLogs.length} audit log entries`);
+}
+
+/**
  * Main seed function
  */
 async function main() {
   console.log('Starting database seed...\n');
 
   try {
+    // Core entities
     await seedUsers();
     await seedProductLines();
     await seedComponents();
@@ -1589,7 +2835,34 @@ async function main() {
     await seedPCBs();
     await seedStraps();
     await seedFinishedStraps();
+
+    // Orders (depends on straps)
+    await seedOrders();
+
+    // Standing inventory (depends on straps)
     await seedStandingInventory();
+
+    // Sign-out logs (depends on finished straps)
+    await seedStrapSignOutLogs();
+
+    // Inventory tracking
+    await seedInventoryAdjustments();
+    await seedInventorySnapshots();
+
+    // Component compatibility
+    await seedComponentCompatibility();
+
+    // Workflow validations
+    await seedWorkflowValidations();
+
+    // User saved searches
+    await seedSavedSearches();
+
+    // Standing inventory adjustments
+    await seedStandingInventoryAdjustments();
+
+    // Audit logs (depends on all entities)
+    await seedAuditLogs();
 
     console.log('\n✅ Database seeding completed successfully!');
     console.log('\nDefault user credentials:');

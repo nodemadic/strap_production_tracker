@@ -70,6 +70,8 @@ export const SkipStepDialog: React.FC<SkipStepDialogProps> = ({
       fullWidth
       aria-labelledby="skip-step-dialog-title"
       aria-describedby="skip-step-dialog-description"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle id="skip-step-dialog-title">
         <div className="flex items-center gap-2">

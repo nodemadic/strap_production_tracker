@@ -26,12 +26,13 @@ export async function signOutStrap(
 ): Promise<void> {
   try {
     const { uid } = req.params;
-    const userId = req.user!.id;
+    // Use username for storage (matches pattern of other audit fields)
+    const username = req.user!.username || req.user!.email;
     const validatedData = signOutStrapSchema.parse(req.body);
 
     const finishedStrap = await strapSignOutService.signOutStrap(
       uid,
-      userId,
+      username,
       validatedData
     );
 
@@ -56,13 +57,14 @@ export async function signInStrap(
 ): Promise<void> {
   try {
     const { uid } = req.params;
-    const userId = req.user!.id;
+    // Use username for permission check (matches stored signedOutBy)
+    const username = req.user!.username || req.user!.email;
     const userRole = req.user!.role as UserRole;
     const validatedData = signInStrapSchema.parse(req.body);
 
     const finishedStrap = await strapSignOutService.signInStrap(
       uid,
-      userId,
+      username,
       userRole,
       validatedData
     );

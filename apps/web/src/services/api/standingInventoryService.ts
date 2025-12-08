@@ -1,13 +1,14 @@
 import {
-  StandingInventory,
-  StandingInventoryListResponse,
-  StandingInventoryResponse,
-  CreateStandingInventoryRequest,
-  UpdateStandingInventoryRequest,
-  StandingInventoryAdjustRequest,
-  StandingInventoryFilters,
+  TrackingMode,
+  type StandingInventory,
+  type StandingInventoryListResponse,
+  type StandingInventoryResponse,
+  type CreateStandingInventoryRequest,
+  type UpdateStandingInventoryRequest,
+  type StandingInventoryAdjustRequest,
+  type StandingInventoryFilters,
 } from '@strap-tracker/shared/types';
-import { apiClient } from './client';
+import { apiClient, isAsyncWriteResponse, AsyncWriteResponse } from './client';
 
 /**
  * Story 4.5.4: Standing Inventory API Service
@@ -69,19 +70,37 @@ class StandingInventoryService {
 
   /**
    * Create new standing inventory target
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data
    */
   async create(data: CreateStandingInventoryRequest): Promise<StandingInventory> {
     try {
-      const response = await apiClient.post<StandingInventoryResponse>(
+      const response = await apiClient.post<StandingInventoryResponse | AsyncWriteResponse>(
         this.basePath,
         data
       );
 
-      if (!response.data.success || !response.data.data) {
-        throw new Error(response.data.error || 'Failed to create standing inventory');
+      // Handle 202 Accepted from CQRS async write pattern
+      if (isAsyncWriteResponse(response)) {
+        // Return placeholder - caller should refetch or wait for WebSocket update
+        return {
+          id: response.data.requestId,
+          productLine: data.productLine,
+          size: data.size || null,
+          currentCount: 0,
+          targetCount: data.targetCount,
+          trackingMode: data.trackingMode || TrackingMode.TOTAL,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
       }
 
-      return response.data.data;
+      const typedResponse = response.data as StandingInventoryResponse;
+      if (!typedResponse.success || !typedResponse.data) {
+        throw new Error(typedResponse.error || 'Failed to create standing inventory');
+      }
+
+      return typedResponse.data;
     } catch (error) {
       console.error('Error creating standing inventory:', error);
       throw error;
@@ -90,6 +109,7 @@ class StandingInventoryService {
 
   /**
    * Update standing inventory counts
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data
    */
   async updateCounts(
     id: string,
@@ -112,16 +132,33 @@ class StandingInventoryService {
         data.reason = reason;
       }
 
-      const response = await apiClient.put<StandingInventoryResponse>(
+      const response = await apiClient.put<StandingInventoryResponse | AsyncWriteResponse>(
         `${this.basePath}/${id}`,
         data
       );
 
-      if (!response.data.success || !response.data.data) {
-        throw new Error(response.data.error || 'Failed to update standing inventory');
+      // Handle 202 Accepted from CQRS async write pattern
+      if (isAsyncWriteResponse(response)) {
+        // Return placeholder - caller should refetch or wait for WebSocket update
+        return {
+          id,
+          productLine: '',
+          size: null,
+          currentCount: currentCount ?? 0,
+          targetCount: targetCount ?? 0,
+          trackingMode: TrackingMode.TOTAL,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
       }
 
-      return response.data.data;
+      const typedResponse = response.data as StandingInventoryResponse;
+      if (!typedResponse.success || !typedResponse.data) {
+        throw new Error(typedResponse.error || 'Failed to update standing inventory');
+      }
+
+      return typedResponse.data;
     } catch (error) {
       console.error(`Error updating standing inventory ${id}:`, error);
       throw error;
@@ -130,6 +167,7 @@ class StandingInventoryService {
 
   /**
    * Adjust standing inventory count by delta
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data
    */
   async adjustCount(id: string, delta: number, reason: string): Promise<StandingInventory> {
     try {
@@ -138,16 +176,33 @@ class StandingInventoryService {
         reason,
       };
 
-      const response = await apiClient.post<StandingInventoryResponse>(
+      const response = await apiClient.post<StandingInventoryResponse | AsyncWriteResponse>(
         `${this.basePath}/${id}/adjust`,
         data
       );
 
-      if (!response.data.success || !response.data.data) {
-        throw new Error(response.data.error || 'Failed to adjust standing inventory');
+      // Handle 202 Accepted from CQRS async write pattern
+      if (isAsyncWriteResponse(response)) {
+        // Return placeholder - caller should refetch or wait for WebSocket update
+        return {
+          id,
+          productLine: '',
+          size: null,
+          currentCount: delta, // Best guess - actual value computed on server
+          targetCount: 0,
+          trackingMode: TrackingMode.TOTAL,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
       }
 
-      return response.data.data;
+      const typedResponse = response.data as StandingInventoryResponse;
+      if (!typedResponse.success || !typedResponse.data) {
+        throw new Error(typedResponse.error || 'Failed to adjust standing inventory');
+      }
+
+      return typedResponse.data;
     } catch (error) {
       console.error(`Error adjusting standing inventory ${id}:`, error);
       throw error;
@@ -156,18 +211,36 @@ class StandingInventoryService {
 
   /**
    * Deactivate standing inventory item
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data
    */
   async deactivate(id: string): Promise<StandingInventory> {
     try {
-      const response = await apiClient.delete<StandingInventoryResponse>(
+      const response = await apiClient.delete<StandingInventoryResponse | AsyncWriteResponse>(
         `${this.basePath}/${id}`
       );
 
-      if (!response.data.success || !response.data.data) {
-        throw new Error(response.data.error || 'Failed to deactivate standing inventory');
+      // Handle 202 Accepted from CQRS async write pattern
+      if (isAsyncWriteResponse(response)) {
+        // Return placeholder - caller should refetch or wait for WebSocket update
+        return {
+          id,
+          productLine: '',
+          size: null,
+          currentCount: 0,
+          targetCount: 0,
+          trackingMode: TrackingMode.TOTAL,
+          isActive: false, // Deactivated
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
       }
 
-      return response.data.data;
+      const typedResponse = response.data as StandingInventoryResponse;
+      if (!typedResponse.success || !typedResponse.data) {
+        throw new Error(typedResponse.error || 'Failed to deactivate standing inventory');
+      }
+
+      return typedResponse.data;
     } catch (error) {
       console.error(`Error deactivating standing inventory ${id}:`, error);
       throw error;

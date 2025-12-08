@@ -90,6 +90,8 @@ export const ChangeStatusDialog: React.FC<ChangeStatusDialogProps> = ({
       maxWidth="sm"
       fullWidth
       aria-labelledby="change-status-dialog-title"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle id="change-status-dialog-title">Change Strap Status</DialogTitle>
       <DialogContent>

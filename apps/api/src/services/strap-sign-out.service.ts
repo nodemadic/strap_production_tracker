@@ -55,7 +55,7 @@ export interface SignedOutStrapListItem {
  */
 export async function signOutStrap(
   uid: string,
-  userId: string,
+  username: string,
   data: SignOutStrapRequest
 ): Promise<FinishedStrap> {
   try {
@@ -92,12 +92,13 @@ export async function signOutStrap(
       const expectedReturn = data.expectedReturnDate ? new Date(data.expectedReturnDate) : null;
 
       // Update FinishedStrap with sign-out information
+      // Store username (not userId) for display purposes
       const now = new Date();
       const updatedFinishedStrap = await tx.finishedStrap.update({
         where: { strapUid: uid },
         data: {
           isSignedOut: true,
-          signedOutBy: userId,
+          signedOutBy: username,
           signedOutAt: now,
           signOutReason: data.reason,
           expectedReturnDate: expectedReturn,
@@ -109,7 +110,7 @@ export async function signOutStrap(
         data: {
           strapUid: uid,
           action: 'SIGN_OUT',
-          performedBy: userId,
+          performedBy: username,
           performedAt: now,
           reason: data.reason,
           expectedReturn: expectedReturn,
@@ -118,7 +119,7 @@ export async function signOutStrap(
 
       logger.info('Strap signed out successfully', {
         strapUid: uid,
-        signedOutBy: userId,
+        signedOutBy: username,
         reason: data.reason,
         expectedReturn: expectedReturn?.toISOString(),
       });
@@ -128,7 +129,7 @@ export async function signOutStrap(
 
     return result;
   } catch (error) {
-    logger.error('Error signing out strap:', { uid, userId, error });
+    logger.error('Error signing out strap:', { uid, username, error });
     if (error instanceof AppError) {
       throw error;
     }
@@ -142,7 +143,7 @@ export async function signOutStrap(
  */
 export async function signInStrap(
   uid: string,
-  userId: string,
+  username: string,
   userRole: UserRole,
   data: SignInStrapRequest
 ): Promise<FinishedStrap> {
@@ -171,7 +172,8 @@ export async function signInStrap(
       }
 
       // Check permissions: user must be borrower OR admin
-      const isBorrower = strap.finishedStrap.signedOutBy === userId;
+      // Compare usernames since signedOutBy now stores username
+      const isBorrower = strap.finishedStrap.signedOutBy === username;
       const isAdmin = userRole === 'Admin';
 
       if (!isBorrower && !isAdmin) {
@@ -196,7 +198,7 @@ export async function signInStrap(
         data: {
           strapUid: uid,
           action: 'SIGN_IN',
-          performedBy: userId,
+          performedBy: username,
           performedAt: now,
           notes: data.notes || null,
         },
@@ -204,7 +206,7 @@ export async function signInStrap(
 
       logger.info('Strap signed in successfully', {
         strapUid: uid,
-        signedInBy: userId,
+        signedInBy: username,
         notes: data.notes,
       });
 
@@ -213,7 +215,7 @@ export async function signInStrap(
 
     return result;
   } catch (error) {
-    logger.error('Error signing in strap:', { uid, userId, error });
+    logger.error('Error signing in strap:', { uid, username, error });
     if (error instanceof AppError) {
       throw error;
     }
@@ -297,7 +299,7 @@ export async function getSignedOutStraps(
     ]);
 
     // Transform to response format
-    // Note: User relation removed in schema update - using stored userId
+    // signedOutBy now stores the username directly for display
     const transformedItems: SignedOutStrapListItem[] = items.map((item) => ({
       strapUid: item.strapUid,
       signedOutBy: item.signedOutBy!,
@@ -305,9 +307,9 @@ export async function getSignedOutStraps(
       signOutReason: item.signOutReason!,
       expectedReturnDate: item.expectedReturnDate?.toISOString(),
       borrower: {
-        id: item.signedOutBy!,
-        name: item.signedOutBy!, // User relation removed - using userId
-        email: '',
+        id: item.signedOutBy!, // Using username as ID since it's unique
+        name: item.signedOutBy!, // Username stored directly
+        email: '', // Email not stored, but not needed for display
       },
       strap: {
         uid: item.strap.uid,

@@ -1,10 +1,10 @@
 /**
  * Resource Consumption Configuration Component
  * Story 3.3: Task 9 - Resource Consumption Configuration
- * Allows configuration of resource consumption with formulas and conditional logic
+ * Allows configuration of resource consumption with size-based conditional logic
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Box,
   Paper,
@@ -14,22 +14,14 @@ import {
   IconButton,
   Stack,
   MenuItem,
-  Alert,
-  Tooltip,
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
   FormControlLabel,
   Switch,
+  Alert,
 } from '@mui/material';
 import {
   Add,
   Delete,
-  ExpandMore,
-  Functions,
-  Info,
 } from '@mui/icons-material';
-import { Parser } from 'expr-eval';
 import type {
   RequiredComponent,
   ConditionalConsumption,
@@ -43,32 +35,19 @@ interface ResourceConsumptionConfigProps {
     conditionalComponents: ConditionalConsumption[]
   ) => void;
   availableComponents: Array<{ id: string; name: string; sku: string }>;
+  availableSizes?: string[];
 }
 
 /**
- * Validates a formula expression
- */
-const validateFormula = (formula: string): { valid: boolean; error?: string } => {
-  try {
-    const parser = new Parser();
-    parser.parse(formula);
-    return { valid: true };
-  } catch (error: any) {
-    return { valid: false, error: error.message };
-  }
-};
-
-/**
- * ResourceConsumptionConfig - Configure resource consumption with formulas and conditionals
+ * ResourceConsumptionConfig - Configure resource consumption with size-based conditionals
  */
 export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps> = ({
   requiredComponents,
   conditionalComponents = [],
   onChange,
   availableComponents,
+  availableSizes = [],
 }) => {
-  const [formulaErrors, setFormulaErrors] = useState<Map<string, string>>(new Map());
-
   // Handle required component changes
   const handleAddRequiredComponent = () => {
     const updated = [
@@ -90,78 +69,59 @@ export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps>
   ) => {
     const updated = [...requiredComponents];
     updated[index] = { ...updated[index], [field]: value };
-
-    // Validate formula if quantity is a string
-    if (field === 'quantity' && typeof value === 'string') {
-      const result = validateFormula(value);
-      const key = `required-${index}`;
-      if (!result.valid) {
-        setFormulaErrors((prev) => new Map(prev).set(key, result.error!));
-      } else {
-        setFormulaErrors((prev) => {
-          const next = new Map(prev);
-          next.delete(key);
-          return next;
-        });
-      }
-    }
-
     onChange(updated, conditionalComponents);
   };
 
-  // Handle conditional component changes
-  const handleAddConditionalComponent = () => {
-    const updated = [
-      ...conditionalComponents,
-      { condition: '', componentId: '', quantity: 1, consumeOnComplete: true },
-    ];
+  // Handle size-based conditional component changes
+  const handleAddSizeConditional = (size: string) => {
+    // Check if a conditional for this size already exists
+    const existingIndex = conditionalComponents.findIndex(
+      cc => cc.condition === `size == '${size}'`
+    );
+
+    if (existingIndex === -1) {
+      const updated = [
+        ...conditionalComponents,
+        {
+          condition: `size == '${size}'`,
+          componentId: '',
+          quantity: 1,
+          consumeOnComplete: true
+        },
+      ];
+      onChange(requiredComponents, updated);
+    }
+  };
+
+  const handleRemoveSizeConditional = (size: string) => {
+    const updated = conditionalComponents.filter(
+      cc => cc.condition !== `size == '${size}'`
+    );
     onChange(requiredComponents, updated);
   };
 
-  const handleRemoveConditionalComponent = (index: number) => {
-    const updated = conditionalComponents.filter((_, i) => i !== index);
-    onChange(requiredComponents, updated);
-  };
-
-  const handleUpdateConditionalComponent = (
-    index: number,
+  const handleUpdateSizeConditional = (
+    size: string,
     field: keyof ConditionalConsumption,
     value: any
   ) => {
-    const updated = [...conditionalComponents];
-    updated[index] = { ...updated[index], [field]: value };
-
-    // Validate condition
-    if (field === 'condition') {
-      const result = validateFormula(value);
-      const key = `conditional-${index}`;
-      if (!result.valid) {
-        setFormulaErrors((prev) => new Map(prev).set(key, result.error!));
-      } else {
-        setFormulaErrors((prev) => {
-          const next = new Map(prev);
-          next.delete(key);
-          return next;
-        });
+    const updated = conditionalComponents.map(cc => {
+      if (cc.condition === `size == '${size}'`) {
+        return { ...cc, [field]: value };
       }
-    }
-
-    // Validate quantity formula if string
-    if (field === 'quantity' && typeof value === 'string') {
-      const result = validateFormula(value);
-      const key = `conditional-qty-${index}`;
-      if (!result.valid) {
-        setFormulaErrors((prev) => new Map(prev).set(key, result.error!));
-      } else {
-        setFormulaErrors((prev) => {
-          const next = new Map(prev);
-          next.delete(key);
-          return next;
-        });
-      }
-    }
-
+      return cc;
+    });
     onChange(requiredComponents, updated);
+  };
+
+  // Get the conditional component for a specific size
+  const getSizeConditional = (size: string): ConditionalConsumption | undefined => {
+    return conditionalComponents.find(cc => cc.condition === `size == '${size}'`);
+  };
+
+  // Check if a size has a conditional configured
+  const hasSizeConditional = (size: string): boolean => {
+    return conditionalComponents.some(cc => cc.condition === `size == '${size}'`);
   };
 
   return (
@@ -169,15 +129,6 @@ export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps>
       <Typography variant="h6" gutterBottom>
         Resource Consumption Configuration
       </Typography>
-
-      {/* Formula Help */}
-      <Alert severity="info" sx={{ mb: 2 }}>
-        <Typography variant="body2">
-          <strong>Formula Examples:</strong> <code>quantity * 2</code>,{' '}
-          <code>length * 0.5</code>, <code>max(quantity, 10)</code>,{' '}
-          <code>step[0].output.pieces + 5</code>
-        </Typography>
-      </Alert>
 
       {/* Required Components Section */}
       <Paper sx={{ p: 2, mb: 2 }}>
@@ -217,28 +168,15 @@ export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps>
                 <Box display="flex" gap={1} alignItems="center" flexWrap="wrap">
                   <TextField
                     label="Quantity"
+                    type="number"
                     value={component.quantity}
                     onChange={(e) => {
-                      const value = e.target.value;
-                      // Try to parse as number, otherwise keep as string (formula)
-                      const parsed = Number(value);
-                      handleUpdateRequiredComponent(
-                        index,
-                        'quantity',
-                        isNaN(parsed) ? value : parsed
-                      );
+                      const value = parseFloat(e.target.value) || 0;
+                      handleUpdateRequiredComponent(index, 'quantity', value);
                     }}
                     size="small"
                     sx={{ flexGrow: 1, minWidth: '120px' }}
-                    error={formulaErrors.has(`required-${index}`)}
-                    helperText={formulaErrors.get(`required-${index}`)}
-                    InputProps={{
-                      endAdornment: typeof component.quantity === 'string' && (
-                        <Tooltip title="Formula detected">
-                          <Functions fontSize="small" color="primary" />
-                        </Tooltip>
-                      ),
-                    }}
+                    inputProps={{ min: 0, step: 0.1 }}
                   />
 
                   <FormControlLabel
@@ -279,129 +217,113 @@ export const ResourceConsumptionConfig: React.FC<ResourceConsumptionConfigProps>
         </Stack>
       </Paper>
 
-      {/* Conditional Components Section */}
+      {/* Size-Based Conditional Components Section */}
       <Paper sx={{ p: 2 }}>
         <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-          <Box display="flex" alignItems="center" gap={1}>
-            <Typography variant="subtitle1">Conditional Components</Typography>
-            <Tooltip title="Components consumed only when a condition is met">
-              <Info fontSize="small" color="action" />
-            </Tooltip>
-          </Box>
-          <Button
-            startIcon={<Add />}
-            onClick={handleAddConditionalComponent}
-            size="small"
-            variant="outlined"
-          >
-            Add Conditional
-          </Button>
+          <Typography variant="subtitle1">Size-Based Components</Typography>
         </Box>
 
-        <Stack spacing={2}>
-          {conditionalComponents.map((conditional, index) => (
-            <Accordion key={index}>
-              <AccordionSummary expandIcon={<ExpandMore />}>
-                <Typography>
-                  Condition {index + 1}:{' '}
-                  {conditional.condition || <em>Not configured</em>}
-                </Typography>
-              </AccordionSummary>
-              <AccordionDetails>
-                <Stack spacing={2}>
-                  <TextField
-                    label="Condition Expression"
-                    value={conditional.condition}
-                    onChange={(e) =>
-                      handleUpdateConditionalComponent(index, 'condition', e.target.value)
-                    }
-                    fullWidth
-                    size="small"
-                    placeholder='e.g., productLine == "Respiration" or quantity > 10'
-                    error={formulaErrors.has(`conditional-${index}`)}
-                    helperText={
-                      formulaErrors.get(`conditional-${index}`) ||
-                      'Boolean expression that determines if component should be consumed'
-                    }
-                  />
+        {availableSizes.length === 0 ? (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            No sizes available. Select a product line with sizes to configure size-based component consumption.
+          </Alert>
+        ) : (
+          <Stack spacing={2}>
+            {availableSizes.map((size) => {
+              const conditional = getSizeConditional(size);
+              const isConfigured = hasSizeConditional(size);
 
-                  <Box display="flex" gap={2}>
-                    <TextField
-                      select
-                      label="Component"
-                      value={conditional.componentId}
-                      onChange={(e) =>
-                        handleUpdateConditionalComponent(
-                          index,
-                          'componentId',
-                          e.target.value
-                        )
-                      }
-                      fullWidth
-                      size="small"
-                    >
-                      {availableComponents.map((comp) => (
-                        <MenuItem key={comp.id} value={comp.id}>
-                          {comp.name} ({comp.sku})
-                        </MenuItem>
-                      ))}
-                    </TextField>
-
-                    <TextField
-                      label="Quantity"
-                      value={conditional.quantity}
-                      onChange={(e) => {
-                        const value = e.target.value;
-                        const parsed = Number(value);
-                        handleUpdateConditionalComponent(
-                          index,
-                          'quantity',
-                          isNaN(parsed) ? value : parsed
-                        );
+              return (
+                <Paper key={size} variant="outlined" sx={{ p: 2 }}>
+                  <Box display="flex" alignItems="center" gap={2} mb={isConfigured ? 2 : 0}>
+                    <Typography
+                      variant="subtitle2"
+                      sx={{
+                        minWidth: '80px',
+                        fontWeight: 'medium',
+                        color: isConfigured ? 'primary.main' : 'text.secondary'
                       }}
-                      size="small"
-                      sx={{ minWidth: 150 }}
-                      error={formulaErrors.has(`conditional-qty-${index}`)}
-                      helperText={formulaErrors.get(`conditional-qty-${index}`)}
-                      InputProps={{
-                        endAdornment: typeof conditional.quantity === 'string' && (
-                          <Tooltip title="Formula detected">
-                            <Functions fontSize="small" color="primary" />
-                          </Tooltip>
-                        ),
-                      }}
-                    />
-
-                    <IconButton
-                      onClick={() => handleRemoveConditionalComponent(index)}
-                      color="error"
-                      size="small"
                     >
-                      <Delete />
-                    </IconButton>
+                      If Size = {size}
+                    </Typography>
+
+                    {!isConfigured ? (
+                      <Button
+                        size="small"
+                        variant="text"
+                        onClick={() => handleAddSizeConditional(size)}
+                      >
+                        + Add component for this size
+                      </Button>
+                    ) : (
+                      <IconButton
+                        onClick={() => handleRemoveSizeConditional(size)}
+                        color="error"
+                        size="small"
+                        title="Remove size-specific component"
+                      >
+                        <Delete fontSize="small" />
+                      </IconButton>
+                    )}
                   </Box>
-                </Stack>
-              </AccordionDetails>
-            </Accordion>
-          ))}
 
-          {conditionalComponents.length === 0 && (
-            <Typography variant="body2" color="text.secondary" textAlign="center">
-              No conditional components configured. Click "Add Conditional" to get started.
-            </Typography>
-          )}
-        </Stack>
+                  {isConfigured && conditional && (
+                    <Box display="flex" gap={2} alignItems="center" flexWrap="wrap">
+                      <TextField
+                        select
+                        label="Component"
+                        value={conditional.componentId}
+                        onChange={(e) =>
+                          handleUpdateSizeConditional(size, 'componentId', e.target.value)
+                        }
+                        size="small"
+                        sx={{ minWidth: 200, flexGrow: 1 }}
+                      >
+                        {availableComponents.map((comp) => (
+                          <MenuItem key={comp.id} value={comp.id}>
+                            {comp.name} ({comp.sku})
+                          </MenuItem>
+                        ))}
+                      </TextField>
+
+                      <TextField
+                        label="Quantity"
+                        type="number"
+                        value={conditional.quantity}
+                        onChange={(e) => {
+                          const value = parseFloat(e.target.value) || 0;
+                          handleUpdateSizeConditional(size, 'quantity', value);
+                        }}
+                        size="small"
+                        sx={{ width: '100px' }}
+                        inputProps={{ min: 0, step: 0.1 }}
+                      />
+
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            checked={conditional.consumeOnComplete}
+                            onChange={(e) =>
+                              handleUpdateSizeConditional(
+                                size,
+                                'consumeOnComplete',
+                                e.target.checked
+                              )
+                            }
+                            size="small"
+                          />
+                        }
+                        label="Consume"
+                        sx={{ mr: 0 }}
+                      />
+                    </Box>
+                  )}
+                </Paper>
+              );
+            })}
+          </Stack>
+        )}
       </Paper>
-
-      {/* Formula Validation Summary */}
-      {formulaErrors.size > 0 && (
-        <Alert severity="error" sx={{ mt: 2 }}>
-          <Typography variant="body2">
-            <strong>Formula Errors:</strong> Please fix {formulaErrors.size} formula
-            error(s) above.
-          </Typography>
-        </Alert>
-      )}
     </Box>
   );
 };

@@ -149,6 +149,8 @@ export const UndoStepDialog: React.FC<UndoStepDialogProps> = ({
       fullWidth
       aria-labelledby="undo-step-dialog-title"
       aria-describedby="undo-step-dialog-description"
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
     >
       <DialogTitle id="undo-step-dialog-title">
         <div className="flex items-center gap-2">

@@ -126,7 +126,14 @@ export const PCBAssignmentDialog: React.FC<PCBAssignmentDialogProps> = ({
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      maxWidth="sm"
+      fullWidth
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <DialogTitle>Assign PCB to Strap</DialogTitle>
       <DialogContent>
         <Box component="form" sx={{ mt: 2 }}>

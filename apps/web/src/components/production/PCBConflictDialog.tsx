@@ -57,7 +57,14 @@ export const PCBConflictDialog: React.FC<PCBConflictDialogProps> = ({
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      maxWidth="sm"
+      fullWidth
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <DialogTitle>
         <Box display="flex" alignItems="center" gap={1}>
           <WarningAmberIcon color="warning" />

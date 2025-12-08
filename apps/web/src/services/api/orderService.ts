@@ -413,7 +413,7 @@ export const orderService = {
    * @returns Demand information grouped by workflow with shortfall calculations
    */
   async getUnmetDemand(): Promise<UnmetOrderDemand> {
-    const response = await apiClient.get<UnmetOrderDemand>('/orders/unmet-demand');
-    return response.data;
+    const response = await apiClient.get<{ data: UnmetOrderDemand }>('/orders/unmet-demand');
+    return response.data.data;
   },
 };

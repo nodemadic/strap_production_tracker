@@ -38,6 +38,7 @@ import {
 import { arrayMove } from '@dnd-kit/sortable';
 import { useWorkflowStore } from '@/stores/workflowStore';
 import { workflowService } from '@/services/api/workflowService';
+import { productLineService } from '@/services/api/productLineService';
 import { WorkflowCanvas } from '@/components/workflow/WorkflowCanvas';
 import { StepLibrary, StepType } from '@/components/workflow/StepLibrary';
 import { StepConfigPanel } from '@/components/workflow/StepConfigPanel';
@@ -49,6 +50,7 @@ import { useAutoSave } from '@/hooks/useAutoSave';
 import { useWorkflowValidation } from '@/hooks/useWorkflowValidation';
 import type { Workflow, WorkflowStep, StepType as SharedStepType } from '@shared/types/workflow';
 import { ProductLine, WorkflowStatus } from '@shared/types/workflow';
+import type { ProductLineResponse } from '@shared/types';
 
 /**
  * WorkflowBuilder - Main page for creating/editing workflows
@@ -79,6 +81,7 @@ export const WorkflowBuilder: React.FC = () => {
   const [selectedProductLineId, setSelectedProductLineId] = useState<string | undefined>(
     (currentWorkflow as any)?.productLineId
   );
+  const [selectedProductLine, setSelectedProductLine] = useState<ProductLineResponse | null>(null);
 
   // Story 5.5: Copy workflow dialog state
   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
@@ -126,6 +129,7 @@ export const WorkflowBuilder: React.FC = () => {
       // Load immediately without async delay
       loadWorkflow(newWorkflow);
       setSelectedProductLineId(undefined);
+      setSelectedProductLine(null);
       setLoading(false);
       setError(null);
     } else if (id) {
@@ -157,9 +161,16 @@ export const WorkflowBuilder: React.FC = () => {
         }));
       }
 
-      // Set product line from loaded workflow
+      // Set product line from loaded workflow and fetch full product line details
       if ((workflow as any).productLineId) {
         setSelectedProductLineId((workflow as any).productLineId);
+        // Fetch the product line to get available sizes
+        try {
+          const productLine = await productLineService.getProductLineById((workflow as any).productLineId);
+          setSelectedProductLine(productLine);
+        } catch (err) {
+          console.error('Failed to fetch product line:', err);
+        }
       }
 
       loadWorkflow(workflow);
@@ -629,8 +640,9 @@ export const WorkflowBuilder: React.FC = () => {
               </Typography>
               <ProductLineSelector
                 value={selectedProductLineId}
-                onChange={(productLineId) => {
+                onChange={(productLineId, productLine) => {
                   setSelectedProductLineId(productLineId);
+                  setSelectedProductLine(productLine);
                   useWorkflowStore.getState().markDirty();
                 }}
                 label="Product Line"
@@ -666,7 +678,14 @@ export const WorkflowBuilder: React.FC = () => {
 
             {/* Right: Configuration Panel */}
             <Grid item xs={4}>
-              <StepConfigPanel stepId={selectedStepId} />
+              <StepConfigPanel
+                stepId={selectedStepId}
+                availableSizes={
+                  selectedProductLine?.sizeOption === 'ONE_SIZE'
+                    ? []
+                    : selectedProductLine?.availableSizes || ['S', 'M', 'L']
+                }
+              />
             </Grid>
           </Grid>
 
