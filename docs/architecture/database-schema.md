@@ -1,345 +1,543 @@
 # Database Schema
 
-```sql
--- Enable UUID extension
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+> **Database:** SQLite (all environments)
+> **ORM:** Prisma 6.17+
+> **Migration:** Story 6.6 - Migrated from PostgreSQL to SQLite for serverless compatibility
 
--- User roles enum
-CREATE TYPE user_role AS ENUM ('Engineer', 'OrderManagement', 'Technician', 'Admin');
+## SQLite Considerations
 
--- Component category types
-CREATE TYPE component_category AS ENUM ('Enclosure', 'PCB', 'Fiber', 'Material', 'Other');
+SQLite differs from PostgreSQL in several ways that affect schema design:
 
--- PCB status enum
-CREATE TYPE pcb_status AS ENUM ('Unflashed', 'Flashed', 'Available', 'Assigned', 'InUse', 'Failed', 'Salvaged', 'Quarantined');
+| PostgreSQL Feature | SQLite Equivalent |
+|-------------------|-------------------|
+| `uuid_generate_v4()` | Application-generated UUIDs (`crypto.randomUUID()`) |
+| `ENUM` types | `TEXT` with application validation (Zod) |
+| Triggers | Prisma middleware / service layer |
+| Views | Cached service queries |
+| `FOR UPDATE` locking | Application-level optimistic locking |
+| `TIMESTAMPTZ` | `TEXT` (ISO 8601 format) |
 
--- PCB test status
-CREATE TYPE test_status AS ENUM ('Pending', 'Pass', 'Fail');
+## Prisma Schema
 
--- Strap status
-CREATE TYPE strap_status AS ENUM ('Queued', 'InProgress', 'Blocked', 'Testing', 'Complete', 'Scrapped');
+```prisma
+// prisma/schema.prisma
 
--- Strap priority
-CREATE TYPE strap_priority AS ENUM ('Low', 'Normal', 'High', 'Urgent');
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")  // file:./data/strap-db.sqlite (local) or file:/tmp/strap-db.sqlite (Lambda)
+}
 
--- Order status
-CREATE TYPE order_status AS ENUM ('Draft', 'Confirmed', 'InProduction', 'ReadyToShip', 'Shipped', 'Delivered', 'Cancelled');
+generator client {
+  provider = "prisma-client-js"
+}
 
--- Workflow status
-CREATE TYPE workflow_status AS ENUM ('Draft', 'Published', 'Archived');
+// ============================================
+// USER MANAGEMENT
+// ============================================
 
--- Adjustment types
-CREATE TYPE adjustment_type AS ENUM ('Increment', 'Decrement', 'Recount', 'Consumption');
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  name          String
+  passwordHash  String    @map("password_hash")
+  role          String    @default("Technician")  // Engineer, OrderManagement, Technician, Admin
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  lastLoginAt   DateTime? @map("last_login_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
--- Tracking mode for standing inventory
-CREATE TYPE tracking_mode AS ENUM ('TOTAL', 'PER_SIZE');
+  // Relations
+  createdComponents      Component[]           @relation("ComponentCreator")
+  flashedPcbs            Pcb[]                 @relation("PcbFlasher")
+  testedPcbs             Pcb[]                 @relation("PcbTester")
+  createdWorkflows       Workflow[]            @relation("WorkflowCreator")
+  createdStraps          Strap[]               @relation("StrapCreator")
+  assignedStraps         Strap[]               @relation("StrapAssignee")
+  createdOrders          Order[]               @relation("OrderCreator")
+  inventoryAdjustments   InventoryAdjustment[] @relation("AdjustmentPerformer")
+  compatibilityCreated   ComponentCompatibility[] @relation("CompatibilityCreator")
+  auditLogs              AuditLog[]            @relation("AuditUser")
+  standingAdjustments    StandingInventoryAdjustment[] @relation("StandingAdjuster")
 
--- Users table
-CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    email VARCHAR(255) UNIQUE NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    role user_role NOT NULL DEFAULT 'Technician',
-    is_active BOOLEAN DEFAULT true,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    last_login_at TIMESTAMPTZ,
-    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
 
-CREATE INDEX idx_users_email ON users(email);
-CREATE INDEX idx_users_role ON users(role) WHERE is_active = true;
+// ============================================
+// COMPONENT & INVENTORY
+// ============================================
 
--- Components table
-CREATE TABLE components (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    sku VARCHAR(100) UNIQUE NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    category component_category NOT NULL,
-    sub_category VARCHAR(100),
-    unit_of_measure VARCHAR(50) NOT NULL DEFAULT 'ea',
-    current_stock DECIMAL(10,2) NOT NULL DEFAULT 0,
-    reorder_threshold DECIMAL(10,2) NOT NULL DEFAULT 0,
-    compatibility_rules JSONB DEFAULT '{}',
-    metadata JSONB DEFAULT '{}',
-    is_active BOOLEAN DEFAULT true,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    created_by UUID REFERENCES users(id),
-    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
+model Component {
+  id               String    @id @default(uuid())
+  sku              String    @unique
+  name             String
+  category         String    // Enclosure, PCB, Fiber, Material, Other
+  subCategory      String?   @map("sub_category")
+  unitOfMeasure    String    @default("ea") @map("unit_of_measure")
+  currentStock     Float     @default(0) @map("current_stock")
+  reorderThreshold Float     @default(0) @map("reorder_threshold")
+  compatibilityRules String  @default("{}") @map("compatibility_rules")  // JSON string
+  metadata         String    @default("{}") // JSON string
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  createdById      String?   @map("created_by")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
-CREATE INDEX idx_components_sku ON components(sku);
-CREATE INDEX idx_components_category ON components(category) WHERE is_active = true;
-CREATE INDEX idx_components_low_stock ON components(current_stock, reorder_threshold)
-    WHERE is_active = true AND current_stock <= reorder_threshold;
+  // Relations
+  createdBy              User?                    @relation("ComponentCreator", fields: [createdById], references: [id])
+  pcbs                   Pcb[]
+  adjustments            InventoryAdjustment[]
+  compatibilityAsA       ComponentCompatibility[] @relation("CompatibilityComponentA")
+  compatibilityAsB       ComponentCompatibility[] @relation("CompatibilityComponentB")
 
--- PCBs table (special component type with lifecycle)
-CREATE TABLE pcbs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    serial_number CHAR(6) UNIQUE NOT NULL CHECK (serial_number ~ '^[0-9]{6}$'),
-    component_id UUID NOT NULL REFERENCES components(id),
-    status pcb_status NOT NULL DEFAULT 'Unflashed',
-    firmware_version VARCHAR(50),
-    test_status test_status,
-    test_results JSONB DEFAULT '{}',
-    current_strap_id UUID,
-    quarantine_reason TEXT,
-    history JSONB DEFAULT '[]',
-    flashed_at TIMESTAMPTZ,
-    flashed_by UUID REFERENCES users(id),
-    tested_at TIMESTAMPTZ,
-    tested_by UUID REFERENCES users(id),
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
+  @@index([sku])
+  @@index([category])
+  @@map("components")
+}
 
-CREATE INDEX idx_pcbs_serial ON pcbs(serial_number);
-CREATE INDEX idx_pcbs_status ON pcbs(status);
-CREATE INDEX idx_pcbs_available ON pcbs(status)
-    WHERE status IN ('Available', 'Salvaged');
-CREATE INDEX idx_pcbs_strap ON pcbs(current_strap_id)
-    WHERE current_strap_id IS NOT NULL;
+model Pcb {
+  id               String    @id @default(uuid())
+  serialNumber     String    @unique @map("serial_number")  // 6-digit, zero-padded
+  componentId      String    @map("component_id")
+  status           String    @default("Unflashed")  // Unflashed, Flashed, Available, Assigned, InUse, Failed, Salvaged, Quarantined
+  firmwareVersion  String?   @map("firmware_version")
+  testStatus       String?   @map("test_status")  // Pending, Pass, Fail
+  testResults      String    @default("{}") @map("test_results")  // JSON string
+  currentStrapId   String?   @map("current_strap_id")
+  quarantineReason String?   @map("quarantine_reason")
+  history          String    @default("[]")  // JSON array string
+  flashedAt        DateTime? @map("flashed_at")
+  flashedById      String?   @map("flashed_by")
+  testedAt         DateTime? @map("tested_at")
+  testedById       String?   @map("tested_by")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
--- Workflows table
-CREATE TABLE workflows (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name VARCHAR(255) NOT NULL,
-    version INTEGER NOT NULL DEFAULT 1,
-    product_line VARCHAR(100) NOT NULL,
-    description TEXT,
-    steps JSONB NOT NULL,
-    status workflow_status NOT NULL DEFAULT 'Draft',
-    size_configuration JSONB, -- Configuration for size options
-    is_active BOOLEAN DEFAULT true,
-    is_default BOOLEAN DEFAULT false,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    created_by UUID REFERENCES users(id),
-    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE(name, version)
-);
+  // Relations
+  component        Component @relation(fields: [componentId], references: [id])
+  flashedBy        User?     @relation("PcbFlasher", fields: [flashedById], references: [id])
+  testedBy         User?     @relation("PcbTester", fields: [testedById], references: [id])
+  straps           Strap[]
 
-CREATE INDEX idx_workflows_active ON workflows(product_line) WHERE is_active = true;
-CREATE INDEX idx_workflows_default ON workflows(product_line) WHERE is_default = true;
+  @@index([serialNumber])
+  @@index([status])
+  @@index([currentStrapId])
+  @@map("pcbs")
+}
 
--- Straps table
-CREATE TABLE straps (
-    uid VARCHAR(50) PRIMARY KEY,
-    workflow_id UUID NOT NULL REFERENCES workflows(id),
-    workflow_version INTEGER NOT NULL,
-    workflow_snapshot JSONB NOT NULL,
-    current_step_index INTEGER NOT NULL DEFAULT 0,
-    status strap_status NOT NULL DEFAULT 'Queued',
-    priority strap_priority NOT NULL DEFAULT 'Normal',
-    size VARCHAR(10), -- Size field for S, M, L, XL, etc.
-    components JSONB NOT NULL DEFAULT '[]',
-    pcb_id UUID REFERENCES pcbs(id),
-    order_id UUID,
-    production_notes TEXT,
-    step_history JSONB DEFAULT '[]',
-    scrap_reason TEXT,
-    started_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    completed_at TIMESTAMPTZ,
-    scrapped_at TIMESTAMPTZ,
-    created_by UUID REFERENCES users(id),
-    assigned_to UUID REFERENCES users(id),
-    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
+model InventoryAdjustment {
+  id               String   @id @default(uuid())
+  componentId      String   @map("component_id")
+  adjustmentType   String   @map("adjustment_type")  // Increment, Decrement, Recount, Consumption
+  previousQuantity Float    @map("previous_quantity")
+  newQuantity      Float    @map("new_quantity")
+  quantityChange   Float    @map("quantity_change")
+  reason           String
+  relatedStrapId   String?  @map("related_strap_id")
+  performedAt      DateTime @default(now()) @map("performed_at")
+  performedById    String?  @map("performed_by")
 
-CREATE INDEX idx_straps_status ON straps(status);
-CREATE INDEX idx_straps_workflow ON straps(workflow_id);
-CREATE INDEX idx_straps_order ON straps(order_id) WHERE order_id IS NOT NULL;
-CREATE INDEX idx_straps_pcb ON straps(pcb_id) WHERE pcb_id IS NOT NULL;
-CREATE INDEX idx_straps_priority ON straps(priority, started_at)
-    WHERE status IN ('Queued', 'InProgress');
+  // Relations
+  component        Component @relation(fields: [componentId], references: [id])
+  performedBy      User?     @relation("AdjustmentPerformer", fields: [performedById], references: [id])
+  relatedStrap     Strap?    @relation(fields: [relatedStrapId], references: [uid])
 
--- Orders table
-CREATE TABLE orders (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    order_number VARCHAR(50) UNIQUE NOT NULL,
-    customer JSONB NOT NULL,
-    items JSONB NOT NULL,
-    status order_status NOT NULL DEFAULT 'Draft',
-    requested_delivery DATE NOT NULL,
-    estimated_delivery DATE,
-    allocated_straps TEXT[],
-    shipping_info JSONB,
-    notes TEXT,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    created_by UUID REFERENCES users(id),
-    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
+  @@index([componentId])
+  @@index([performedAt])
+  @@index([relatedStrapId])
+  @@map("inventory_adjustments")
+}
 
-CREATE INDEX idx_orders_number ON orders(order_number);
-CREATE INDEX idx_orders_status ON orders(status);
-CREATE INDEX idx_orders_delivery ON orders(requested_delivery);
+model ComponentCompatibility {
+  id            String   @id @default(uuid())
+  componentAId  String   @map("component_a_id")
+  componentBId  String   @map("component_b_id")
+  isCompatible  Boolean  @default(false) @map("is_compatible")
+  notes         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  createdById   String?  @map("created_by")
 
--- Inventory adjustments table (audit trail)
-CREATE TABLE inventory_adjustments (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    component_id UUID NOT NULL REFERENCES components(id),
-    adjustment_type adjustment_type NOT NULL,
-    previous_quantity DECIMAL(10,2) NOT NULL,
-    new_quantity DECIMAL(10,2) NOT NULL,
-    quantity_change DECIMAL(10,2) NOT NULL,
-    reason TEXT NOT NULL,
-    related_strap_id VARCHAR(50) REFERENCES straps(uid),
-    performed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    performed_by UUID REFERENCES users(id)
-);
+  // Relations
+  componentA    Component @relation("CompatibilityComponentA", fields: [componentAId], references: [id])
+  componentB    Component @relation("CompatibilityComponentB", fields: [componentBId], references: [id])
+  createdBy     User?     @relation("CompatibilityCreator", fields: [createdById], references: [id])
 
-CREATE INDEX idx_adjustments_component ON inventory_adjustments(component_id);
-CREATE INDEX idx_adjustments_date ON inventory_adjustments(performed_at);
-CREATE INDEX idx_adjustments_strap ON inventory_adjustments(related_strap_id)
-    WHERE related_strap_id IS NOT NULL;
+  @@unique([componentAId, componentBId])
+  @@index([componentAId, componentBId])
+  @@map("component_compatibility")
+}
 
--- Component compatibility matrix (normalized for queries)
-CREATE TABLE component_compatibility (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    component_a_id UUID NOT NULL REFERENCES components(id),
-    component_b_id UUID NOT NULL REFERENCES components(id),
-    is_compatible BOOLEAN NOT NULL DEFAULT false,
-    notes TEXT,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    created_by UUID REFERENCES users(id),
-    UNIQUE(component_a_id, component_b_id)
-);
+// ============================================
+// WORKFLOW
+// ============================================
 
-CREATE INDEX idx_compatibility_lookup ON component_compatibility(component_a_id, component_b_id);
+model Workflow {
+  id                 String    @id @default(uuid())
+  name               String
+  version            Int       @default(1)
+  productLine        String    @map("product_line")
+  description        String?
+  steps              String    // JSON string - array of workflow steps
+  status             String    @default("Draft")  // Draft, Published, Archived
+  sizeConfiguration  String?   @map("size_configuration")  // JSON string
+  isActive           Boolean   @default(true) @map("is_active")
+  isDefault          Boolean   @default(false) @map("is_default")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  createdById        String?   @map("created_by")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
 
--- Audit log table (for critical operations)
-CREATE TABLE audit_logs (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    entity_type VARCHAR(50) NOT NULL,
-    entity_id VARCHAR(100) NOT NULL,
-    action VARCHAR(50) NOT NULL,
-    changes JSONB,
-    user_id UUID REFERENCES users(id),
-    ip_address INET,
-    user_agent TEXT,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
-);
+  // Relations
+  createdBy          User?     @relation("WorkflowCreator", fields: [createdById], references: [id])
+  straps             Strap[]
 
-CREATE INDEX idx_audit_entity ON audit_logs(entity_type, entity_id);
-CREATE INDEX idx_audit_user ON audit_logs(user_id);
-CREATE INDEX idx_audit_date ON audit_logs(created_at);
+  @@unique([name, version])
+  @@index([productLine])
+  @@map("workflows")
+}
 
--- Helper functions and triggers
-CREATE OR REPLACE FUNCTION update_updated_at()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = CURRENT_TIMESTAMP;
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
+// ============================================
+// PRODUCTION (STRAPS)
+// ============================================
 
--- Apply updated_at triggers to all tables
-CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+model Strap {
+  uid               String    @id  // Format: PRODUCT-YYYY-NNNN (e.g., RESP-2024-0001)
+  workflowId        String    @map("workflow_id")
+  workflowVersion   Int       @map("workflow_version")
+  workflowSnapshot  String    @map("workflow_snapshot")  // JSON string
+  currentStepIndex  Int       @default(0) @map("current_step_index")
+  status            String    @default("Queued")  // Queued, InProgress, Blocked, Testing, Complete, Scrapped
+  priority          String    @default("Normal")  // Low, Normal, High, Urgent
+  size              String?   // S, M, L, XL, etc.
+  components        String    @default("[]")  // JSON array string
+  pcbId             String?   @map("pcb_id")
+  orderId           String?   @map("order_id")
+  productionNotes   String?   @map("production_notes")
+  stepHistory       String    @default("[]") @map("step_history")  // JSON array string
+  scrapReason       String?   @map("scrap_reason")
+  startedAt         DateTime  @default(now()) @map("started_at")
+  completedAt       DateTime? @map("completed_at")
+  scrappedAt        DateTime? @map("scrapped_at")
+  createdById       String?   @map("created_by")
+  assignedToId      String?   @map("assigned_to")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
 
-CREATE TRIGGER update_components_updated_at BEFORE UPDATE ON components
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  // Relations
+  workflow          Workflow  @relation(fields: [workflowId], references: [id])
+  pcb               Pcb?      @relation(fields: [pcbId], references: [id])
+  order             Order?    @relation(fields: [orderId], references: [id])
+  createdBy         User?     @relation("StrapCreator", fields: [createdById], references: [id])
+  assignedTo        User?     @relation("StrapAssignee", fields: [assignedToId], references: [id])
+  inventoryAdjustments InventoryAdjustment[]
 
-CREATE TRIGGER update_pcbs_updated_at BEFORE UPDATE ON pcbs
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  @@index([status])
+  @@index([workflowId])
+  @@index([orderId])
+  @@index([pcbId])
+  @@index([priority, startedAt])
+  @@map("straps")
+}
 
-CREATE TRIGGER update_workflows_updated_at BEFORE UPDATE ON workflows
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+// ============================================
+// ORDERS
+// ============================================
 
-CREATE TRIGGER update_straps_updated_at BEFORE UPDATE ON straps
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+model Order {
+  id                String    @id @default(uuid())
+  orderNumber       String    @unique @map("order_number")
+  customer          String    // JSON string
+  items             String    // JSON string
+  status            String    @default("Draft")  // Draft, Confirmed, InProduction, ReadyToShip, Shipped, Delivered, Cancelled
+  requestedDelivery DateTime  @map("requested_delivery")
+  estimatedDelivery DateTime? @map("estimated_delivery")
+  allocatedStraps   String    @default("[]") @map("allocated_straps")  // JSON array of strap UIDs
+  shippingInfo      String?   @map("shipping_info")  // JSON string
+  notes             String?
+  createdAt         DateTime  @default(now()) @map("created_at")
+  createdById       String?   @map("created_by")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
 
-CREATE TRIGGER update_orders_updated_at BEFORE UPDATE ON orders
-    FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  // Relations
+  createdBy         User?     @relation("OrderCreator", fields: [createdById], references: [id])
+  straps            Strap[]
 
--- Function to get next PCB serial number
-CREATE OR REPLACE FUNCTION get_next_pcb_serial()
-RETURNS CHAR(6) AS $$
-DECLARE
-    max_serial CHAR(6);
-    next_number INTEGER;
-BEGIN
-    SELECT serial_number INTO max_serial
-    FROM pcbs
-    ORDER BY serial_number DESC
-    LIMIT 1;
+  @@index([orderNumber])
+  @@index([status])
+  @@index([requestedDelivery])
+  @@map("orders")
+}
 
-    IF max_serial IS NULL THEN
-        RETURN '000001';
-    END IF;
+// ============================================
+// STANDING INVENTORY
+// ============================================
 
-    next_number := CAST(max_serial AS INTEGER) + 1;
-    RETURN LPAD(next_number::TEXT, 6, '0');
-END;
-$$ LANGUAGE plpgsql;
+model StandingInventory {
+  id            String    @id @default(uuid())
+  productLine   String    @map("product_line")
+  targetCount   Int       @map("target_count")
+  currentCount  Int       @default(0) @map("current_count")
+  trackingMode  String    @map("tracking_mode")  // TOTAL, PER_SIZE
+  size          String?   // S, M, L, XL - required if trackingMode=PER_SIZE
+  isActive      Boolean   @default(true) @map("is_active")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
 
--- Views for common queries
-CREATE VIEW low_stock_components AS
-SELECT
-    c.*,
-    (c.current_stock - c.reorder_threshold) as stock_variance
-FROM components c
-WHERE c.is_active = true
-    AND c.current_stock <= c.reorder_threshold
-ORDER BY stock_variance ASC;
+  // Relations
+  adjustments   StandingInventoryAdjustment[]
 
-CREATE VIEW available_pcbs AS
-SELECT
-    p.*,
-    c.name as component_name,
-    c.sku as component_sku
-FROM pcbs p
-JOIN components c ON p.component_id = c.id
-WHERE p.status IN ('Available', 'Salvaged')
-    AND p.test_status = 'Pass'
-ORDER BY p.serial_number;
+  @@unique([productLine, size])
+  @@index([productLine, isActive])
+  @@map("standing_inventory")
+}
 
-CREATE VIEW active_production AS
-SELECT
-    s.*,
-    w.name as workflow_name,
-    w.product_line,
-    u.name as assigned_to_name,
-    o.order_number
-FROM straps s
-JOIN workflows w ON s.workflow_id = w.id
-LEFT JOIN users u ON s.assigned_to = u.id
-LEFT JOIN orders o ON s.order_id = o.id
-WHERE s.status IN ('Queued', 'InProgress', 'Blocked', 'Testing')
-ORDER BY s.priority DESC, s.started_at ASC;
+model StandingInventoryAdjustment {
+  id            String   @id @default(uuid())
+  inventoryId   String   @map("inventory_id")
+  previousCount Int      @map("previous_count")
+  newCount      Int      @map("new_count")
+  adjustedById  String   @map("adjusted_by")
+  adjustedAt    DateTime @default(now()) @map("adjusted_at")
+  reason        String?
 
--- Standing Inventory table for tracking target vs actual inventory levels
-CREATE TABLE standing_inventory (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    product_line VARCHAR(255) NOT NULL,
-    target_count INTEGER NOT NULL,
-    current_count INTEGER DEFAULT 0,
-    tracking_mode tracking_mode NOT NULL, -- TOTAL or PER_SIZE
-    size VARCHAR(10), -- S, M, L, XL - required if tracking_mode=PER_SIZE
-    is_active BOOLEAN DEFAULT true,
-    created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  // Relations
+  inventory     StandingInventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  adjustedBy    User              @relation("StandingAdjuster", fields: [adjustedById], references: [id])
 
-    UNIQUE(product_line, size),
-    CHECK ((tracking_mode = 'PER_SIZE' AND size IS NOT NULL) OR
-           (tracking_mode = 'TOTAL' AND size IS NULL))
-);
+  @@index([inventoryId])
+  @@index([adjustedAt])
+  @@map("standing_inventory_adjustments")
+}
 
-CREATE INDEX idx_standing_inventory_product ON standing_inventory(product_line, is_active);
+// ============================================
+// AUDIT LOG
+// ============================================
 
--- Standing Inventory Adjustments for audit trail
-CREATE TABLE standing_inventory_adjustments (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    inventory_id UUID NOT NULL REFERENCES standing_inventory(id) ON DELETE CASCADE,
-    previous_count INTEGER NOT NULL,
-    new_count INTEGER NOT NULL,
-    adjusted_by UUID NOT NULL REFERENCES users(id),
-    adjusted_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
-    reason TEXT,
+model AuditLog {
+  id          String   @id @default(uuid())
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  action      String
+  changes     String?  // JSON string
+  userId      String?  @map("user_id")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
 
-    FOREIGN KEY (inventory_id) REFERENCES standing_inventory(id) ON DELETE CASCADE,
-    FOREIGN KEY (adjusted_by) REFERENCES users(id)
-);
+  // Relations
+  user        User?    @relation("AuditUser", fields: [userId], references: [id])
 
-CREATE INDEX idx_standing_inventory_adjustments_inventory ON standing_inventory_adjustments(inventory_id);
-CREATE INDEX idx_standing_inventory_adjustments_date ON standing_inventory_adjustments(adjusted_at);
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+```
+
+## Application-Layer Logic (Replaces PostgreSQL Features)
+
+### UUID Generation
+
+```typescript
+// services/helpers/uuid.helper.ts
+import { randomUUID } from 'crypto';
+
+export function generateUUID(): string {
+  return randomUUID();
+}
+```
+
+### Next PCB Serial Number
+
+```typescript
+// services/pcb.service.ts
+export async function getNextPcbSerial(): Promise<string> {
+  const maxPcb = await prisma.pcb.findFirst({
+    orderBy: { serialNumber: 'desc' },
+    select: { serialNumber: true }
+  });
+
+  if (!maxPcb) {
+    return '000001';
+  }
+
+  const nextNumber = parseInt(maxPcb.serialNumber, 10) + 1;
+  return nextNumber.toString().padStart(6, '0');
+}
+```
+
+### Updated At Middleware
+
+```typescript
+// prisma/middleware.ts
+import { Prisma } from '@prisma/client';
+
+// Note: Prisma handles @updatedAt automatically, but for custom logic:
+export function updatedAtMiddleware(): Prisma.Middleware {
+  return async (params, next) => {
+    if (params.action === 'update' || params.action === 'updateMany') {
+      params.args.data = {
+        ...params.args.data,
+        updatedAt: new Date()
+      };
+    }
+    return next(params);
+  };
+}
+```
+
+### Cached Queries (Replaces Views)
+
+```typescript
+// services/component.service.ts
+
+// Replaces: CREATE VIEW low_stock_components
+export async function getLowStockComponents() {
+  return prisma.component.findMany({
+    where: {
+      isActive: true,
+      currentStock: { lte: prisma.component.fields.reorderThreshold }
+    },
+    orderBy: {
+      currentStock: 'asc'
+    }
+  });
+}
+
+// Replaces: CREATE VIEW available_pcbs
+export async function getAvailablePcbs() {
+  return prisma.pcb.findMany({
+    where: {
+      status: { in: ['Available', 'Salvaged'] },
+      testStatus: 'Pass'
+    },
+    include: {
+      component: {
+        select: { name: true, sku: true }
+      }
+    },
+    orderBy: { serialNumber: 'asc' }
+  });
+}
+
+// Replaces: CREATE VIEW active_production
+export async function getActiveProduction() {
+  return prisma.strap.findMany({
+    where: {
+      status: { in: ['Queued', 'InProgress', 'Blocked', 'Testing'] }
+    },
+    include: {
+      workflow: {
+        select: { name: true, productLine: true }
+      },
+      assignedTo: {
+        select: { name: true }
+      },
+      order: {
+        select: { orderNumber: true }
+      }
+    },
+    orderBy: [
+      { priority: 'desc' },
+      { startedAt: 'asc' }
+    ]
+  });
+}
+```
+
+## Enum Validation (Application Layer)
+
+```typescript
+// schemas/enums.ts
+import { z } from 'zod';
+
+export const UserRole = z.enum(['Engineer', 'OrderManagement', 'Technician', 'Admin']);
+export const ComponentCategory = z.enum(['Enclosure', 'PCB', 'Fiber', 'Material', 'Other']);
+export const PcbStatus = z.enum(['Unflashed', 'Flashed', 'Available', 'Assigned', 'InUse', 'Failed', 'Salvaged', 'Quarantined']);
+export const TestStatus = z.enum(['Pending', 'Pass', 'Fail']);
+export const StrapStatus = z.enum(['Queued', 'InProgress', 'Blocked', 'Testing', 'Complete', 'Scrapped']);
+export const StrapPriority = z.enum(['Low', 'Normal', 'High', 'Urgent']);
+export const OrderStatus = z.enum(['Draft', 'Confirmed', 'InProduction', 'ReadyToShip', 'Shipped', 'Delivered', 'Cancelled']);
+export const WorkflowStatus = z.enum(['Draft', 'Published', 'Archived']);
+export const AdjustmentType = z.enum(['Increment', 'Decrement', 'Recount', 'Consumption']);
+export const TrackingMode = z.enum(['TOTAL', 'PER_SIZE']);
+
+// Type exports
+export type UserRole = z.infer<typeof UserRole>;
+export type ComponentCategory = z.infer<typeof ComponentCategory>;
+export type PcbStatus = z.infer<typeof PcbStatus>;
+export type TestStatus = z.infer<typeof TestStatus>;
+export type StrapStatus = z.infer<typeof StrapStatus>;
+export type StrapPriority = z.infer<typeof StrapPriority>;
+export type OrderStatus = z.infer<typeof OrderStatus>;
+export type WorkflowStatus = z.infer<typeof WorkflowStatus>;
+export type AdjustmentType = z.infer<typeof AdjustmentType>;
+export type TrackingMode = z.infer<typeof TrackingMode>;
+```
+
+## Optimistic Locking (Replaces FOR UPDATE)
+
+```typescript
+// services/helpers/optimistic-lock.helper.ts
+
+interface OptimisticLockOptions {
+  maxRetries?: number;
+  retryDelay?: number;
+}
+
+export async function withOptimisticLock<T>(
+  getRecord: () => Promise<{ updatedAt: Date } & T>,
+  updateRecord: (record: T) => Promise<T>,
+  options: OptimisticLockOptions = {}
+): Promise<T> {
+  const { maxRetries = 3, retryDelay = 100 } = options;
+
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    const record = await getRecord();
+    const originalUpdatedAt = record.updatedAt;
+
+    try {
+      // Attempt update with version check
+      const updated = await updateRecord(record);
+      return updated;
+    } catch (error) {
+      // Check if it's a concurrent modification
+      const currentRecord = await getRecord();
+      if (currentRecord.updatedAt.getTime() !== originalUpdatedAt.getTime()) {
+        // Record was modified, retry
+        await new Promise(resolve => setTimeout(resolve, retryDelay));
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw new Error('Optimistic lock failed after max retries');
+}
+```
+
+## Migration Notes
+
+### From PostgreSQL to SQLite
+
+1. **JSON Fields:** SQLite stores JSON as TEXT. Use `JSON.parse()` and `JSON.stringify()` in application code.
+
+2. **Decimal Precision:** SQLite uses `REAL` for floats. For precise decimals, consider storing as integers (cents instead of dollars).
+
+3. **Date/Time:** SQLite stores dates as TEXT (ISO 8601). Prisma handles conversion automatically.
+
+4. **Case Sensitivity:** SQLite `LIKE` is case-insensitive by default. Use `GLOB` for case-sensitive matching.
+
+5. **Concurrent Writes:** SQLite supports only one writer at a time. The CQRS pattern with SQS FIFO queue ensures serialized writes.
+
+### Running Migrations
+
+```bash
+# Generate migration
+npx prisma migrate dev --name <migration-name>
+
+# Apply migrations
+npx prisma migrate deploy
+
+# Generate Prisma client
+npx prisma generate
 ```

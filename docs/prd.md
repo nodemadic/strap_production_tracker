@@ -22,6 +22,8 @@ The Strap Production Tracker addresses critical challenges in fiber optic sensor
 |------|---------|-------------|--------|
 | 2025-10-16 | 1.0 | Initial PRD creation from Project Brief | John (PM Agent) |
 | 2025-11-29 | 1.1 | Epic 5 restructure: removed 5.4 (Inline Editing) and 5.5 (Order Fulfillment); added 5.4 (Product Line Management), 5.5 (Workflow Versioning), 5.6 (Kanban Enhancements), 5.7 (Engineer Sign-Out); added FR21-FR28 for new features; updated FR17-19 for component names and auto-generated SKUs | John (PM Agent) |
+| 2025-12-07 | 1.2 | Epic 6 rewrite: Updated to reflect SQLite on S3 with CQRS pattern (replacing Neon.tech PostgreSQL); Added Story 6.5 (Serverless Infrastructure) and Story 6.6 (Full Environment Parity); Removed references to ECS Fargate, RDS, Redis; Updated tech stack for serverless architecture | Winston (Architect Agent) |
+| 2025-12-07 | 1.2.1 | PM Review: Updated Technical Assumptions section for SQLite/CQRS/SST Ion architecture; Fixed Epic 6 story numbering (6.3-6.8); Added implementation status markers to completed stories; Clean cut from PostgreSQL confirmed (no backward compatibility) | John (PM Agent) |
 
 ## Requirements
 
@@ -119,62 +121,66 @@ Single repository containing frontend, backend, and infrastructure code. This si
 
 **Development Environment:**
 - **Docker-first development** - All dependencies contained in Docker, zero local installations required
-- Docker Compose for multi-service orchestration (database, backend, frontend, Redis)
+- Docker Compose for lightweight orchestration (API and Web containers only)
+- SQLite database file mounted as Docker volume for persistence
 - Hot-reload support within containers for development efficiency
-- Consistent environment across all developers and CI/CD
+- **Full environment parity** - Local development mirrors AWS architecture exactly (CQRS pattern, WebSocket adapters)
 
 **Frontend Stack:**
 - React with TypeScript for type safety and developer experience
-- React Beautiful DnD or similar for drag-and-drop functionality
-- Material-UI or Ant Design component library for consistent UI
-- React Query for API state management
-- WebSocket connection for real-time kanban updates
-- All served from Docker container with Node.js base image
+- @dnd-kit for drag-and-drop functionality (kanban board, workflow builder)
+- Material-UI (MUI) component library for consistent industrial UI
+- TanStack Query for API state management with optimistic updates
+- WebSocket connection for real-time kanban updates (native WebSocket locally, API Gateway WebSocket in AWS)
+- Vite for fast HMR and ESM-native bundling
 
 **Backend Stack:**
 - Node.js with Express and TypeScript for consistency with frontend
+- **CQRS pattern** - Separate read/write paths with FIFO queue for write serialization
 - **Mobile-optimized RESTful API** with pagination, field filtering, and response compression
 - OpenAPI/Swagger documentation for API contracts (supports mobile team collaboration)
-- PostgreSQL on AWS RDS for relational data and JSONB for flexible schemas
-- Bull/BullMQ for job queue management (test script execution)
-- WebSocket server (Socket.io) with mobile-friendly event structure
-- All services containerized with appropriate health checks
+- SQLite on S3 for portable serverless database (single-file, zero-config)
+- SQS FIFO queue for write serialization with single-writer constraint
+- API Gateway WebSocket with DynamoDB for connection management
+- Prisma ORM with SQLite provider for type-safe queries
 
 **API Design for Mobile Readiness:**
 - Stateless authentication (JWT) compatible with mobile apps
 - Granular endpoints avoiding over-fetching (important for mobile data usage)
 - Consistent error responses and status codes
-- Offline-capable data sync endpoints (for future mobile offline mode)
+- **202 Accepted pattern** for write operations (CQRS eventual consistency)
 - Push notification webhook structure (for future mobile alerts)
 - Response caching headers for mobile performance
 - File upload endpoints supporting chunked uploads (mobile-friendly)
 
 **Infrastructure & Deployment:**
-- AWS-native deployment using CDK for infrastructure as code
-- Docker containers for all services (local and production consistency)
-- GitHub Actions for CI/CD pipeline with Docker build/push
-- AWS ECS Fargate for serverless container hosting (cost-effective for low volume)
-- AWS RDS PostgreSQL with automatic backups
-- AWS S3 for file storage with presigned URLs (mobile-compatible)
-- CloudWatch for logging and monitoring
-- AWS API Gateway for future mobile API versioning
+- AWS-native deployment using **SST Ion** (Pulumi-based) for infrastructure as code
+- **AWS Lambda** for serverless compute (Reader and Writer functions)
+- **API Gateway HTTP v2** for REST endpoints with Lambda integration
+- **API Gateway WebSocket** for real-time connections
+- **S3** for SQLite database storage with versioning for point-in-time recovery
+- **DynamoDB** for WebSocket connection management with TTL
+- **SQS FIFO** for write queue with dead-letter queue
+- GitHub Actions for CI/CD pipeline
+- CloudFront + S3 for frontend static hosting
+- CloudWatch for logging, metrics, and alarms
 
 **Development & Security:**
 - Environment-based configuration via Docker environment variables
-- JWT-based authentication ready for mobile app integration
+- **MockAuthProvider** for local and AWS dev environments (any credentials accepted)
+- **CognitoAuthProvider** for AWS prod environment (real authentication)
 - CORS configuration supporting future mobile domains
 - Role-based access control (RBAC) middleware
-- Database migrations using TypeORM or Prisma (run in containers)
+- Prisma migrations for SQLite schema management
 - API rate limiting with device-aware limits (mobile vs web)
 - HTTPS enforced in production with certificate management
 
 **Docker Configuration:**
-- Multi-stage Dockerfiles for optimized production images
+- Lightweight Docker Compose (web + api containers only, no database containers)
+- SQLite data volume for database persistence across restarts
 - Development containers with mounted volumes for code changes
-- Database seed scripts in containers for consistent test data
-- Container registry (ECR) for production image storage
+- Database seed scripts for consistent test data
 - Docker health checks for all services
-- Resource limits defined to simulate production constraints
 
 ## Epic List
 
@@ -194,7 +200,7 @@ Build the visual production board where straps progress through workflow steps v
 Implement order entry, allocation, fulfillment tracking, and the advanced search/filter system for finding straps by component combinations with inline editing capabilities.
 
 **Epic 6: Serverless Deployment & Operations**
-Deploy the application as a serverless-first architecture using AWS Lambda, API Gateway, and Neon.tech (serverless PostgreSQL), with automated CI/CD, monitoring, and zero-maintenance operations.
+Deploy the application as a serverless CQRS architecture using AWS Lambda, API Gateway, SQLite on S3, and SST Ion, with full environment parity between local development and AWS. The architecture uses a FIFO queue pattern for write serialization, WebSocket via API Gateway for real-time updates, and DynamoDB for connection management.
 
 ## Epic 1: Foundation & Core Infrastructure
 
@@ -638,56 +644,78 @@ so that I can borrow products temporarily while maintaining accurate inventory a
 
 ## Epic 6: Serverless Deployment & Operations
 
-**Goal:** Deploy the Strap Production Tracker as a serverless-first application aligned with company standards, eliminating server management while maintaining performance, reliability, and cost efficiency. The architecture uses AWS Lambda for compute, API Gateway for routing, Neon.tech for serverless PostgreSQL, and S3/CloudFront for static hosting.
+**Goal:** Deploy the Strap Production Tracker as a serverless CQRS architecture with full environment parity across Local Docker, AWS Dev, and AWS Prod. The architecture uses SQLite on S3, SQS FIFO for write serialization, API Gateway WebSocket with DynamoDB for real-time updates, and SST Ion for infrastructure management. Local development mirrors AWS architecture for consistent development experience.
 
-### Story 6.1: Serverless Infrastructure Setup
-
-As a developer,
-I want the application deployed as serverless infrastructure,
-so that we have zero server maintenance and automatic scaling.
-
-**Acceptance Criteria:**
-1. SST (Serverless Stack) project configured with TypeScript
-2. API Gateway HTTP API routes all requests to Lambda functions
-3. Lambda function wraps existing Express app via serverless-http
-4. Neon.tech PostgreSQL database provisioned with connection pooling
-5. S3 bucket configured for frontend static hosting
-6. CloudFront distribution with SSL certificate
-7. Secrets stored in AWS SSM Parameter Store (DATABASE_URL, JWT_SECRET)
-8. Infrastructure deploys with single `npx sst deploy` command
-
-### Story 6.2: Database Migration to Serverless
-
-As a developer,
-I want the database running on serverless PostgreSQL,
-so that we have automatic scaling and zero database maintenance.
-
-**Acceptance Criteria:**
-1. Neon.tech project created with production database
-2. Prisma schema compatible with Neon (no changes required)
-3. Connection pooling configured for Lambda environment
-4. Prisma client singleton pattern prevents connection exhaustion
-5. Database migrations run via CI/CD pipeline
-6. Development branch created for staging/testing
-7. Point-in-time recovery enabled for disaster recovery
-
-### Story 6.3: CI/CD Pipeline
+### Story 6.3: CI/CD Pipeline (Implemented)
 
 As a developer,
 I want automated deployments on git push,
 so that we can deploy confidently without manual steps.
 
 **Acceptance Criteria:**
-1. GitHub Actions workflow triggers on push to main
+1. GitHub Actions workflow triggers on push to main/develop
 2. Pipeline runs lint, type check, and tests before deploy
-3. Prisma migrations run automatically after deploy
-4. Preview environments created for pull requests
-5. Preview environments auto-deleted when PR closes
-6. Deployment outputs (API URL, Web URL) posted to PR comments
-7. Production deployment requires main branch only
-8. Rollback capability via git revert or SST commands
+3. Dev stage deploys on push to develop branch
+4. Prod stage deploys on push to main branch with approval
+5. SST deploy command handles all infrastructure
+6. Deployment outputs posted to PR comments
+7. Rollback capability via git revert and SST redeploy
 
-### Story 6.4: Monitoring and Alerting
+### Story 6.4: Cognito Authentication Integration (Implemented)
+
+As a developer,
+I want AWS Cognito authentication for production,
+so that we have secure, managed authentication.
+
+**Acceptance Criteria:**
+1. CognitoAuthProvider implemented with JWKS validation
+2. MockAuthProvider used for local and AWS dev environments
+3. AUTH_PROVIDER environment variable toggles between providers
+4. WebSocket connections validate JWT on $connect
+5. User provisioning syncs Cognito users to local database
+6. Role mapping from Cognito custom:role attribute
+
+### Story 6.5: Serverless Infrastructure Migration (Implemented)
+
+As a developer,
+I want the serverless infrastructure ported from the integration branch,
+so that we have a production-ready AWS deployment.
+
+**Acceptance Criteria:**
+1. SST Ion v3 project configured with Pulumi-based infrastructure
+2. S3 bucket for SQLite database with versioning and encryption
+3. SQS FIFO queue for write serialization with DLQ
+4. Writer Lambda with reserved concurrency = 1 for single-writer constraint
+5. Reader Lambda for GET requests with SQLite caching
+6. API Gateway HTTP v2 for REST endpoints
+7. API Gateway WebSocket for real-time connections
+8. DynamoDB table for WebSocket connection management
+9. CloudFront + S3 for frontend static hosting
+10. CloudWatch dashboard, alarms, and SNS notifications
+11. AWS Budgets for cost monitoring ($5 warning, $20 limit)
+
+### Story 6.6: SQLite CQRS Full Environment Parity
+
+As a developer,
+I want local development to mirror AWS architecture exactly,
+so that I can catch CQRS-related issues before deployment.
+
+**Acceptance Criteria:**
+1. Prisma schema migrated from PostgreSQL to SQLite
+2. PostgreSQL functions/triggers moved to application layer
+3. Materialized views replaced with cached service queries
+4. Local in-memory FIFO queue mirrors SQS behavior
+5. Local Reader/Writer handlers mirror Lambda behavior
+6. CQRS middleware returns 202 Accepted for writes
+7. Local WebSocket adapter mirrors API Gateway WebSocket
+8. Local connection store mirrors DynamoDB structure
+9. Docker Compose updated (removed PostgreSQL, Redis)
+10. All tests updated for SQLite and CQRS patterns
+11. Frontend WebSocket provider abstraction implemented
+
+See `docs/stories/6.6.sqlite-cqrs-full-parity/story.md` for detailed micro-stories (16 micro-stories, 21 story points).
+
+### Story 6.7: Monitoring and Alerting
 
 As an operations team member,
 I want visibility into application health and performance,
@@ -702,7 +730,7 @@ so that I can respond to issues before users are impacted.
 6. X-Ray tracing enabled for request debugging (optional)
 7. Log retention configured (30 days)
 
-### Story 6.5: Performance Optimization
+### Story 6.8: Performance Optimization
 
 As a user,
 I want the application to respond quickly,

@@ -1,142 +1,96 @@
-# Epic 6: Deployment & Operations
+# Epic 6: Serverless Deployment & Operations
 
-**Goal:** Deploy the Strap Production Tracker application to a true serverless AWS infrastructure that scales to zero when idle, minimizing costs for low-traffic usage (5 users, sporadic access) while maintaining data durability and sub-10-second cold start times.
+**Goal:** Deploy the Strap Production Tracker as a serverless CQRS architecture with full environment parity across Local Docker, AWS Dev, and AWS Prod. The architecture uses SQLite on S3, SQS FIFO for write serialization, API Gateway WebSocket with DynamoDB for real-time updates, and SST Ion for infrastructure management.
 
 ## Architecture Overview
 
-This deployment uses a **SQLite on S3** pattern - an unconventional but well-suited approach for low-traffic applications requiring:
-- Near-zero cost when idle
-- AWS-only billing (no third-party services)
-- Fast warm performance
-- Data durability
+This deployment uses a **SQLite CQRS on S3** pattern - implementing Command Query Responsibility Segregation to handle SQLite's single-writer constraint while achieving serverless scale-to-zero economics.
 
-### Why SQLite on S3?
+### Why SQLite CQRS on S3?
 
-| Requirement | SQLite on S3 | Neon (external) | RDS Stop/Start |
-|-------------|--------------|-----------------|----------------|
+| Requirement | SQLite CQRS on S3 | Neon (external) | RDS Stop/Start |
+|-------------|-------------------|-----------------|----------------|
 | Cost at idle | ~$0.02/mo | $0 (free tier) | ~$2-3/mo |
 | AWS-only billing | ✅ | ❌ | ✅ |
 | Cold start | 1-3 seconds | 2-3 seconds | 30-90 seconds |
-| Warm latency | <5ms | 20-50ms | 20-50ms |
+| Warm latency | <5ms (reads) | 20-50ms | 20-50ms |
 | Data durability | S3 (11 9's) | Excellent | Excellent |
+| Write consistency | FIFO queue | Native | Native |
 
-For 5 users with sporadic usage, SQLite on S3 provides the best balance of cost, performance, and simplicity.
+For 5 users with sporadic usage, SQLite CQRS on S3 provides the best balance of cost, performance, and simplicity.
 
-## Story 6.1: Serverless Deployment with SQLite on S3
+## Story 6.5: Serverless Infrastructure Migration
 
-As a system administrator,
-I want to deploy the application using serverless architecture with SQLite persisted to S3,
-so that I can eliminate server maintenance, achieve near-zero idle costs, and benefit from automatic scaling.
+As a developer,
+I want the serverless infrastructure ported from the integration branch,
+so that we have a production-ready AWS deployment.
+
+**Acceptance Criteria:**
+1. SST Ion v3 project configured with Pulumi-based infrastructure
+2. S3 bucket for SQLite database with versioning and encryption
+3. SQS FIFO queue for write serialization with DLQ
+4. Writer Lambda with reserved concurrency = 1 for single-writer constraint
+5. Reader Lambda for GET requests with SQLite caching
+6. API Gateway HTTP v2 for REST endpoints
+7. API Gateway WebSocket for real-time connections
+8. DynamoDB table for WebSocket connection management
+9. CloudFront + S3 for frontend static hosting
+10. CloudWatch dashboard, alarms, and SNS notifications
+11. AWS Budgets for cost monitoring ($5 warning, $20 limit)
+
+## Story 6.6: SQLite CQRS Full Environment Parity
+
+As a developer,
+I want local development to mirror AWS architecture exactly,
+so that I can catch CQRS-related issues before deployment.
 
 **Acceptance Criteria:**
 1. Prisma schema migrated from PostgreSQL to SQLite
-2. SQLite database persisted to S3 with automatic sync
-3. Lambda function serves Express API via serverless-http
-4. Cold start time < 5 seconds (target: 1-3 seconds)
-5. Warm request latency < 100ms
-6. Frontend deployed to S3 + CloudFront
-7. HTTPS enforced via CloudFront + ACM certificate
-8. GitHub Actions CI/CD pipeline for automated deployments
-9. CloudWatch monitoring and alerting configured
-10. Database backup strategy documented (S3 versioning)
-11. Cost alerts configured ($5 warning, $20 limit)
+2. PostgreSQL functions/triggers moved to application layer
+3. Materialized views replaced with cached service queries
+4. Local in-memory FIFO queue mirrors SQS behavior
+5. Local Reader/Writer handlers mirror Lambda behavior
+6. CQRS middleware returns 202 Accepted for writes
+7. Local WebSocket adapter mirrors API Gateway WebSocket
+8. Local connection store mirrors DynamoDB structure
+9. Docker Compose updated (removed PostgreSQL, Redis)
+10. All tests updated for SQLite and CQRS patterns
+11. Frontend WebSocket provider abstraction implemented
 
-## Story 6.2: Monitoring and Alerting
-
-As an operations administrator,
-I want comprehensive monitoring and alerting,
-so that I can proactively identify and resolve issues.
-
-**Acceptance Criteria:**
-1. CloudWatch dashboard with Lambda metrics (invocations, errors, duration)
-2. API Gateway latency and error rate monitoring
-3. S3 database sync success tracking
-4. Alert routing via SNS (email notifications)
-5. Cost anomaly detection enabled
-6. Log retention configured (30 days)
+See `docs/stories/6.6.sqlite-cqrs-full-parity/story.md` for detailed micro-stories.
 
 ## Story 6.3: CI/CD Pipeline
 
 As a developer,
-I want automated deployment pipelines,
-so that releases are consistent and low-risk.
+I want automated deployments on git push,
+so that we can deploy confidently without manual steps.
 
 **Acceptance Criteria:**
-1. GitHub Actions workflow for automated testing
-2. Automated build and SST deployment
-3. Staging environment (`--stage dev`)
-4. Production deployment with manual approval (`--stage prod`)
-5. Database migration handling in pipeline
-6. Rollback capability via git SHA deployment
-7. Deployment notifications
+1. GitHub Actions workflow triggers on push to main/develop
+2. Pipeline runs lint, type check, and tests before deploy
+3. Dev stage deploys on push to develop branch
+4. Prod stage deploys on push to main branch with approval
+5. SST deploy command handles all infrastructure
+6. Deployment outputs posted to PR comments
+7. Rollback capability via git revert and SST redeploy
 
-## Story 6.4: AWS Cognito Authentication Migration (Future)
+## Story 6.4: Cognito Authentication Integration
 
-As a system administrator,
-I want to migrate authentication to AWS Cognito,
-so that the Strap Production Tracker integrates with company SSO.
+As a developer,
+I want AWS Cognito authentication for production,
+so that we have secure, managed authentication.
 
 **Acceptance Criteria:**
-1. CognitoAuthProvider implements existing AuthProvider interface
-2. USER_PASSWORD_AUTH flow against company Cognito User Pool
-3. Token refresh via REFRESH_TOKEN_AUTH flow
-4. User synchronization on first Cognito login
-5. LocalAuthProvider remains functional for development
-6. All protected routes work with Cognito tokens
-7. Environment variables documented
+1. CognitoAuthProvider implemented with JWKS validation
+2. MockAuthProvider used for local and AWS dev environments
+3. AUTH_PROVIDER environment variable toggles between providers
+4. WebSocket connections validate JWT on $connect
+5. User provisioning syncs Cognito users to local database
+6. Role mapping from Cognito custom:role attribute
 
 ## Infrastructure Summary
 
-### Serverless Architecture Components
-
-| Component | Service | Est. Cost (Idle) | Est. Cost (Light Use) |
-|-----------|---------|------------------|----------------------|
-| API | Lambda + API Gateway | $0 | ~$0.50/mo |
-| Database | SQLite on S3 | $0.02/mo | $0.05/mo |
-| Frontend | S3 + CloudFront | $0.50/mo | $1.00/mo |
-| DNS | Route 53 (optional) | $0.50/mo | $0.50/mo |
-| Monitoring | CloudWatch | $0 | ~$0.50/mo |
-| **Total (Idle)** | | **~$1/mo** | |
-| **Total (Light Use)** | | | **~$3/mo** |
-
-### Cost Comparison
-
-| Deployment Model | Idle Cost | Light Use Cost | Cold Start |
-|------------------|-----------|----------------|------------|
-| **SQLite on S3 (chosen)** | ~$1/mo | ~$3/mo | 1-3s |
-| EC2 t3.micro (always on) | $8.50/mo | $11/mo | None |
-| Neon + Lambda | ~$0.50/mo | ~$3/mo | 2-3s |
-| RDS + Lambda (stop/start) | ~$2/mo | ~$5/mo | 30-90s |
-
-## Technical Decisions
-
-### Why SQLite on S3 vs PostgreSQL?
-
-**Pros:**
-- True scale-to-zero (no minimum database cost)
-- Faster warm queries (no network latency)
-- Simpler architecture (no connection pooling needed)
-- S3 durability (99.999999999%)
-
-**Cons:**
-- Requires schema migration from PostgreSQL
-- Less conventional (fewer Stack Overflow answers)
-- Write concurrency limitations (not an issue at 5 users)
-
-**Migration Complexity:** Low - Prisma supports both PostgreSQL and SQLite. Main changes are decimal handling and UUID generation.
-
-### Why Not Neon?
-
-Neon is technically superior but violates the AWS-only billing requirement. If that constraint relaxes, Neon is the recommended alternative (no migration needed, true serverless PostgreSQL).
-
-### Data Protection Strategy
-
-- **Durability:** S3 provides 99.999999999% durability
-- **Backup:** S3 versioning enabled (point-in-time recovery)
-- **Sync Strategy:** Write-through to S3 on each mutation, async batch sync every 5 seconds
-- **Worst Case Data Loss:** 5 seconds (only if Lambda crashes mid-sync)
-
-## Architecture Diagram
+### Serverless CQRS Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -148,66 +102,225 @@ Neon is technically superior but violates the AWS-only billing requirement. If t
         ▼                           ▼
 ┌───────────────┐           ┌───────────────┐
 │   S3 Bucket   │           │  API Gateway  │
-│   (Frontend)  │           │    (REST)     │
+│   (Frontend)  │           │   HTTP v2     │
 │               │           └───────┬───────┘
 │  React SPA    │                   │
-│  Static files │                   ▼
-└───────────────┘           ┌───────────────┐
-                            │    Lambda     │
-                            │   (Express)   │
-                            │               │
-                            │  ┌─────────┐  │
-                            │  │ SQLite  │  │
-                            │  │ (/tmp)  │  │
-                            │  └────┬────┘  │
-                            └───────┼───────┘
-                                    │ sync
-                                    ▼
-                            ┌───────────────┐
-                            │   S3 Bucket   │
-                            │  (Database)   │
-                            │               │
-                            │ strap-db.sqlite│
-                            │ (versioned)   │
-                            └───────────────┘
+└───────────────┘         ┌────────┴────────┐
+                          ▼                  ▼
+                   ┌─────────────┐    ┌─────────────┐
+                   │   Reader    │    │ Write Queue │
+                   │   Lambda    │    │ (SQS FIFO)  │
+                   │             │    └──────┬──────┘
+                   │  GET /*     │           │
+                   │  POST /auth │           ▼
+                   └──────┬──────┘    ┌─────────────┐
+                          │           │   Writer    │
+                          │           │   Lambda    │
+                          │           │             │
+                          │           │ Concur = 1  │
+                          │           └──────┬──────┘
+                          │                  │
+                          ▼                  ▼
+                   ┌──────────────────────────────┐
+                   │        S3 Bucket             │
+                   │      (Database)              │
+                   │                              │
+                   │  strap-db.sqlite             │
+                   │  (versioned, encrypted)      │
+                   └──────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│                   API Gateway WebSocket                          │
+├─────────────────────────────────────────────────────────────────┤
+│  $connect    → Lambda (JWT validate, store in DynamoDB)         │
+│  $disconnect → Lambda (remove from DynamoDB)                    │
+│  $default    → Lambda (message routing)                         │
+└─────────────────────────────────────────────────────────────────┘
+                          │
+                          ▼
+                   ┌─────────────┐
+                   │  DynamoDB   │
+                   │ Connections │
+                   │             │
+                   │ PK: connId  │
+                   │ GSI: byRoom │
+                   │ TTL: 24h    │
+                   └─────────────┘
 ```
 
-## Request Flow
+### SST Stack Organization
 
-### Cold Start (First Request After Idle)
-1. API Gateway receives request → triggers Lambda
-2. Lambda cold starts (~500ms)
-3. Lambda downloads SQLite DB from S3 to `/tmp` (~100-300ms for 50MB)
-4. SQLite opens database (~10ms)
-5. Query executes (<5ms)
-6. Response returned
-7. **Total: 1-3 seconds**
+| Stack | Resources | File |
+|-------|-----------|------|
+| Database | S3 bucket (SQLite), versioning, encryption | `stacks/Database.ts` |
+| Writer | SQS FIFO queue, DLQ, Writer Lambda | `stacks/Writer.ts` |
+| Api | API Gateway HTTP v2, Reader Lambda | `stacks/Api.ts` |
+| WebSocket | API Gateway WS, connection Lambdas, DynamoDB | `stacks/WebSocket.ts` |
+| Web | S3 bucket, CloudFront distribution | `stacks/Web.ts` |
+| Monitoring | CloudWatch dashboard, alarms, SNS | `stacks/Monitoring.ts` |
 
-### Warm Request
-1. API Gateway receives request → triggers warm Lambda
-2. SQLite already loaded in `/tmp`
-3. Query executes (<5ms)
-4. Response returned
-5. **Total: 50-100ms**
+### Cost Estimates
 
-### Write Flow
-1. Write request received
-2. SQLite write completes (~1ms)
-3. Response sent to user immediately
-4. Background: sync SQLite to S3 (~50-100ms, user doesn't wait)
+| Component | Service | Est. Cost (Idle) | Est. Cost (Light Use) |
+|-----------|---------|------------------|----------------------|
+| API | Lambda + API Gateway | $0 | ~$0.50/mo |
+| Database | SQLite on S3 | $0.02/mo | $0.05/mo |
+| Write Queue | SQS FIFO | $0 | ~$0.10/mo |
+| WebSocket | API GW WS + DynamoDB | $0 | ~$0.30/mo |
+| Frontend | S3 + CloudFront | $0.50/mo | $1.00/mo |
+| Monitoring | CloudWatch | $0 | ~$0.50/mo |
+| **Total (Idle)** | | **~$0.52/mo** | |
+| **Total (Light Use)** | | | **~$2.45/mo** |
+
+### Cost Comparison
+
+| Deployment Model | Idle Cost | Light Use Cost | Cold Start |
+|------------------|-----------|----------------|------------|
+| **SQLite CQRS on S3 (chosen)** | ~$0.50/mo | ~$2.50/mo | 1-3s |
+| EC2 t3.micro (always on) | $8.50/mo | $11/mo | None |
+| Neon + Lambda | ~$0.50/mo | ~$3/mo | 2-3s |
+| RDS + Lambda (stop/start) | ~$2/mo | ~$5/mo | 30-90s |
+
+## Request Flows
+
+### Read Flow (Synchronous)
+```
+1. Client → GET /api/straps
+2. API Gateway → Reader Lambda
+3. Lambda checks /tmp for cached SQLite
+4. If cold start: Download from S3 to /tmp (~100-300ms)
+5. Query SQLite (<5ms)
+6. Return 200 OK with data
+
+Total Cold: 1-3 seconds
+Total Warm: 50-100ms
+```
+
+### Write Flow (CQRS - Asynchronous)
+```
+1. Client → POST /api/straps
+2. API Gateway → Reader Lambda
+3. Lambda enqueues to SQS FIFO
+4. Return 202 Accepted immediately
+
+--- Async ---
+
+5. SQS triggers Writer Lambda (concurrency=1)
+6. Writer downloads SQLite from S3 (if cold)
+7. Execute write operation
+8. Upload SQLite to S3
+9. Query DynamoDB for room connections
+10. Broadcast update via API Gateway WS
+
+Client receives update via WebSocket
+```
+
+### WebSocket Connection Flow
+```
+1. Client → wss://api/ws?token=JWT
+2. API Gateway → $connect Lambda
+3. Validate JWT (JWKS for Cognito, secret for Mock)
+4. Store connection in DynamoDB
+5. Return 200 (connection established)
+
+--- On Disconnect ---
+
+6. API Gateway → $disconnect Lambda
+7. Remove connection from DynamoDB
+```
+
+## Environment Matrix
+
+| Variable | Local Docker | AWS Dev | AWS Prod |
+|----------|-------------|---------|----------|
+| `DATABASE_URL` | `file:./data/strap-db.sqlite` | `file:/tmp/strap-db.sqlite` | `file:/tmp/strap-db.sqlite` |
+| `STORAGE_PROVIDER` | `local` | `s3` | `s3` |
+| `QUEUE_PROVIDER` | `local` | `sqs` | `sqs` |
+| `WEBSOCKET_PROVIDER` | `local` | `api-gateway` | `api-gateway` |
+| `CONNECTIONS_STORE` | `local` | `dynamodb` | `dynamodb` |
+| `AUTH_PROVIDER` | `mock` | `mock` | `cognito` |
+| `NODE_ENV` | `development` | `production` | `production` |
+
+## Monitoring & Alerting
+
+### CloudWatch Dashboard
+
+Metrics displayed:
+- Lambda invocations and errors (Reader, Writer, WS handlers)
+- Lambda duration (p50, p95, p99)
+- SQS queue depth and message age
+- DLQ message count
+- API Gateway requests and latency
+- DynamoDB read/write capacity
+
+### Alarms
+
+| Alarm | Threshold | Action |
+|-------|-----------|--------|
+| Lambda Errors | > 5 in 5 min | SNS → Email |
+| DLQ Messages | > 0 | SNS → Email |
+| API Latency | > 5s p95 | SNS → Email |
+| Writer Duration | > 30s | SNS → Email |
+| Budget Warning | 80% of $5 | Email |
+| Budget Limit | 100% of $20 | Email |
+
+## Data Protection Strategy
+
+- **Durability:** S3 provides 99.999999999% durability
+- **Backup:** S3 versioning enabled (30-day retention)
+- **Recovery:** Point-in-time recovery via S3 version restore
+- **Encryption:** SSE-S3 at rest, TLS in transit
+- **Worst Case Data Loss:** Single write operation (if Lambda crashes after S3 download but before upload)
+
+## Rollback Procedures
+
+### Application Rollback
+```bash
+git revert HEAD
+git push
+# GitHub Actions redeploys automatically
+```
+
+### Database Rollback
+```bash
+# List S3 object versions
+aws s3api list-object-versions \
+  --bucket <bucket-name> \
+  --prefix strap-db.sqlite
+
+# Restore specific version
+aws s3api copy-object \
+  --bucket <bucket-name> \
+  --copy-source <bucket-name>/strap-db.sqlite?versionId=<version-id> \
+  --key strap-db.sqlite
+```
+
+### Infrastructure Rollback
+```bash
+git checkout <previous-commit>
+npx sst deploy --stage <stage>
+```
 
 ## Dependencies
 
 - All development stories (Epics 1-5) completed
 - AWS account with appropriate permissions
-- AWS CLI configured locally
+- GitHub repository with Actions enabled
 - Domain name (optional, for custom domain)
 
 ## Success Metrics
 
 - Application available 99.9% of time
 - Cold start < 5 seconds
-- Warm response < 100ms
+- Warm read response < 100ms
+- Write acknowledgment (202) < 200ms
 - Monthly cost < $5 (light usage)
 - Zero data loss incidents
 - Successful deployments via CI/CD
+
+## Related Documentation
+
+- [Deployment Architecture](../architecture/deployment-architecture.md)
+- [High-Level Architecture](../architecture/high-level-architecture.md)
+- [Tech Stack](../architecture/tech-stack.md)
+- [Removed Features](../architecture/removed-features.md)

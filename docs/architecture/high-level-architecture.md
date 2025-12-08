@@ -1,65 +1,172 @@
 # High Level Architecture
 
 ## Technical Summary
-The Strap Production Tracker employs a containerized monolithic architecture with modular boundaries, deployed on AWS using ECS Fargate for serverless container hosting. The frontend utilizes React with TypeScript and Material-UI for a drag-and-drop production management interface, while the backend runs Node.js with Express, providing RESTful APIs optimized for mobile readiness. Real-time production updates flow through WebSocket connections (Socket.io), with PostgreSQL on RDS handling relational data and JSONB fields for flexible workflow definitions. The entire system operates within Docker containers for development consistency, with AWS CDK managing infrastructure as code, achieving the PRD goals of scaling from 36 to 100+ units/week while maintaining sub-2% inventory variance through automated component consumption tracking.
 
-## Platform and Infrastructure Choice
-- **Platform:** AWS (Amazon Web Services)
-- **Key Services:** ECS Fargate, RDS PostgreSQL, S3, CloudFront, API Gateway, CloudWatch, Route53, Secrets Manager, ECR
-- **Deployment Host and Regions:** US-West-2 (primary), with CloudFront global edge locations for static assets
+The Strap Production Tracker employs a **serverless CQRS (Command Query Responsibility Segregation) architecture** with full environment parity across local development, AWS Dev, and AWS Prod. The system uses **SQLite** as its database in all environments, with writes serialized through a FIFO queue pattern to ensure consistency. The frontend utilizes React with TypeScript and Material-UI for a drag-and-drop production management interface, while the backend runs Node.js with Express, providing RESTful APIs. Real-time production updates flow through WebSocket connections (API Gateway WebSocket in AWS, local adapter in development). Infrastructure is managed via **SST Ion** (Pulumi-based) for AWS deployments and **Docker Compose** for local development.
+
+## Platform and Infrastructure
+
+| Component | Local Dev | AWS Dev | AWS Prod |
+|-----------|-----------|---------|----------|
+| Frontend Host | Vite Dev Server | CloudFront + S3 | CloudFront + S3 |
+| API Gateway | Express.js | API Gateway HTTP v2 | API Gateway HTTP v2 |
+| Compute | Local handlers | Lambda Functions | Lambda Functions |
+| Database | SQLite (file) | SQLite on S3 | SQLite on S3 |
+| Write Queue | In-memory FIFO | SQS FIFO | SQS FIFO |
+| WebSocket | Local WS Adapter | API Gateway WS | API Gateway WS |
+| Connections | In-memory Map | DynamoDB | DynamoDB |
+| Auth | MockAuthProvider | MockAuthProvider | CognitoAuthProvider |
+| IaC | Docker Compose | SST Ion | SST Ion |
 
 ## Repository Structure
+
 - **Structure:** Monorepo with clear package boundaries
-- **Monorepo Tool:** pnpm workspaces (fast, efficient disk space, strict dependency management)
-- **Package Organization:** Three main workspaces - apps/web (React frontend), apps/api (Express backend), packages/shared (types, constants, utilities)
+- **Monorepo Tool:** pnpm workspaces
+- **Package Organization:**
+  - `apps/web` - React frontend
+  - `apps/api` - Express backend + Lambda handlers
+  - `packages/shared` - Types, constants, utilities
+  - `stacks/` - SST infrastructure definitions
 
 ## High Level Architecture Diagram
 
-```mermaid
-graph TB
-    subgraph "Client Layer"
-        WEB[React Web App<br/>TypeScript + Material-UI]
-        TABLET[Tablet Browser<br/>Production Floor]
-    end
+```
+                                   UNIFIED ARCHITECTURE
+                           (Local Docker / AWS Dev / AWS Prod)
 
-    subgraph "CDN/Edge"
-        CF[CloudFront CDN]
-    end
-
-    subgraph "Application Layer - AWS ECS Fargate"
-        API[Express API Server<br/>Node.js + TypeScript]
-        WS[WebSocket Server<br/>Socket.io]
-    end
-
-    subgraph "Data Layer - AWS"
-        RDS[(PostgreSQL RDS<br/>+ JSONB)]
-        REDIS[(ElastiCache Redis<br/>Session/Cache)]
-        S3[S3 Bucket<br/>File Storage]
-    end
-
-    subgraph "External Services"
-        AUTH[JWT Auth<br/>Local Provider]
-        PCB[PCB Test Scripts<br/>DFU Interface]
-    end
-
-    WEB --> CF
-    TABLET --> CF
-    CF --> API
-    WEB <--> WS
-    TABLET <--> WS
-    API --> RDS
-    API --> REDIS
-    API --> S3
-    API --> AUTH
-    API --> PCB
-    WS --> REDIS
+    +------------------------------------------------------------------+
+    |                           CLIENT LAYER                            |
+    |                                                                   |
+    |   +-------------------+              +-------------------+        |
+    |   |   React Web App   |              |   Tablet Browser  |        |
+    |   |  TypeScript + MUI |              |  Production Floor |        |
+    |   +--------+----------+              +--------+----------+        |
+    |            |                                  |                   |
+    +------------+----------------------------------+-------------------+
+                 |                                  |
+                 v                                  v
+    +------------------------------------------------------------------+
+    |                         CDN / HOSTING                             |
+    |                                                                   |
+    |   Local: Vite Dev Server      AWS: CloudFront + S3               |
+    |                                                                   |
+    +------------------------------------------------------------------+
+                 |
+                 v
+    +------------------------------------------------------------------+
+    |                         API GATEWAY                               |
+    |                                                                   |
+    |   Local: Express.js           AWS: API Gateway HTTP v2           |
+    |                                                                   |
+    |   +------------+    +---------------+    +------------------+    |
+    |   | GET /api/* |    | POST/PUT/DEL  |    | WebSocket        |    |
+    |   |            |    | (except auth) |    | Connections      |    |
+    |   +-----+------+    +-------+-------+    +--------+---------+    |
+    |         |                   |                     |              |
+    +---------|-------------------|---------------------|---------------+
+              |                   |                     |
+              v                   v                     v
+    +------------------------------------------------------------------+
+    |                      COMPUTE LAYER                                |
+    |                                                                   |
+    |   +--------------+     +-------------+     +-----------------+   |
+    |   |    READER    |     | FIFO QUEUE  |     |  WS HANDLERS    |   |
+    |   |              |     |             |     |                 |   |
+    |   | - Read SQLite|     | - Serialize |     | - $connect      |   |
+    |   | - Return JSON|     |   writes    |     | - $disconnect   |   |
+    |   |              |     | - 3x retry  |     | - $default      |   |
+    |   |              |     |             |     |                 |   |
+    |   | Local: Func  |     | Local: Mem  |     | Local: Adapter  |   |
+    |   | AWS: Lambda  |     | AWS: SQS    |     | AWS: Lambda     |   |
+    |   +--------------+     +------+------+     +-----------------+   |
+    |         |                     |                     |            |
+    |         |                     v                     |            |
+    |         |              +--------------+             |            |
+    |         |              |    WRITER    |             |            |
+    |         |              |              |             |            |
+    |         |              | - Concur = 1 |             |            |
+    |         |              | - Write SQL  |             |            |
+    |         |              | - Broadcast  +-------------+            |
+    |         |              |              |                          |
+    |         |              | Local: Func  |                          |
+    |         |              | AWS: Lambda  |                          |
+    |         |              +--------------+                          |
+    |         |                     |                                  |
+    +---------+---------------------+----------------------------------+
+              |                     |
+              v                     v
+    +------------------------------------------------------------------+
+    |                        STORAGE LAYER                              |
+    |                                                                   |
+    |   +------------------------+    +---------------------------+    |
+    |   |    SQLite Database     |    |    Connections Store      |    |
+    |   |                        |    |                           |    |
+    |   | Local: ./data/*.sqlite |    | Local: In-memory Map      |    |
+    |   | AWS: S3 + versioning   |    | AWS: DynamoDB + TTL       |    |
+    |   +------------------------+    +---------------------------+    |
+    |                                                                   |
+    +------------------------------------------------------------------+
+                                    |
+                                    v
+    +------------------------------------------------------------------+
+    |                     AUTHENTICATION LAYER                          |
+    |                                                                   |
+    |   Local Dev:  MockAuthProvider (any username/password)           |
+    |   AWS Dev:    MockAuthProvider (any username/password)           |
+    |   AWS Prod:   CognitoAuthProvider (real authentication)          |
+    |                                                                   |
+    +------------------------------------------------------------------+
 ```
 
+## CQRS Pattern
+
+The system implements a Command Query Responsibility Segregation (CQRS) pattern to handle SQLite's single-writer constraint:
+
+### Read Flow (Synchronous)
+```
+Client -> GET /api/* -> Reader Handler -> SQLite (cached) -> 200 OK + data
+```
+
+### Write Flow (Asynchronous)
+```
+Client -> POST/PUT/DELETE -> Queue (enqueue) -> 202 Accepted
+                                    |
+                                    v
+                             Writer Handler (concurrency=1)
+                                    |
+                                    +-> Write to SQLite
+                                    +-> Broadcast via WebSocket
+```
+
+### Why CQRS?
+
+1. **SQLite Single-Writer**: SQLite only supports one concurrent writer
+2. **Eventual Consistency**: Writes return 202 Accepted, clients update via WebSocket
+3. **Serialized Writes**: FIFO queue ensures ordering and prevents conflicts
+4. **Scalable Reads**: Multiple readers can access cached SQLite simultaneously
+
 ## Architectural Patterns
-- **Monolithic with Modular Boundaries:** Single deployable unit with clear service boundaries for workflows, inventory, and orders - *Rationale:* Simplifies MVP deployment while maintaining future microservice migration paths
-- **API-First Design:** All functionality exposed through RESTful APIs with OpenAPI documentation - *Rationale:* Enables future mobile app development and third-party integrations
-- **Component-Based UI:** Reusable React components with TypeScript for type safety - *Rationale:* Ensures consistency across complex UI and reduces development time
-- **Repository Pattern:** Abstract database access behind repository interfaces - *Rationale:* Enables unit testing and potential future database migrations
-- **Event-Driven Updates:** WebSocket connections for real-time kanban board synchronization - *Rationale:* Critical for multi-user production floor coordination
-- **Optimistic UI Updates:** Frontend updates immediately with server reconciliation - *Rationale:* Provides responsive feel crucial for drag-and-drop interactions
-- **Docker-First Development:** All services containerized from development to production - *Rationale:* Ensures environment consistency and zero local installation requirements
+
+| Pattern | Implementation | Rationale |
+|---------|----------------|-----------|
+| **CQRS** | Separate read/write handlers with queue | SQLite single-writer constraint, scalable reads |
+| **Event-Driven** | WebSocket broadcasts after writes | Real-time UI updates, multi-user coordination |
+| **Adapter Pattern** | Infrastructure adapters (Queue, Storage, WS) | Same code runs in all environments |
+| **Repository Pattern** | Prisma + service layer | Abstracts database, enables testing |
+| **API-First** | RESTful APIs with OpenAPI | Mobile-ready, third-party integrations |
+
+## Environment Parity
+
+The only code difference between environments is the authentication provider:
+
+| Environment | AUTH_PROVIDER |
+|-------------|---------------|
+| Local Docker | `mock` |
+| AWS Dev | `mock` |
+| AWS Prod | `cognito` |
+
+All other differences are infrastructure adapters selected via environment variables:
+- `STORAGE_PROVIDER`: `local` | `s3`
+- `QUEUE_PROVIDER`: `local` | `sqs`
+- `WEBSOCKET_PROVIDER`: `local` | `api-gateway`
+- `CONNECTIONS_STORE`: `local` | `dynamodb`

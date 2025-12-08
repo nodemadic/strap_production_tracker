@@ -343,7 +343,84 @@ export class StrapController {
 
 ## Database Architecture
 
+> **Database:** SQLite (all environments)
+> **Pattern:** CQRS with write queue serialization
+
+### CQRS Pattern
+
+The backend implements Command Query Responsibility Segregation (CQRS) to handle SQLite's single-writer constraint:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                         API LAYER                                │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                  │
+│  GET /api/*                    POST/PUT/DELETE /api/*           │
+│       │                              │                          │
+│       ▼                              ▼                          │
+│  ┌──────────┐                 ┌─────────────┐                   │
+│  │  READER  │                 │ WRITE QUEUE │                   │
+│  │          │                 │ (FIFO)      │                   │
+│  │ Direct   │                 │             │                   │
+│  │ SQLite   │                 │ Local: Mem  │                   │
+│  │ query    │                 │ AWS: SQS    │                   │
+│  └────┬─────┘                 └──────┬──────┘                   │
+│       │                              │                          │
+│       │                              ▼                          │
+│       │                       ┌─────────────┐                   │
+│       │                       │   WRITER    │                   │
+│       │                       │ (Single)    │                   │
+│       │                       │             │                   │
+│       │                       │ Concur = 1  │                   │
+│       │                       └──────┬──────┘                   │
+│       │                              │                          │
+│       ▼                              ▼                          │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │                      SQLite                               │  │
+│  │  Local: file:./data/strap-db.sqlite                       │  │
+│  │  AWS: file:/tmp/strap-db.sqlite (synced with S3)          │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│                                                                  │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### Write Operations (CQRS)
+
+Write operations return `202 Accepted` immediately after queuing:
+
+```typescript
+// controllers/strap.controller.ts - CQRS Write Pattern
+import { WriteQueue } from '../infrastructure/write-queue';
+
+export class StrapController {
+  constructor(private writeQueue: WriteQueue) {}
+
+  async createStrap(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { workflowId, priority, orderId, notes } = req.body;
+      const userId = req.user!.id;
+
+      // Enqueue write operation (returns immediately)
+      await this.writeQueue.enqueue({
+        type: 'CREATE_STRAP',
+        payload: { workflowId, priority, orderId, notes, createdBy: userId },
+        correlationId: crypto.randomUUID()
+      });
+
+      // Return 202 Accepted (write will complete asynchronously)
+      res.status(202).json({
+        message: 'Accepted',
+        status: 'queued'
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+}
+```
+
 ### Data Access Layer
+
 ```typescript
 // repositories/base.repository.ts
 import { PrismaClient, Prisma } from '@prisma/client';
@@ -389,14 +466,35 @@ export abstract class BaseRepository<T> {
     });
   }
 
-  // For row-level locking in transactions
-  async findByIdForUpdate(id: string, tx: Prisma.TransactionClient): Promise<T | null> {
-    const result = await tx.$queryRaw`
-      SELECT * FROM ${Prisma.raw(this.model)}
-      WHERE id = ${id}
-      FOR UPDATE
-    `;
-    return result[0] || null;
+  // Optimistic locking for SQLite (replaces FOR UPDATE)
+  async findByIdWithVersion(id: string): Promise<(T & { updatedAt: Date }) | null> {
+    return this.prisma[this.model].findUnique({
+      where: { id },
+      select: { updatedAt: true }
+    });
+  }
+
+  async updateWithOptimisticLock(
+    id: string,
+    data: any,
+    expectedUpdatedAt: Date
+  ): Promise<T> {
+    const result = await this.prisma[this.model].updateMany({
+      where: {
+        id,
+        updatedAt: expectedUpdatedAt  // Only update if version matches
+      },
+      data: {
+        ...data,
+        updatedAt: new Date()
+      }
+    });
+
+    if (result.count === 0) {
+      throw new Error('Concurrent modification detected');
+    }
+
+    return this.findById(id) as Promise<T>;
   }
 }
 
@@ -448,27 +546,34 @@ export class StrapRepository extends BaseRepository<Strap> {
 
 ## Authentication and Authorization
 
-### Auth Flow
+### Auth Providers
+
+The system supports pluggable authentication providers:
+
+| Provider | Environment | Description |
+|----------|-------------|-------------|
+| `MockAuthProvider` | Local, AWS Dev | Accepts any username/password for development |
+| `CognitoAuthProvider` | AWS Prod | AWS Cognito with JWKS JWT validation |
+
+### Auth Flow (MockAuthProvider - Development)
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant API as API Server
-    participant Auth as Auth Service
-    participant DB as Database
-    participant Redis as Redis Cache
+    participant Auth as MockAuthProvider
+    participant DB as SQLite
 
     C->>API: POST /auth/login {email, password}
     API->>Auth: Validate credentials
     Auth->>DB: Query user by email
-    DB-->>Auth: User record
-    Auth->>Auth: Verify password hash
+    DB-->>Auth: User record (or create if not exists)
+    Auth->>Auth: Accept any password (dev mode)
 
     alt Valid credentials
         Auth->>Auth: Generate JWT token
-        Auth->>Redis: Store refresh token
-        Auth-->>API: Return tokens
-        API-->>C: 200 {token, refreshToken, user}
-    else Invalid credentials
+        Auth-->>API: Return token + user
+        API-->>C: 200 {token, user}
+    else User creation failed
         Auth-->>API: Authentication failed
         API-->>C: 401 Unauthorized
     end
@@ -485,11 +590,43 @@ sequenceDiagram
         API-->>C: 200 Response
     else Expired token
         API-->>C: 401 Token expired
-        C->>API: POST /auth/refresh
-        API->>Redis: Validate refresh token
-        Redis-->>API: Token valid
-        API->>Auth: Generate new JWT
-        Auth-->>API: New tokens
+        C->>API: POST /auth/login (re-authenticate)
+    end
+```
+
+### Auth Flow (CognitoAuthProvider - Production)
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as API Server
+    participant Auth as CognitoAuthProvider
+    participant Cognito as AWS Cognito
+    participant DB as SQLite
+
+    C->>API: POST /auth/login {email, password}
+    API->>Auth: Validate credentials
+    Auth->>Cognito: InitiateAuth (USER_PASSWORD_AUTH)
+    Cognito-->>Auth: JWT tokens (access, id, refresh)
+    Auth->>Auth: Validate JWT with JWKS
+    Auth->>DB: Sync user to local DB
+    Auth-->>API: Return tokens + user
+    API-->>C: 200 {token, refreshToken, user}
+
+    Note over C,API: Subsequent requests
+
+    C->>API: GET /straps (Bearer token)
+    API->>Auth: Validate JWT
+    Auth->>Auth: Verify with Cognito JWKS
+
+    alt Valid token
+        Auth-->>API: User context
+        API->>API: Process request
+        API-->>C: 200 Response
+    else Expired token
+        API-->>C: 401 Token expired
+        C->>API: POST /auth/refresh {refreshToken}
+        API->>Cognito: InitiateAuth (REFRESH_TOKEN_AUTH)
+        Cognito-->>API: New tokens
         API-->>C: 200 New tokens
     end
 ```
@@ -582,13 +719,107 @@ export interface AuthProvider {
 
 // Auth provider factory
 export const getAuthProvider = (): AuthProvider => {
-  const provider = process.env.AUTH_PROVIDER || 'local';
+  const provider = process.env.AUTH_PROVIDER || 'mock';
 
   switch (provider) {
-    case 'sso':
-      return new SSOAuthProvider();
+    case 'cognito':
+      return new CognitoAuthProvider();
+    case 'mock':
     default:
-      return new LocalAuthProvider();
+      return new MockAuthProvider();
   }
 };
+```
+
+### Infrastructure Adapters
+
+The backend uses adapter pattern for environment-specific implementations:
+
+```typescript
+// infrastructure/adapters.ts
+
+// Write Queue Adapter
+export interface WriteQueueAdapter {
+  enqueue(message: WriteMessage): Promise<void>;
+}
+
+export class LocalWriteQueue implements WriteQueueAdapter {
+  // In-memory FIFO queue for local development
+}
+
+export class SQSWriteQueue implements WriteQueueAdapter {
+  // AWS SQS FIFO queue for production
+}
+
+// WebSocket Adapter
+export interface WebSocketAdapter {
+  broadcast(room: string, message: any): Promise<void>;
+  sendToConnection(connectionId: string, message: any): Promise<void>;
+}
+
+export class LocalWSAdapter implements WebSocketAdapter {
+  // Native ws package for local development
+}
+
+export class APIGatewayWSAdapter implements WebSocketAdapter {
+  // API Gateway Management API for AWS
+}
+
+// Connection Store Adapter
+export interface ConnectionStoreAdapter {
+  add(connectionId: string, userId: string, room: string): Promise<void>;
+  remove(connectionId: string): Promise<void>;
+  getByRoom(room: string): Promise<string[]>;
+}
+
+export class LocalConnectionStore implements ConnectionStoreAdapter {
+  // In-memory Map for local development
+}
+
+export class DynamoDBConnectionStore implements ConnectionStoreAdapter {
+  // DynamoDB table for AWS
+}
+
+// Storage Adapter
+export interface StorageAdapter {
+  get(key: string): Promise<Buffer>;
+  put(key: string, data: Buffer): Promise<void>;
+}
+
+export class LocalStorageAdapter implements StorageAdapter {
+  // Filesystem for local development
+}
+
+export class S3StorageAdapter implements StorageAdapter {
+  // S3 for AWS (SQLite database file)
+}
+```
+
+### Environment Configuration
+
+```typescript
+// config/adapters.ts
+export function getAdapters() {
+  return {
+    writeQueue: process.env.QUEUE_PROVIDER === 'sqs'
+      ? new SQSWriteQueue()
+      : new LocalWriteQueue(),
+
+    webSocket: process.env.WEBSOCKET_PROVIDER === 'api-gateway'
+      ? new APIGatewayWSAdapter()
+      : new LocalWSAdapter(),
+
+    connectionStore: process.env.CONNECTIONS_STORE === 'dynamodb'
+      ? new DynamoDBConnectionStore()
+      : new LocalConnectionStore(),
+
+    storage: process.env.STORAGE_PROVIDER === 's3'
+      ? new S3StorageAdapter()
+      : new LocalStorageAdapter(),
+
+    auth: process.env.AUTH_PROVIDER === 'cognito'
+      ? new CognitoAuthProvider()
+      : new MockAuthProvider()
+  };
+}
 ```
