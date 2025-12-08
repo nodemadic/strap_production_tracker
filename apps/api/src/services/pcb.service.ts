@@ -75,11 +75,13 @@ export class PCBService {
     }
 
     // Create PCB with flash tracking
+    // Story 2.6: Set testStatus to Pending when PCB is flashed
     try {
       const pcb = await this.pcbRepository.createPCB({
         serialNumber,
         firmwareVersion,
         status: PCBStatus.Flashed,
+        testStatus: 'Pending',
         flashedAt: new Date(),
         component: {
           connect: { id: componentId },
@@ -160,10 +162,12 @@ export class PCBService {
         }
 
         // Prepare bulk data for createMany (uses flat structure, not relations)
+        // Story 2.6: Set testStatus to Pending when PCB is flashed
         const bulkData = pcbArray.map((pcb) => ({
           serialNumber: pcb.serialNumber,
           firmwareVersion: pcb.firmwareVersion,
           status: PCBStatus.Flashed,
+          testStatus: 'Pending' as const,
           flashedAt: new Date(),
           flashedBy: userId,
           createdBy: userId,

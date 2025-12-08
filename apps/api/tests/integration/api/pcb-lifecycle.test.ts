@@ -303,4 +303,161 @@ describe('PCB Lifecycle API', () => {
       expect(res.body.previousStraps).toEqual([]);
     });
   });
+
+  /**
+   * Story 2.6: PCB Testing Dialog - Test Result Endpoint
+   */
+  describe('POST /api/v1/pcbs/:id/test-result', () => {
+    it('should record Pass result and transition to Available', async () => {
+      // Create a Flashed PCB with Pending testStatus
+      const flashedPCB = await prisma.pCB.create({
+        data: {
+          serialNumber: '999009',
+          componentId: testComponent.id,
+          status: PCBStatus.Flashed,
+          testStatus: 'Pending',
+          firmwareVersion: 'v1.0.0',
+          history: [],
+          createdBy: engineerUser.id,
+        },
+      });
+
+      const res = await request(app)
+        .post(`/api/v1/pcbs/${flashedPCB.id}/test-result`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ result: 'Pass', notes: 'All tests passed successfully' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe(PCBStatus.Available);
+      expect(res.body.testStatus).toBe('Pass');
+      expect(res.body.testedAt).toBeDefined();
+      expect(res.body.testedBy).toBe(engineerUser.id);
+
+      // Verify history entry
+      const updated = await prisma.pCB.findUnique({ where: { id: flashedPCB.id } });
+      const history = updated?.history as any[];
+      expect(history.length).toBeGreaterThan(0);
+      expect(history[history.length - 1].toState).toBe(PCBStatus.Available);
+      expect(history[history.length - 1].notes).toContain('Test Pass');
+    });
+
+    it('should record Fail result and transition to Failed', async () => {
+      const flashedPCB = await prisma.pCB.create({
+        data: {
+          serialNumber: '999010',
+          componentId: testComponent.id,
+          status: PCBStatus.Flashed,
+          testStatus: 'Pending',
+          firmwareVersion: 'v1.0.0',
+          history: [],
+          createdBy: engineerUser.id,
+        },
+      });
+
+      const res = await request(app)
+        .post(`/api/v1/pcbs/${flashedPCB.id}/test-result`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ result: 'Fail', notes: 'LED test failed' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe(PCBStatus.Failed);
+      expect(res.body.testStatus).toBe('Fail');
+      expect(res.body.testedAt).toBeDefined();
+      expect(res.body.testedBy).toBe(engineerUser.id);
+    });
+
+    it('should return 400 if PCB not in Flashed state', async () => {
+      const availablePCB = await prisma.pCB.create({
+        data: {
+          serialNumber: '999011',
+          componentId: testComponent.id,
+          status: PCBStatus.Available,
+          testStatus: 'Pass',
+          firmwareVersion: 'v1.0.0',
+          history: [],
+          createdBy: engineerUser.id,
+        },
+      });
+
+      const res = await request(app)
+        .post(`/api/v1/pcbs/${availablePCB.id}/test-result`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ result: 'Pass' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain('Flashed');
+    });
+
+    it('should return 400 if testStatus not Pending', async () => {
+      const testedPCB = await prisma.pCB.create({
+        data: {
+          serialNumber: '999012',
+          componentId: testComponent.id,
+          status: PCBStatus.Flashed,
+          testStatus: 'Pass', // Already tested
+          firmwareVersion: 'v1.0.0',
+          history: [],
+          createdBy: engineerUser.id,
+        },
+      });
+
+      const res = await request(app)
+        .post(`/api/v1/pcbs/${testedPCB.id}/test-result`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ result: 'Pass' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.message).toContain('Pending');
+    });
+
+    it('should return 400 for invalid result value', async () => {
+      const flashedPCB = await prisma.pCB.create({
+        data: {
+          serialNumber: '999013',
+          componentId: testComponent.id,
+          status: PCBStatus.Flashed,
+          testStatus: 'Pending',
+          firmwareVersion: 'v1.0.0',
+          history: [],
+          createdBy: engineerUser.id,
+        },
+      });
+
+      const res = await request(app)
+        .post(`/api/v1/pcbs/${flashedPCB.id}/test-result`)
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ result: 'Invalid' });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('should return 404 for non-existent PCB', async () => {
+      const res = await request(app)
+        .post('/api/v1/pcbs/00000000-0000-0000-0000-000000000000/test-result')
+        .set('Authorization', `Bearer ${engineerToken}`)
+        .send({ result: 'Pass' });
+
+      expect(res.status).toBe(404);
+    });
+
+    it('should return 401 without authentication', async () => {
+      const flashedPCB = await prisma.pCB.create({
+        data: {
+          serialNumber: '999014',
+          componentId: testComponent.id,
+          status: PCBStatus.Flashed,
+          testStatus: 'Pending',
+          firmwareVersion: 'v1.0.0',
+          history: [],
+          createdBy: engineerUser.id,
+        },
+      });
+
+      const res = await request(app)
+        .post(`/api/v1/pcbs/${flashedPCB.id}/test-result`)
+        .send({ result: 'Pass' });
+
+      expect(res.status).toBe(401);
+    });
+  });
 });

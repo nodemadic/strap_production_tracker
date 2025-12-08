@@ -1,10 +1,10 @@
 # 03 - PCB Management
 
-**Coverage:** PCB serial assignment, lifecycle states, flashing workflow, history
+**Coverage:** PCB serial assignment, lifecycle states, flashing workflow, testing dialog, history
 **Priority:** P0
-**Estimated Time:** 30 minutes
+**Estimated Time:** 35 minutes
 **Prerequisites:** Login as Engineer
-**Related Stories:** 2.2, 2.5
+**Related Stories:** 2.2, 2.5, 2.6
 
 ---
 
@@ -99,20 +99,57 @@ Before testing PCB management, you need at least one PCB component type:
 - [ ] (Implied during flash operation)
 - [ ] Verify new PCB shows "Flashed" state
 
-### State: Flashed → Tested-Pass
+### State: Flashed → Tested-Pass (via Testing Dialog) [Story 2.6]
 
-- [ ] Find "Flashed" PCB
-- [ ] Click to view detail or update
-- [ ] Mark as "Tested - Pass"
-- [ ] Verify state updates
-- [ ] Verify history shows transition
+- [ ] Navigate to PCB Inventory table
+- [ ] Find a PCB with status "Flashed" and test status "Pending"
+- [ ] Click on the PCB row to open Testing Dialog
+- [ ] Verify dialog displays:
+  - [ ] Serial number
+  - [ ] Component (SKU and name)
+  - [ ] Firmware version
+  - [ ] Current status and test status chips
+  - [ ] Flash date and flashed by
+- [ ] Click "Test Passed" button (green)
+- [ ] Verify dialog closes
+- [ ] Verify table refreshes
+- [ ] Verify PCB now shows:
+  - [ ] Status: "Available"
+  - [ ] Test Status: "Pass"
+- [ ] Verify history shows test transition
 
-### State: Flashed → Tested-Fail
+### State: Flashed → Tested-Fail (via Testing Dialog) [Story 2.6]
 
-- [ ] Find "Flashed" PCB
-- [ ] Mark as "Tested - Fail"
-- [ ] Verify state updates
-- [ ] Verify failure reason captured (if applicable)
+- [ ] Navigate to PCB Inventory table
+- [ ] Find a PCB with status "Flashed" and test status "Pending"
+- [ ] Click on the PCB row to open Testing Dialog
+- [ ] Click "Test Failed" button (red)
+- [ ] Verify dialog closes
+- [ ] Verify table refreshes
+- [ ] Verify PCB now shows:
+  - [ ] Status: "Failed"
+  - [ ] Test Status: "Fail"
+- [ ] Verify history shows test failure
+
+### Testing Dialog - Button State [Story 2.6]
+
+- [ ] Click on a PCB with status "Available" (already tested)
+- [ ] Verify "Test Passed" and "Test Failed" buttons are disabled
+- [ ] Verify info message about requiring Flashed + Pending status
+
+### Action Menu - Record Test Result [Story 2.6]
+
+- [ ] Find a Flashed + Pending PCB in the table
+- [ ] Click the action menu icon (three dots) in the Actions column
+- [ ] Click "Record Test Result" menu item
+- [ ] Verify Testing Dialog opens
+- [ ] (Same verification as above)
+
+### Action Menu - Disabled Test Result [Story 2.6]
+
+- [ ] Find a PCB that is NOT in Flashed + Pending state
+- [ ] Click the action menu icon
+- [ ] Verify "Record Test Result" menu item is disabled
 
 ### State: Tested-Pass → Assigned
 
@@ -147,6 +184,56 @@ Before testing PCB management, you need at least one PCB component type:
 - [ ] Find "Assigned" PCB
 - [ ] Attempt to re-assign to different strap
 - [ ] Verify conflict detection (covered in 4.3)
+
+---
+
+## PCB Status Management Dialog [Story 2.6]
+
+### Access Status Dialog via Action Menu
+
+- [ ] Navigate to PCB Inventory table
+- [ ] Click the action menu icon on any PCB row
+- [ ] Click "Change Status" menu item
+- [ ] Verify Status Dialog opens
+
+### Status Dialog Display
+
+- [ ] Verify dialog shows:
+  - [ ] Serial number
+  - [ ] Current status chip
+  - [ ] Current test status chip
+  - [ ] "New Status" dropdown
+  - [ ] Notes text field
+
+### Valid Transitions Only
+
+- [ ] Open Status Dialog for a "Flashed" PCB
+- [ ] Click the "New Status" dropdown
+- [ ] Verify only "Available" and "Failed" are options
+- [ ] Open Status Dialog for an "InUse" PCB
+- [ ] Verify only "Salvaged" and "Quarantined" are options
+- [ ] Open Status Dialog for a "Failed" PCB
+- [ ] Verify warning message: "No valid status transitions available"
+- [ ] Verify submit button is disabled
+
+### Status Change with Notes
+
+- [ ] Open Status Dialog for a "Flashed" PCB
+- [ ] Select "Available" from dropdown
+- [ ] Enter notes: "Manually marked as available after visual inspection"
+- [ ] Click "Update Status"
+- [ ] Verify dialog closes
+- [ ] Verify table refreshes
+- [ ] Verify PCB shows new status
+- [ ] View PCB history
+- [ ] Verify notes are recorded in history
+
+### Terminal States
+
+- [ ] Attempt to change status of "Quarantined" PCB
+- [ ] Verify no valid transitions available
+- [ ] Attempt to change status of "Failed" PCB
+- [ ] Verify no valid transitions available
 
 ---
 
@@ -243,6 +330,42 @@ curl -X POST http://localhost:3001/api/v1/pcb/flash \
 
 - [ ] Returns HTTP 201
 - [ ] Response contains created PCB data
+
+### Record Test Result Endpoint [Story 2.6]
+
+```bash
+curl -X POST http://localhost:3001/api/v1/pcbs/{pcbId}/test-result \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"result": "Pass", "notes": "All tests passed"}'
+```
+
+- [ ] Returns HTTP 200
+- [ ] Response contains updated PCB data
+- [ ] PCB status updated (Available for Pass, Failed for Fail)
+- [ ] testStatus updated (Pass or Fail)
+- [ ] testedAt and testedBy fields populated
+- [ ] History entry created
+
+### Test Result - Error Cases
+
+```bash
+# PCB not in Flashed state
+curl -X POST http://localhost:3001/api/v1/pcbs/{availablePcbId}/test-result \
+  -H "Authorization: Bearer TOKEN" \
+  -d '{"result": "Pass"}'
+```
+
+- [ ] Returns HTTP 400 with error message about Flashed state
+
+```bash
+# PCB testStatus not Pending
+curl -X POST http://localhost:3001/api/v1/pcbs/{testedPcbId}/test-result \
+  -H "Authorization: Bearer TOKEN" \
+  -d '{"result": "Pass"}'
+```
+
+- [ ] Returns HTTP 400 with error message about Pending testStatus
 
 ---
 

@@ -7,6 +7,9 @@ import type {
   AvailablePCBsResponse,
   PCBInventoryQueryParams,
   PCBInventoryResponse,
+  RecordTestResultRequest,
+  PCBStatus,
+  TransitionStateRequest,
 } from '@shared/types';
 
 /**
@@ -129,6 +132,102 @@ export const pcbService = {
     if (params.testStatus) queryParams.testStatus = params.testStatus;
 
     const response = await apiClient.get<PCBInventoryResponse>('/pcbs', { params: queryParams });
+    return response.data;
+  },
+
+  /**
+   * Story 2.6: Record PCB test result
+   * @param pcbId - PCB ID to record test result for
+   * @param result - Test result (Pass or Fail)
+   * @param notes - Optional notes about the test
+   * @returns Updated PCB record
+   */
+  async recordTestResult(
+    pcbId: string,
+    result: 'Pass' | 'Fail',
+    notes?: string
+  ): Promise<PCB> {
+    const data: RecordTestResultRequest = { result, notes };
+    const response = await apiClient.post<PCB | AsyncWriteResponse>(
+      `/pcbs/${pcbId}/test-result`,
+      data
+    );
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      // Return a placeholder - UI should refetch to get updated data
+      return {
+        id: pcbId,
+        serialNumber: '',
+        componentId: '',
+        status: result === 'Pass' ? 'Available' : 'Failed',
+        testStatus: result,
+        history: [],
+        quarantineReason: null,
+        flashedAt: null,
+        testedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    return response.data as PCB;
+  },
+
+  /**
+   * Story 2.6: Transition PCB status
+   * @param pcbId - PCB ID to transition
+   * @param newStatus - New status to transition to
+   * @param notes - Optional notes for the transition
+   * @returns Updated PCB record
+   */
+  async transitionStatus(
+    pcbId: string,
+    newStatus: PCBStatus,
+    notes?: string
+  ): Promise<PCB> {
+    const data: TransitionStateRequest = { newState: newStatus, notes };
+    const response = await apiClient.post<PCB | AsyncWriteResponse>(
+      `/pcbs/${pcbId}/transition`,
+      data
+    );
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      return {
+        id: pcbId,
+        serialNumber: '',
+        componentId: '',
+        status: newStatus,
+        history: [],
+        quarantineReason: null,
+        flashedAt: null,
+        testedAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    return response.data as PCB;
+  },
+
+  /**
+   * Story 2.6: Get PCB by ID
+   * @param pcbId - PCB ID
+   * @returns PCB record
+   */
+  async getById(pcbId: string): Promise<PCB> {
+    const response = await apiClient.get<PCB>(`/pcbs/${pcbId}`);
+    return response.data;
+  },
+
+  /**
+   * Story 2.6: Get PCB history
+   * @param pcbId - PCB ID
+   * @returns PCB history entries
+   */
+  async getHistory(pcbId: string): Promise<any[]> {
+    const response = await apiClient.get<any[]>(`/pcbs/${pcbId}/history`);
     return response.data;
   },
 };

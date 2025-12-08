@@ -13,15 +13,21 @@ import {
   InputAdornment,
   Tooltip,
   IconButton,
+  Menu,
 } from '@mui/material';
-import { DataGrid, GridColDef, GridRenderCellParams, GridSortModel } from '@mui/x-data-grid';
+import { DataGrid, GridColDef, GridRenderCellParams, GridSortModel, GridRowParams } from '@mui/x-data-grid';
 import SearchIcon from '@mui/icons-material/Search';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import { useQuery } from '@tanstack/react-query';
+import MoreVertIcon from '@mui/icons-material/MoreVert';
+import ScienceIcon from '@mui/icons-material/Science';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { pcbService } from '@/services/api/pcbService';
 import { useComponents } from '@/hooks/useComponents';
 import type { PCB, PCBStatus, TestStatus, PCBInventoryQueryParams } from '@shared/types';
 import { ComponentCategory } from '@shared/types';
+import { PCBTestingDialog } from './PCBTestingDialog';
+import { PCBStatusDialog } from './PCBStatusDialog';
 
 /**
  * Status color mapping for PCB status chips
@@ -75,8 +81,11 @@ const TEST_STATUSES: (TestStatus | '')[] = ['', 'Pending', 'Pass', 'Fail'];
 /**
  * PCB Inventory Table Component
  * Displays all PCBs with filtering, sorting, and pagination
+ * Story 2.6: Added row click and action menu for PCB testing dialog
  */
 export const PCBInventoryTable = () => {
+  const queryClient = useQueryClient();
+
   // Pagination state (MUI DataGrid v6 uses paginationModel)
   const [paginationModel, setPaginationModel] = useState({
     page: 0,
@@ -94,6 +103,13 @@ export const PCBInventoryTable = () => {
   const [sortModel, setSortModel] = useState<GridSortModel>([
     { field: 'createdAt', sort: 'desc' },
   ]);
+
+  // Story 2.6: Dialog and menu state
+  const [selectedPCB, setSelectedPCB] = useState<PCB | null>(null);
+  const [testingDialogOpen, setTestingDialogOpen] = useState(false);
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
+  const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
+  const [menuPCB, setMenuPCB] = useState<PCB | null>(null);
 
   // Debounce search input
   useEffect(() => {
@@ -163,6 +179,51 @@ export const PCBInventoryTable = () => {
   const handleSortModelChange = useCallback((model: GridSortModel) => {
     setSortModel(model);
   }, []);
+
+  // Story 2.6: Row click handler - opens testing dialog
+  const handleRowClick = useCallback((params: GridRowParams<PCB>) => {
+    setSelectedPCB(params.row);
+    setTestingDialogOpen(true);
+  }, []);
+
+  // Story 2.6: Action menu handlers
+  const handleMenuOpen = useCallback((event: React.MouseEvent<HTMLElement>, pcb: PCB) => {
+    event.stopPropagation(); // Prevent row click
+    setMenuAnchorEl(event.currentTarget);
+    setMenuPCB(pcb);
+  }, []);
+
+  const handleMenuClose = useCallback(() => {
+    setMenuAnchorEl(null);
+    setMenuPCB(null);
+  }, []);
+
+  const handleOpenTestingDialog = useCallback(() => {
+    if (menuPCB) {
+      setSelectedPCB(menuPCB);
+      setTestingDialogOpen(true);
+    }
+    handleMenuClose();
+  }, [menuPCB]);
+
+  const handleOpenStatusDialog = useCallback(() => {
+    if (menuPCB) {
+      setSelectedPCB(menuPCB);
+      setStatusDialogOpen(true);
+    }
+    handleMenuClose();
+  }, [menuPCB]);
+
+  // Story 2.6: Dialog success handler - refresh data
+  const handleDialogSuccess = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['pcb-inventory'] });
+    refetch();
+  }, [queryClient, refetch]);
+
+  // Story 2.6: Check if PCB can have test recorded
+  const canRecordTest = (pcb: PCB): boolean => {
+    return pcb.status === 'Flashed' && pcb.testStatus === 'Pending';
+  };
 
   // Define DataGrid columns
   const columns: GridColDef[] = [
@@ -269,6 +330,23 @@ export const PCBInventoryTable = () => {
         return new Date(params.value).toLocaleString();
       },
     },
+    // Story 2.6: Actions column with menu
+    {
+      field: 'actions',
+      headerName: 'Actions',
+      width: 80,
+      sortable: false,
+      disableColumnMenu: true,
+      renderCell: (params: GridRenderCellParams<PCB>) => (
+        <IconButton
+          size="small"
+          onClick={(e) => handleMenuOpen(e, params.row)}
+          aria-label="actions"
+        >
+          <MoreVertIcon />
+        </IconButton>
+      ),
+    },
   ];
 
   if (error) {
@@ -357,14 +435,53 @@ export const PCBInventoryTable = () => {
           loading={isLoading}
           disableRowSelectionOnClick
           getRowId={(row) => row.id}
+          onRowClick={handleRowClick}
           sx={{
             height: '100%',
+            '& .MuiDataGrid-row': {
+              cursor: 'pointer',
+            },
             '& .MuiDataGrid-row:hover': {
               backgroundColor: 'action.hover',
             },
           }}
         />
       </Box>
+
+      {/* Story 2.6: Action Menu */}
+      <Menu
+        anchorEl={menuAnchorEl}
+        open={Boolean(menuAnchorEl)}
+        onClose={handleMenuClose}
+      >
+        <MenuItem
+          onClick={handleOpenTestingDialog}
+          disabled={menuPCB ? !canRecordTest(menuPCB) : true}
+        >
+          <ScienceIcon fontSize="small" sx={{ mr: 1 }} />
+          Record Test Result
+        </MenuItem>
+        <MenuItem onClick={handleOpenStatusDialog}>
+          <SwapHorizIcon fontSize="small" sx={{ mr: 1 }} />
+          Change Status
+        </MenuItem>
+      </Menu>
+
+      {/* Story 2.6: PCB Testing Dialog */}
+      <PCBTestingDialog
+        open={testingDialogOpen}
+        onClose={() => setTestingDialogOpen(false)}
+        pcb={selectedPCB}
+        onSuccess={handleDialogSuccess}
+      />
+
+      {/* Story 2.6: PCB Status Dialog */}
+      <PCBStatusDialog
+        open={statusDialogOpen}
+        onClose={() => setStatusDialogOpen(false)}
+        pcb={selectedPCB}
+        onSuccess={handleDialogSuccess}
+      />
     </Box>
   );
 };

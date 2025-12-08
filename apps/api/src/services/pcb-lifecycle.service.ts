@@ -340,6 +340,101 @@ export class PCBLifecycleService {
   }
 
   /**
+   * Story 2.6: Record PCB test result
+   * - Validates PCB is in Flashed state with Pending testStatus
+   * - Sets testStatus to Pass or Fail
+   * - Transitions status to Available (Pass) or Failed (Fail)
+   * - Sets testedAt and testedBy
+   * - Records in PCB history
+   */
+  async recordTestResult(
+    pcbId: string,
+    result: 'Pass' | 'Fail',
+    userId: string,
+    notes?: string
+  ): Promise<PCB> {
+    try {
+      // Fetch current PCB
+      const pcb = await this.prisma.pCB.findUnique({
+        where: { id: pcbId },
+        include: { component: true },
+      });
+
+      if (!pcb) {
+        throw new AppError(`PCB with id ${pcbId} not found`, 404);
+      }
+
+      // Validate PCB is in Flashed state
+      if (pcb.status !== PCBStatus.Flashed) {
+        throw new AppError(
+          `PCB must be in Flashed state to record test result. Current state: ${pcb.status}`,
+          400
+        );
+      }
+
+      // Validate testStatus is Pending
+      if (pcb.testStatus !== 'Pending') {
+        throw new AppError(
+          `PCB test status must be Pending to record test result. Current testStatus: ${pcb.testStatus}`,
+          400
+        );
+      }
+
+      // Determine new status based on test result
+      const newStatus = result === 'Pass' ? PCBStatus.Available : PCBStatus.Failed;
+
+      // Get user name for history
+      const userName = await this.getUserName(userId);
+
+      // Create history entry with test result info
+      const historyEntry: PCBHistoryEntry = {
+        timestamp: new Date().toISOString(),
+        fromState: pcb.status,
+        toState: newStatus,
+        userId,
+        userName,
+        notes: notes ? `Test ${result}: ${notes}` : `Test ${result}`,
+      };
+
+      // Update PCB in a transaction
+      const updatedPCB = await this.prisma.$transaction(async (tx) => {
+        // Parse existing history
+        const currentHistory = Array.isArray(pcb.history) ? pcb.history : [];
+        const updatedHistory = [...currentHistory, historyEntry];
+
+        // Update PCB with new status, testStatus, testedAt, testedBy, and history
+        return tx.pCB.update({
+          where: { id: pcbId },
+          data: {
+            status: newStatus,
+            testStatus: result,
+            testedAt: new Date(),
+            testedBy: userId,
+            history: updatedHistory as any,
+          },
+          include: { component: true },
+        });
+      });
+
+      logger.info('PCB test result recorded successfully', {
+        pcbId,
+        serialNumber: pcb.serialNumber,
+        result,
+        newStatus,
+        userId,
+      });
+
+      return updatedPCB;
+    } catch (error) {
+      if (error instanceof AppError) {
+        throw error;
+      }
+      logger.error('Error recording PCB test result', { error, pcbId, result });
+      throw new AppError('Failed to record PCB test result', 500);
+    }
+  }
+
+  /**
    * Get all PCBs with pagination, sorting, and filtering
    */
   async getAllPCBsPaginated(options: {

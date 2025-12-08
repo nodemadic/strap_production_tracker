@@ -17,6 +17,7 @@ import {
   quarantineSchema,
   pcbStateQuerySchema,
   quarantinedSearchSchema,
+  testResultSchema,
 } from '../schemas/pcb-lifecycle.schema';
 import { ValidationError } from '../utils/errors';
 import { logger } from '../utils/logger';
@@ -248,6 +249,41 @@ export async function getPCBWarnings(
     const warnings = await lifecycleService.getPCBWarnings(id);
 
     res.status(200).json(warnings);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * Story 2.6: POST /api/v1/pcbs/:id/test-result
+ * Record PCB test result (Pass or Fail)
+ */
+export async function recordTestResult(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    const userId = req.user!.id;
+
+    // Validate request body
+    const validationResult = testResultSchema.safeParse(req.body);
+    if (!validationResult.success) {
+      throw new ValidationError(validationResult.error.errors[0].message);
+    }
+
+    const { result, notes } = validationResult.data;
+
+    const pcb = await lifecycleService.recordTestResult(
+      id,
+      result,
+      userId,
+      notes
+    );
+
+    logger.info(`PCB test result recorded: id=${id}, result=${result}`);
+    res.status(200).json(pcb);
   } catch (error) {
     next(error);
   }

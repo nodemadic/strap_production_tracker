@@ -113,6 +113,14 @@ export interface QuarantineRequest {
 }
 
 /**
+ * Story 2.6: Request to record PCB test result
+ */
+export interface RecordTestResultRequest {
+  result: 'Pass' | 'Fail';
+  notes?: string;
+}
+
+/**
  * Story 4.3: PCB Assignment
  * Response for available PCBs endpoint
  */

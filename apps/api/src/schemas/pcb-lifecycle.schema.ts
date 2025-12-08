@@ -82,6 +82,16 @@ export const quarantinedSearchSchema = z.object({
 });
 
 /**
+ * Story 2.6: Schema for recording PCB test result
+ */
+export const testResultSchema = z.object({
+  result: z.enum(['Pass', 'Fail'], {
+    errorMap: () => ({ message: 'Result must be Pass or Fail' }),
+  }),
+  notes: z.string().max(500, 'Notes must not exceed 500 characters').optional(),
+});
+
+/**
  * Type exports for use in controllers
  */
 export type TransitionStateInput = z.infer<typeof transitionStateSchema>;
@@ -89,3 +99,4 @@ export type BulkTransitionInput = z.infer<typeof bulkTransitionSchema>;
 export type QuarantineInput = z.infer<typeof quarantineSchema>;
 export type PCBStateQuery = z.infer<typeof pcbStateQuerySchema>;
 export type QuarantinedSearchQuery = z.infer<typeof quarantinedSearchSchema>;
+export type TestResultInput = z.infer<typeof testResultSchema>;

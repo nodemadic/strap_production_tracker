@@ -10,6 +10,7 @@
  *
  * Lifecycle Management:
  * POST /api/v1/pcbs/:id/transition       - Transition PCB state (Engineer, Admin only)
+ * POST /api/v1/pcbs/:id/test-result      - Record PCB test result (Engineer, Admin only) [Story 2.6]
  * POST /api/v1/pcbs/bulk-transition      - Bulk state transition (Engineer, Admin only)
  * GET  /api/v1/pcbs/:id/history          - Get PCB history
  * GET  /api/v1/pcbs                      - Query PCBs by state
@@ -54,6 +55,13 @@ router.post(
   '/:id/transition',
   authorize(['Engineer', 'Admin']),
   lifecycleController.transitionState
+);
+
+// Story 2.6: Record PCB test result
+router.post(
+  '/:id/test-result',
+  authorize(['Engineer', 'Admin']),
+  lifecycleController.recordTestResult
 );
 
 router.post(
