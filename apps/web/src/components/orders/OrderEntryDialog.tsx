@@ -32,10 +32,9 @@ import {
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CreateOrderSchema } from '@shared/schemas';
-import type { CreateOrderDTO, Workflow } from '@shared/types';
-import { WorkflowStatus } from '@shared/types';
+import type { CreateOrderDTO, ProductLineResponse } from '@shared/types';
 import { orderService } from '@/services/api/orderService';
-import { workflowService } from '@/services/api/workflowService';
+import { productLineService } from '@/services/api/productLineService';
 
 interface OrderEntryDialogProps {
   open: boolean;
@@ -52,7 +51,7 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [availabilityWarning, setAvailabilityWarning] = useState<string | null>(null);
   const [checkingAvailability, setCheckingAvailability] = useState(false);
-  const [productLines, setProductLines] = useState<string[]>([]);
+  const [productLines, setProductLines] = useState<ProductLineResponse[]>([]);
   const [loadingProductLines, setLoadingProductLines] = useState(false);
 
   // Per-item availability tracking (AC #3 - Clickpath 1.1 #7)
@@ -61,12 +60,6 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
     requested: number;
     availableQty: number;
     shortfall: number;
-  }>>(new Map());
-
-  // Per-product-line workflow metadata (sizes and components)
-  const [productLineMetadata, setProductLineMetadata] = useState<Map<string, {
-    availableSizes: string[];
-    requiredComponents: { id: string; name: string }[];
   }>>(new Map());
 
   const {
@@ -80,7 +73,6 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
     defaultValues: {
       customer: {
         name: '',
-        email: '',
         company: '',
       },
       items: [
@@ -105,73 +97,14 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
 
   const watchItems = watch('items');
 
-  // Load product lines from published workflows when dialog opens
+  // Load product lines when dialog opens
   useEffect(() => {
     if (open) {
       const loadProductLines = async () => {
         setLoadingProductLines(true);
         try {
-          const response = await workflowService.getWorkflowLibrary({
-            status: WorkflowStatus.Published,
-          });
-
-          // Extract unique product lines from published workflows
-          const uniqueProductLines = Array.from(
-            new Set(response.workflows.map((w: Workflow) => w.productLine))
-          ).sort();
-          setProductLines(uniqueProductLines);
-
-          // Extract metadata for each product line
-          const metadata = new Map<string, {
-            availableSizes: string[];
-            requiredComponents: { id: string; name: string }[];
-          }>();
-
-          uniqueProductLines.forEach(productLine => {
-            const productLineWorkflows = response.workflows.filter(w => w.productLine === productLine);
-
-            // Extract available sizes
-            const sizes = new Set<string>();
-            productLineWorkflows.forEach(workflow => {
-              if (workflow.sizeConfiguration) {
-                const { option, customSizes } = workflow.sizeConfiguration;
-                if (option === 'STANDARD') {
-                  sizes.add('S');
-                  sizes.add('M');
-                  sizes.add('L');
-                } else if (option === 'EXTENDED') {
-                  sizes.add('XS');
-                  sizes.add('S');
-                  sizes.add('M');
-                  sizes.add('L');
-                  sizes.add('XL');
-                } else if (option === 'CUSTOM' && customSizes) {
-                  customSizes.forEach(size => sizes.add(size));
-                } else if (option === 'NO_SIZES') {
-                  sizes.add('N/A');
-                }
-              }
-            });
-
-            // Extract required components (all unique components across all workflows in this product line)
-            const componentMap = new Map<string, string>();
-            productLineWorkflows.forEach(workflow => {
-              workflow.steps.forEach(step => {
-                step.requiredComponents?.forEach(comp => {
-                  if (!componentMap.has(comp.componentId)) {
-                    componentMap.set(comp.componentId, comp.componentId);
-                  }
-                });
-              });
-            });
-
-            metadata.set(productLine, {
-              availableSizes: Array.from(sizes).sort(),
-              requiredComponents: Array.from(componentMap.entries()).map(([id]) => ({ id, name: id })),
-            });
-          });
-
-          setProductLineMetadata(metadata);
+          const response = await productLineService.getProductLines({ isActive: true });
+          setProductLines(response.data);
         } catch (err) {
           console.error('Failed to load product lines:', err);
           setProductLines([]);
@@ -379,24 +312,6 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
             </Grid>
             <Grid item xs={12} sm={6}>
               <Controller
-                name="customer.email"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    label="Email"
-                    type="email"
-                    fullWidth
-                    required
-                    error={!!errors.customer?.email}
-                    helperText={errors.customer?.email?.message}
-                    disabled={isCreating}
-                  />
-                )}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <Controller
                 name="customer.company"
                 control={control}
                 render={({ field }) => (
@@ -469,7 +384,7 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
               </Box>
 
               <Grid container spacing={2}>
-                <Grid item xs={12} sm={8}>
+                <Grid item xs={12} sm={5}>
                   <Controller
                     name={`items.${index}.productType`}
                     control={control}
@@ -490,12 +405,12 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
                             </MenuItem>
                           ) : productLines.length === 0 ? (
                             <MenuItem value="">
-                              <em>No published workflows</em>
+                              <em>No product lines available</em>
                             </MenuItem>
                           ) : (
-                            productLines.map((productLine) => (
-                              <MenuItem key={productLine} value={productLine}>
-                                {productLine}
+                            productLines.map((pl) => (
+                              <MenuItem key={pl.id} value={pl.name}>
+                                {pl.name}
                               </MenuItem>
                             ))
                           )}
@@ -515,9 +430,8 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
                     control={control}
                     render={({ field }) => {
                       const productType = watchItems[index]?.productType;
-                      const availableSizes = productType && productLineMetadata.has(productType)
-                        ? productLineMetadata.get(productType)!.availableSizes
-                        : [];
+                      const selectedProductLine = productLines.find(pl => pl.name === productType);
+                      const availableSizes = selectedProductLine?.availableSizes || [];
 
                       return (
                         <FormControl fullWidth required error={!!errors.items?.[index]?.specifications?.size}>
@@ -550,7 +464,7 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
                     }}
                   />
                 </Grid>
-                <Grid item xs={12} sm={4}>
+                <Grid item xs={12} sm={3}>
                   <Controller
                     name={`items.${index}.quantity`}
                     control={control}
@@ -569,15 +483,6 @@ export const OrderEntryDialog: React.FC<OrderEntryDialogProps> = ({
                     )}
                   />
                 </Grid>
-
-                {/* Display required components info */}
-                {watchItems[index]?.productType && productLineMetadata.has(watchItems[index].productType) && (
-                  <Grid item xs={12}>
-                    <Typography variant="caption" color="text.secondary">
-                      Required components: {productLineMetadata.get(watchItems[index].productType)!.requiredComponents.map(c => c.name).join(', ') || 'None'}
-                    </Typography>
-                  </Grid>
-                )}
 
                 {/* Per-item availability indicator (AC #3 - Clickpath 1.1 #7) */}
                 {itemAvailability.has(index) && (

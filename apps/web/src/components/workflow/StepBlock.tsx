@@ -9,7 +9,6 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Card, CardContent, Typography, Chip, Box, IconButton } from '@mui/material';
 import {
-  Build as ManualIcon,
   Inventory as ResourceIcon,
   CheckCircle as QualityIcon,
   Memory as PCBIcon,
@@ -28,8 +27,7 @@ interface StepBlockProps {
 }
 
 const stepTypeIcons = {
-  Manual: ManualIcon,
-  ResourceConsumption: ResourceIcon,
+  Action: ResourceIcon,
   QualityGate: QualityIcon,
   PCBAssignment: PCBIcon,
 };
@@ -58,7 +56,7 @@ export const StepBlock: React.FC<StepBlockProps> = React.memo(({ step, onClick, 
     opacity: isDragging ? 0.5 : 1,
   };
 
-  const StepIcon = stepTypeIcons[step.type] || ManualIcon;
+  const StepIcon = stepTypeIcons[step.type] || ResourceIcon;
 
   // Handle click only when not dragging
   const handleClick = (e: React.MouseEvent) => {

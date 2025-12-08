@@ -27,9 +27,9 @@ import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material';
 import { useForm, Controller, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { UpdateOrderSchema } from '@shared/schemas';
-import type { UpdateOrderDTO, Order, Workflow } from '@shared/types';
+import type { UpdateOrderDTO, Order, ProductLineResponse } from '@shared/types';
 import { useOrderStore } from '@/stores/orderStore';
-import { workflowService } from '@/services/api/workflowService';
+import { productLineService } from '@/services/api/productLineService';
 
 interface OrderEditDialogProps {
   open: boolean;
@@ -46,12 +46,8 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
 }) => {
   const [isUpdating, setIsUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [productLines, setProductLines] = useState<string[]>([]);
+  const [productLines, setProductLines] = useState<ProductLineResponse[]>([]);
   const [loadingProductLines, setLoadingProductLines] = useState(false);
-  // Per-product-line workflow metadata (sizes)
-  const [productLineMetadata, setProductLineMetadata] = useState<Map<string, {
-    availableSizes: string[];
-  }>>(new Map());
   const { updateOrder } = useOrderStore();
 
   const {
@@ -77,50 +73,8 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
       const loadProductLines = async () => {
         setLoadingProductLines(true);
         try {
-          const response = await workflowService.getWorkflowLibrary({
-            status: 'Published' as any,
-          });
-          const workflows = response.workflows;
-          const uniqueProductLines = Array.from(
-            new Set(workflows.map((w: Workflow) => w.productLine))
-          ).sort();
-          setProductLines(uniqueProductLines);
-
-          // Extract metadata for each product line (available sizes)
-          const metadata = new Map<string, { availableSizes: string[] }>();
-
-          uniqueProductLines.forEach(productLine => {
-            const productLineWorkflows = workflows.filter(w => w.productLine === productLine);
-
-            // Extract available sizes
-            const sizes = new Set<string>();
-            productLineWorkflows.forEach(workflow => {
-              if (workflow.sizeConfiguration) {
-                const { option, customSizes } = workflow.sizeConfiguration;
-                if (option === 'STANDARD') {
-                  sizes.add('S');
-                  sizes.add('M');
-                  sizes.add('L');
-                } else if (option === 'EXTENDED') {
-                  sizes.add('XS');
-                  sizes.add('S');
-                  sizes.add('M');
-                  sizes.add('L');
-                  sizes.add('XL');
-                } else if (option === 'CUSTOM' && customSizes) {
-                  customSizes.forEach(size => sizes.add(size));
-                } else if (option === 'NO_SIZES') {
-                  sizes.add('N/A');
-                }
-              }
-            });
-
-            metadata.set(productLine, {
-              availableSizes: Array.from(sizes).sort(),
-            });
-          });
-
-          setProductLineMetadata(metadata);
+          const response = await productLineService.getProductLines({ isActive: true });
+          setProductLines(response.data);
         } catch (err) {
           console.error('Failed to load product lines:', err);
           setProductLines([]);
@@ -227,24 +181,6 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
             </Grid>
             <Grid item xs={12} sm={6}>
               <Controller
-                name="customer.email"
-                control={control}
-                render={({ field }) => (
-                  <TextField
-                    {...field}
-                    label="Email"
-                    type="email"
-                    fullWidth
-                    required
-                    error={!!errors.customer?.email}
-                    helperText={errors.customer?.email?.message}
-                    disabled={isUpdating}
-                  />
-                )}
-              />
-            </Grid>
-            <Grid item xs={12}>
-              <Controller
                 name="customer.company"
                 control={control}
                 render={({ field }) => (
@@ -317,7 +253,7 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
               </Box>
 
               <Grid container spacing={2}>
-                <Grid item xs={12} sm={4}>
+                <Grid item xs={12} sm={5}>
                   <Controller
                     name={`items.${index}.productType`}
                     control={control}
@@ -338,12 +274,12 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
                             </MenuItem>
                           ) : productLines.length === 0 ? (
                             <MenuItem value="">
-                              <em>No published workflows</em>
+                              <em>No product lines available</em>
                             </MenuItem>
                           ) : (
-                            productLines.map((productLine) => (
-                              <MenuItem key={productLine} value={productLine}>
-                                {productLine}
+                            productLines.map((pl) => (
+                              <MenuItem key={pl.id} value={pl.name}>
+                                {pl.name}
                               </MenuItem>
                             ))
                           )}
@@ -363,9 +299,8 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
                     control={control}
                     render={({ field }) => {
                       const productType = watchItems?.[index]?.productType;
-                      const availableSizes = productType && productLineMetadata.has(productType)
-                        ? productLineMetadata.get(productType)!.availableSizes
-                        : [];
+                      const selectedProductLine = productLines.find(pl => pl.name === productType);
+                      const availableSizes = selectedProductLine?.availableSizes || [];
 
                       return (
                         <FormControl fullWidth>
@@ -394,7 +329,7 @@ export const OrderEditDialog: React.FC<OrderEditDialogProps> = ({
                     }}
                   />
                 </Grid>
-                <Grid item xs={12} sm={4}>
+                <Grid item xs={12} sm={3}>
                   <Controller
                     name={`items.${index}.quantity`}
                     control={control}

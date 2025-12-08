@@ -21,7 +21,7 @@ describe('WorkflowService', () => {
       id: 'step-1',
       order: 0,
       name: 'Step 1: Manual Task',
-      type: 'Manual',
+      type: 'Action',
       estimatedDuration: 60,
       instructions: 'Do something manually',
       requiredComponents: [],
@@ -30,7 +30,7 @@ describe('WorkflowService', () => {
       id: 'step-2',
       order: 1,
       name: 'Step 2: Resource Consumption',
-      type: 'ResourceConsumption',
+      type: 'Action',
       estimatedDuration: 30,
       requiredComponents: [
         {
@@ -194,14 +194,14 @@ describe('WorkflowService', () => {
           id: 'step-1',
           order: 0,
           name: 'Step 1',
-          type: 'Manual',
+          type: 'Action',
           estimatedDuration: 10,
         },
         {
           id: 'step-2',
           order: 2, // Skipped 1
           name: 'Step 2',
-          type: 'Manual',
+          type: 'Action',
           estimatedDuration: 10,
         },
       ];
@@ -220,7 +220,7 @@ describe('WorkflowService', () => {
           id: 'step-1',
           order: 0,
           name: 'Step 1',
-          type: 'Manual',
+          type: 'Action',
           estimatedDuration: -10, // Negative duration
         },
       ];
@@ -248,7 +248,7 @@ describe('WorkflowService', () => {
           id: 'step-1',
           order: 0,
           name: 'Step 1',
-          type: 'ResourceConsumption',
+          type: 'Action',
           estimatedDuration: 10,
           requiredComponents: [
             {
@@ -274,7 +274,7 @@ describe('WorkflowService', () => {
           id: 'step-1',
           order: 0,
           name: 'Step 1',
-          type: 'ResourceConsumption',
+          type: 'Action',
           estimatedDuration: 10,
           requiredComponents: [
             {
@@ -300,7 +300,7 @@ describe('WorkflowService', () => {
           id: 'step-1',
           order: 0,
           name: 'Step 1',
-          type: 'ResourceConsumption',
+          type: 'Action',
           estimatedDuration: 10,
           requiredComponents: [
             {

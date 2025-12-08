@@ -16,7 +16,7 @@ describe.skip('workflowStore', () => {
     id: 'step-1',
     order: 0,
     name: 'Test Step',
-    type: 'Manual',
+    type: 'Action',
     requiredComponents: [],
     estimatedDuration: 60,
     instructions: 'Test instructions',

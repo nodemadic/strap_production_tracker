@@ -14,7 +14,6 @@ import {
   Tooltip,
 } from '@mui/material';
 import {
-  Build as ManualIcon,
   Inventory as ResourceIcon,
   CheckCircle as QualityIcon,
   Memory as PCBIcon,
@@ -23,7 +22,7 @@ import {
 /**
  * Step type definitions
  */
-export type StepType = 'Manual' | 'ResourceConsumption' | 'QualityGate' | 'PCBAssignment';
+export type StepType = 'Action' | 'QualityGate' | 'PCBAssignment';
 
 export interface StepTypeInfo {
   type: StepType;
@@ -38,16 +37,9 @@ export interface StepTypeInfo {
  */
 const STEP_TYPES: StepTypeInfo[] = [
   {
-    type: 'Manual',
-    label: 'Manual Action',
-    description: 'Manual task performed by technician',
-    icon: <ManualIcon />,
-    color: '#1976d2', // blue
-  },
-  {
-    type: 'ResourceConsumption',
-    label: 'Resource Usage',
-    description: 'Automatic component consumption',
+    type: 'Action',
+    label: 'Action',
+    description: 'Workflow action step with optional component consumption',
     icon: <ResourceIcon />,
     color: '#9c27b0', // purple
   },

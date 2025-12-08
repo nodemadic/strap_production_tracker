@@ -54,7 +54,7 @@ describe('WorkflowTestDataService', () => {
           id: 'step-1',
           order: 0,
           name: 'Cut Fiber',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredComponents: [
             { componentId: 'comp-1', quantity: 5, consumeOnComplete: true },
           ],
@@ -65,7 +65,7 @@ describe('WorkflowTestDataService', () => {
           id: 'step-2',
           order: 1,
           name: 'Attach Enclosure',
-          type: 'Manual',
+          type: 'Action',
           requiredComponents: [
             { componentId: 'comp-2', quantity: 2, consumeOnComplete: true },
           ],

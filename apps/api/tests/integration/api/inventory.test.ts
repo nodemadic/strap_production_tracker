@@ -615,7 +615,7 @@ describe('Inventory Management API', () => {
               id: 'step-1',
               order: 0,
               name: 'Assembly with Resources',
-              type: 'ResourceConsumption',
+              type: 'Action',
               requiredComponents: [
                 {
                   componentId: component1.id,
@@ -850,7 +850,7 @@ describe('Inventory Management API', () => {
               id: 'step-1',
               order: 0,
               name: 'Assembly with Formula',
-              type: 'ResourceConsumption',
+              type: 'Action',
               requiredComponents: [
                 {
                   componentId: component1.id,

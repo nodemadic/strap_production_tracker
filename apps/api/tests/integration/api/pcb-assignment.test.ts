@@ -50,10 +50,10 @@ describe('PCB Assignment Integration Tests', () => {
         description: 'Workflow for PCB assignment testing',
         productLine: 'Respiration',
         steps: [
-          { type: StepType.Manual, name: 'Assembly', order: 0 },
-          { type: StepType.Manual, name: 'Testing', order: 1 },
+          { type: StepType.Action, name: 'Assembly', order: 0 },
+          { type: StepType.Action, name: 'Testing', order: 1 },
           { type: StepType.PCBAssignment, name: 'PCB Install', order: 2 },
-          { type: StepType.Manual, name: 'Final QC', order: 3 },
+          { type: StepType.Action, name: 'Final QC', order: 3 },
         ],
         isActive: true,
         isDefault: false,

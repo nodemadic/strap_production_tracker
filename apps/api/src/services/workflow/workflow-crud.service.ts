@@ -36,6 +36,7 @@ export class WorkflowCrudService {
       name: data.name,
       version,
       productLine: data.productLine,
+      productLineId: data.productLineId, // FK to ProductLine entity - sizes inherited from here
       description: data.description,
       documentation: data.documentation,
       tags: data.tags,
@@ -64,6 +65,7 @@ export class WorkflowCrudService {
       isDefault?: boolean;
       documentation?: string;
       tags?: string[];
+      productLineId?: string;
       sizeConfiguration?: any;
     },
     userId: string,
@@ -117,6 +119,7 @@ export class WorkflowCrudService {
       isDefault?: boolean;
       documentation?: string;
       tags?: string[];
+      productLineId?: string;
       sizeConfiguration?: any;
     },
     userId: string
@@ -135,7 +138,7 @@ export class WorkflowCrudService {
       name: original.name,
       version: newVersion,
       productLine: original.productLine,
-      productLineId: original.productLineId,
+      productLineId: updates.productLineId ?? original.productLineId,
       description: updates.description ?? original.description,
       documentation: updates.documentation ?? original.documentation,
       tags: updates.tags ?? original.tags,

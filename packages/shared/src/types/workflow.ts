@@ -5,8 +5,7 @@
 
 // Step Types (AC #2)
 export enum StepType {
-  Manual = 'Manual',
-  ResourceConsumption = 'ResourceConsumption',
+  Action = 'Action',
   QualityGate = 'QualityGate',
   PCBAssignment = 'PCBAssignment',
 }
@@ -92,9 +91,11 @@ export interface Workflow {
 export interface CreateWorkflowDTO {
   name: string;
   productLine: ProductLine;
+  productLineId?: string; // Reference to ProductLine entity - sizes inherited from here
   description?: string;
   steps: WorkflowStep[];
   isDefault?: boolean;
+  /** @deprecated Use productLineId instead - sizes are inherited from product line */
   sizeConfiguration?: SizeConfiguration;
 }
 
@@ -104,6 +105,8 @@ export interface UpdateWorkflowDTO {
   steps?: WorkflowStep[];
   isActive?: boolean;
   isDefault?: boolean;
+  productLineId?: string; // Reference to ProductLine entity - sizes inherited from here
+  /** @deprecated Use productLineId instead - sizes are inherited from product line */
   sizeConfiguration?: SizeConfiguration;
 }
 

@@ -15,7 +15,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 1,
           name: 'Strap embroidery',
           description: 'Embroider chest strap (consumes small/medium/large chest strap material based on size selection)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 900,
           requiredComponents: [],
@@ -44,7 +44,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 2,
           name: 'Tack mold',
           description: 'Apply tack mold (consumes 4mL Elastosil FX10 + 45cm Crystaltec 1.6mm)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
           requiredComponents: [
@@ -64,7 +64,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 3,
           name: 'Over mold',
           description: 'Apply over mold (consumes 7mL Elastosil FX10)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
           requiredComponents: [
@@ -79,7 +79,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 4,
           name: 'Enclosure integration',
           description: 'Integrate enclosure (consumes R5.05 Enc V2.02)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 600,
           requiredComponents: [
@@ -94,7 +94,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 5,
           name: 'Bridge mold',
           description: 'Apply bridge mold (consumes 8mL Elastosil FX10)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
           requiredComponents: [
@@ -153,7 +153,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 1,
           name: 'Strap embroidery',
           description: 'Embroider chest strap (consumes small/medium/large chest strap material based on size selection)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 900,
           requiredComponents: [],
@@ -182,7 +182,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 2,
           name: 'Tack mold',
           description: 'Apply tack mold (consumes 4mL Elastosil FX10 + 45cm Crystaltec 1.6mm)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
           requiredComponents: [
@@ -202,7 +202,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 3,
           name: 'Over mold',
           description: 'Apply over mold (consumes 7mL Elastosil FX10)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
           requiredComponents: [
@@ -217,7 +217,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 4,
           name: 'Enclosure integration',
           description: 'Integrate enclosure (consumes R5.05 Enc Blast V2.02)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 600,
           requiredComponents: [
@@ -242,7 +242,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 6,
           name: 'Inject optical epoxy',
           description: 'Inject optical epoxy (consumes TOA optical epoxy)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 600,
           requiredComponents: [
@@ -257,7 +257,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 7,
           name: 'UV cure',
           description: 'UV cure process (6 hours)',
-          type: 'Manual',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 21600,
           requiredComponents: [],
@@ -266,7 +266,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 8,
           name: 'Inject IR blocking epoxy',
           description: 'Inject IR blocking epoxy (consumes IR blocking epoxy + USB-C port plug)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 600,
           requiredComponents: [
@@ -286,7 +286,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 9,
           name: 'Bridge mold',
           description: 'Apply bridge mold (consumes 8mL Elastosil FX10)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 1800,
           requiredComponents: [
@@ -301,7 +301,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 10,
           name: 'Top plate fiber integration',
           description: 'Integrate top plate fiber (consumes Franplast)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 1200,
           requiredComponents: [
@@ -316,7 +316,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 11,
           name: 'Inject transparent epoxy',
           description: 'Inject transparent epoxy (consumes transparent epoxy)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 600,
           requiredComponents: [
@@ -359,7 +359,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 1,
           name: 'Strap end clamping prep',
           description: 'Prepare strap end clamping (consumes strap end clamp)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 600,
           requiredComponents: [
@@ -374,7 +374,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 2,
           name: 'Glue enclosure to strap',
           description: 'Glue enclosure to strap (consumes RT.01 Internal Concept)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 900,
           requiredComponents: [
@@ -389,7 +389,7 @@ export function getWorkflowDefinitions(componentMap: Map<string, string>) {
           stepNumber: 3,
           name: 'Integrate fiber',
           description: 'Integrate fiber (consumes Crystaltec 1.6mm)',
-          type: 'ResourceConsumption',
+          type: 'Action',
           requiredRole: 'Technician',
           estimatedDuration: 1200,
           requiredComponents: [

@@ -45,7 +45,7 @@ describe('Workflow Versioning and Copying (Story 5.5)', () => {
         id: 'step-1',
         order: 0,
         name: 'Step 1',
-        type: 'Manual',
+        type: 'Action',
         estimatedDuration: 60,
         requiredComponents: [],
       },
@@ -330,7 +330,7 @@ describe('Workflow Versioning and Copying (Story 5.5)', () => {
         documentation: 'Doc v1',
         tags: ['tag1'],
         steps: [
-          { id: 'step-1', name: 'Step 1', type: 'Manual', estimatedDuration: 60, requiredComponents: [] },
+          { id: 'step-1', name: 'Step 1', type: 'Action', estimatedDuration: 60, requiredComponents: [] },
         ],
         sizeConfiguration: { option: 'STANDARD' },
       };
@@ -343,7 +343,7 @@ describe('Workflow Versioning and Copying (Story 5.5)', () => {
         documentation: 'Doc v2',
         tags: ['tag1', 'tag2'],
         steps: [
-          { id: 'step-1', name: 'Step 1 Updated', type: 'Manual', estimatedDuration: 90, requiredComponents: [] },
+          { id: 'step-1', name: 'Step 1 Updated', type: 'Action', estimatedDuration: 90, requiredComponents: [] },
         ],
         sizeConfiguration: { option: 'EXTENDED' },
       };

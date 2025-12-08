@@ -83,7 +83,7 @@ describe('Strap Service', () => {
       version: 1,
       productLine: 'Respiration',
       steps: [
-        { id: 'step-1', name: 'Assembly', order: 0, type: 'Manual' },
+        { id: 'step-1', name: 'Assembly', order: 0, type: 'Action' },
         { id: 'step-2', name: 'Testing', order: 1, type: 'QualityGate' },
       ],
     };
@@ -210,7 +210,7 @@ describe('Strap Service', () => {
   describe('moveStrapToStep', () => {
     const mockWorkflow = {
       steps: [
-        { id: 'step-1', name: 'Assembly', order: 0, type: 'Manual' },
+        { id: 'step-1', name: 'Assembly', order: 0, type: 'Action' },
         { id: 'step-2', name: 'Testing', order: 1, type: 'QualityGate' },
         { id: 'step-3', name: 'PCB Assignment', order: 2, type: 'PCBAssignment' },
       ],
@@ -470,7 +470,7 @@ describe('Strap Service', () => {
           id: 'step-0',
           order: 0,
           name: 'Assembly',
-          type: StepType.ResourceConsumption,
+          type: StepType.Action,
           requiredComponents: [
             { componentId: 'comp-1', quantity: 2, consumeOnComplete: true },
           ],
@@ -504,8 +504,8 @@ describe('Strap Service', () => {
       pcbId: null,
       workflow: {
         steps: [
-          { type: StepType.Manual, name: 'Assembly' },
-          { type: StepType.Manual, name: 'Testing' },
+          { type: StepType.Action, name: 'Assembly' },
+          { type: StepType.Action, name: 'Testing' },
           { type: StepType.PCBAssignment, name: 'PCB Install' },
         ],
       },
@@ -817,8 +817,8 @@ describe('Strap Service', () => {
 
       mockWorkflow = {
         steps: [
-          { id: 'step-0', order: 0, name: 'Assembly', type: 'ResourceConsumption', requiredComponents: [{ componentId: 'comp-1', quantity: 1, consumeOnComplete: true }], estimatedDuration: 600 },
-          { id: 'step-1', order: 1, name: 'Testing', type: 'Manual', requiredComponents: [], estimatedDuration: 300 },
+          { id: 'step-0', order: 0, name: 'Assembly', type: 'Action', requiredComponents: [{ componentId: 'comp-1', quantity: 1, consumeOnComplete: true }], estimatedDuration: 600 },
+          { id: 'step-1', order: 1, name: 'Testing', type: 'Action', requiredComponents: [], estimatedDuration: 300 },
           { id: 'step-2', order: 2, name: 'Final QC', type: 'QualityGate', requiredComponents: [], estimatedDuration: 180 },
         ],
       };
@@ -1178,8 +1178,8 @@ describe('Strap Service', () => {
   describe('skipStep - Story 4.4', () => {
     const mockWorkflow = {
       steps: [
-        { id: 'step-0', order: 0, name: 'Assembly', type: 'Manual' },
-        { id: 'step-1', order: 1, name: 'Testing', type: 'Manual' },
+        { id: 'step-0', order: 0, name: 'Assembly', type: 'Action' },
+        { id: 'step-1', order: 1, name: 'Testing', type: 'Action' },
       ],
     };
 
@@ -1266,8 +1266,8 @@ describe('Strap Service', () => {
   describe('undoStep - Story 4.4', () => {
     const mockWorkflow = {
       steps: [
-        { id: 'step-0', order: 0, name: 'Assembly', type: 'ResourceConsumption', requiredComponents: [{ componentId: 'comp-1', quantity: 1, consumeOnComplete: true }] },
-        { id: 'step-1', order: 1, name: 'Testing', type: 'Manual' },
+        { id: 'step-0', order: 0, name: 'Assembly', type: 'Action', requiredComponents: [{ componentId: 'comp-1', quantity: 1, consumeOnComplete: true }] },
+        { id: 'step-1', order: 1, name: 'Testing', type: 'Action' },
       ],
     };
 

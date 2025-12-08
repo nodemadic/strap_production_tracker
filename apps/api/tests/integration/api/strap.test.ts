@@ -112,7 +112,7 @@ describe('Strap/Kanban API', () => {
             id: 'step-1',
             order: 0,
             name: 'Assembly',
-            type: 'Manual',
+            type: 'Action',
             requiredComponents: [],
             estimatedDuration: 30,
           },
@@ -128,7 +128,7 @@ describe('Strap/Kanban API', () => {
             id: 'step-3',
             order: 2,
             name: 'Packaging',
-            type: 'Manual',
+            type: 'Action',
             requiredComponents: [],
             estimatedDuration: 10,
           },
@@ -458,7 +458,7 @@ describe('Strap/Kanban API', () => {
               id: 'step-1',
               order: 0,
               name: 'Assembly',
-              type: 'ResourceConsumption',
+              type: 'Action',
               requiredComponents: [
                 {
                   componentId: testComponent.id,
@@ -675,7 +675,7 @@ describe('Strap/Kanban API', () => {
               id: 'step-1',
               order: 0,
               name: 'Assembly',
-              type: 'ResourceConsumption',
+              type: 'Action',
               requiredComponents: [
                 { componentId: testComponent.id, quantity: 2, consumeOnComplete: true },
               ],
@@ -782,7 +782,7 @@ describe('Strap/Kanban API', () => {
               id: 'step-1',
               order: 0,
               name: 'Assembly with Resources',
-              type: 'ResourceConsumption',
+              type: 'Action',
               requiredComponents: [
                 {
                   componentId: testComponent.id,
@@ -1168,7 +1168,7 @@ describe('Strap/Kanban API', () => {
               id: 'step-1',
               order: 0,
               name: 'Assembly',
-              type: 'ResourceConsumption',
+              type: 'Action',
               requiredComponents: [
                 {
                   componentId: testComponent.id,
@@ -1460,7 +1460,7 @@ describe('Strap/Kanban API', () => {
               id: 'step-1',
               order: 0,
               name: 'Assembly Step',
-              type: 'ResourceConsumption',
+              type: 'Action',
               requiredComponents: [
                 {
                   componentId: testComponent.id,

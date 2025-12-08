@@ -43,11 +43,11 @@ import { StepLibrary, StepType } from '@/components/workflow/StepLibrary';
 import { StepConfigPanel } from '@/components/workflow/StepConfigPanel';
 import { ConsumptionPreview } from '@/components/workflow/ConsumptionPreview';
 import { ResourceAllocationCheck } from '@/components/workflow/ResourceAllocationCheck';
-import { SizeConfigurationField } from '@/components/workflow/SizeConfigurationField';
+import { ProductLineSelector } from '@/components/workflow/ProductLineSelector';
 import { CopyWorkflowDialog } from '@/components/workflow/CopyWorkflowDialog';
 import { useAutoSave } from '@/hooks/useAutoSave';
 import { useWorkflowValidation } from '@/hooks/useWorkflowValidation';
-import type { Workflow, WorkflowStep, SizeConfiguration, StepType as SharedStepType } from '@shared/types/workflow';
+import type { Workflow, WorkflowStep, StepType as SharedStepType } from '@shared/types/workflow';
 import { ProductLine, WorkflowStatus } from '@shared/types/workflow';
 
 /**
@@ -76,8 +76,8 @@ export const WorkflowBuilder: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [sizeConfiguration, setSizeConfiguration] = useState<SizeConfiguration | undefined>(
-    currentWorkflow?.sizeConfiguration
+  const [selectedProductLineId, setSelectedProductLineId] = useState<string | undefined>(
+    (currentWorkflow as any)?.productLineId
   );
 
   // Story 5.5: Copy workflow dialog state
@@ -125,7 +125,7 @@ export const WorkflowBuilder: React.FC = () => {
       };
       // Load immediately without async delay
       loadWorkflow(newWorkflow);
-      setSizeConfiguration(undefined);
+      setSelectedProductLineId(undefined);
       setLoading(false);
       setError(null);
     } else if (id) {
@@ -157,8 +157,10 @@ export const WorkflowBuilder: React.FC = () => {
         }));
       }
 
-      // Set size configuration from loaded workflow
-      setSizeConfiguration(workflow.sizeConfiguration);
+      // Set product line from loaded workflow
+      if ((workflow as any).productLineId) {
+        setSelectedProductLineId((workflow as any).productLineId);
+      }
 
       loadWorkflow(workflow);
       setWorkflowName(workflow.name);
@@ -201,8 +203,8 @@ export const WorkflowBuilder: React.FC = () => {
           name: currentWorkflow.name,
           description: currentWorkflow.description,
           productLine: currentWorkflow.productLine,
+          productLineId: selectedProductLineId,
           steps: stepsForSave,
-          sizeConfiguration,
         });
 
         // Invalidate workflow list cache immediately and refetch after CQRS write completes
@@ -227,7 +229,7 @@ export const WorkflowBuilder: React.FC = () => {
           name: currentWorkflow.name,
           description: currentWorkflow.description,
           steps: stepsForSave,
-          sizeConfiguration,
+          productLineId: selectedProductLineId,
         });
 
         // Invalidate workflow caches and refetch after CQRS write completes
@@ -625,14 +627,14 @@ export const WorkflowBuilder: React.FC = () => {
               <Typography variant="h6" gutterBottom>
                 Workflow Configuration
               </Typography>
-              <SizeConfigurationField
-                value={sizeConfiguration}
-                onChange={(config) => {
-                  setSizeConfiguration(config);
+              <ProductLineSelector
+                value={selectedProductLineId}
+                onChange={(productLineId) => {
+                  setSelectedProductLineId(productLineId);
                   useWorkflowStore.getState().markDirty();
                 }}
-                label="Size Options"
-                helperText="Configure how sizes are tracked for straps in this workflow"
+                label="Product Line"
+                helperText="Select a product line. Sizes will be inherited from the product line configuration."
               />
             </Grid>
           </Grid>

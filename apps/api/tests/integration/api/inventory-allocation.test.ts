@@ -73,7 +73,7 @@ describe('Inventory Allocation Integration', () => {
             {
               id: 'step-1',
               name: 'Assembly',
-              type: 'ResourceConsumption',
+              type: 'Action',
               description: 'Assemble components',
               requiredComponents: [
                 {

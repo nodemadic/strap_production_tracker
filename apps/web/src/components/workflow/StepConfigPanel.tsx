@@ -58,7 +58,7 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
   } = useForm<StepFormData>({
     defaultValues: {
       name: '',
-      type: StepType.Manual,
+      type: StepType.Action,
       instructions: '',
       estimatedDuration: 0,
       requiredComponents: [],
@@ -179,8 +179,7 @@ export const StepConfigPanel: React.FC<StepConfigPanelProps> = ({ stepId }) => {
                     fullWidth
                     required
                   >
-                    <MenuItem value={StepType.Manual}>Manual Action</MenuItem>
-                    <MenuItem value={StepType.ResourceConsumption}>Resource Consumption</MenuItem>
+                    <MenuItem value={StepType.Action}>Action</MenuItem>
                     <MenuItem value={StepType.QualityGate}>Quality Gate</MenuItem>
                     <MenuItem value={StepType.PCBAssignment}>PCB Assignment</MenuItem>
                   </TextField>

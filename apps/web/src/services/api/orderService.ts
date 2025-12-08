@@ -1,16 +1,17 @@
-import { apiClient } from './client';
-import type {
-  Order,
-  CreateOrderDTO,
-  UpdateOrderDTO,
-  CancelOrderDTO,
-  OrderFilterParams,
-  InventoryAvailability,
-  AvailableStrap,
-  AllocationResult,
-  AllocationHistoryEntry,
-  AllocationStrategy,
-  UnmetOrderDemand,
+import { apiClient, isAsyncWriteResponse, AsyncWriteResponse } from './client';
+import {
+  OrderStatus,
+  type Order,
+  type CreateOrderDTO,
+  type UpdateOrderDTO,
+  type CancelOrderDTO,
+  type OrderFilterParams,
+  type InventoryAvailability,
+  type AvailableStrap,
+  type AllocationResult,
+  type AllocationHistoryEntry,
+  type AllocationStrategy,
+  type UnmetOrderDemand,
 } from '@shared/types';
 
 /**
@@ -23,10 +24,37 @@ export const orderService = {
    * Create a new order (AC #1)
    * @param payload - Order creation data
    * @returns Created order
+   *
+   * Note: In CQRS mode, returns 202 Accepted with placeholder data.
    */
   async createOrder(payload: CreateOrderDTO): Promise<Order> {
-    const response = await apiClient.post<{ data: Order }>('/orders', payload);
-    return response.data.data;
+    const response = await apiClient.post<{ data: Order } | AsyncWriteResponse>('/orders', payload);
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      return {
+        id: response.data.requestId,
+        orderNumber: `pending-${response.data.requestId.slice(0, 8)}`,
+        customer: payload.customer,
+        status: OrderStatus.Draft,
+        items: payload.items.map((item) => ({
+          ...item,
+          allocatedQuantity: 0,
+        })),
+        allocatedStraps: [],
+        requestedDelivery: payload.requestedDelivery,
+        shippingInfo: null,
+        changeHistory: [],
+        notes: payload.notes || null,
+        workflowVersionDefault: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        createdBy: null,
+        updatedBy: null,
+      };
+    }
+
+    return (response.data as { data: Order }).data;
   },
 
   /**
@@ -34,19 +62,47 @@ export const orderService = {
    * @param id - Order ID
    * @param payload - Updated order data
    * @returns Updated order
+   *
+   * Note: In CQRS mode, returns 202 Accepted. Caller should refetch for actual data.
    */
   async updateOrder(id: string, payload: UpdateOrderDTO): Promise<Order> {
-    const response = await apiClient.put<{ data: Order }>(`/orders/${id}`, payload);
-    return response.data.data;
+    const response = await apiClient.put<{ data: Order } | AsyncWriteResponse>(`/orders/${id}`, payload);
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      // Return minimal placeholder - caller should refetch
+      return {
+        id,
+        orderNumber: '',
+        customer: payload.customer || { name: '' },
+        status: payload.status || OrderStatus.Draft,
+        items: payload.items || [],
+        allocatedStraps: [],
+        requestedDelivery: payload.requestedDelivery || null,
+        shippingInfo: null,
+        changeHistory: [],
+        notes: payload.notes || null,
+        workflowVersionDefault: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        createdBy: null,
+        updatedBy: null,
+      };
+    }
+
+    return (response.data as { data: Order }).data;
   },
 
   /**
    * Cancel an order (AC #5)
    * @param id - Order ID
    * @param reason - Cancellation reason
+   *
+   * Note: In CQRS mode, returns 202 Accepted. Operation completes async.
    */
   async cancelOrder(id: string, reason: string): Promise<void> {
     const payload: CancelOrderDTO = { reason };
+    // DELETE with 202 doesn't need special handling - void return
     await apiClient.delete(`/orders/${id}`, { data: payload });
   },
 
@@ -156,6 +212,8 @@ export const orderService = {
    * @param strapUids - UIDs of straps to allocate
    * @param orderItemIndex - Index of the order item
    * @returns Allocation result with updated order
+   *
+   * Note: In CQRS mode, returns 202 Accepted with optimistic result.
    */
   async allocateStraps(
     orderId: string,
@@ -169,16 +227,44 @@ export const orderService = {
         allocatedCount: number;
         failedUids: string[];
       };
-    }>(`/orders/${orderId}/allocate`, {
+    } | AsyncWriteResponse>(`/orders/${orderId}/allocate`, {
       strapUids,
       orderItemIndex,
     });
 
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      // Return optimistic result with placeholder order - caller should refetch
+      return {
+        success: true, // Optimistic
+        allocatedCount: strapUids.length,
+        failedUids: [],
+        order: {
+          id: orderId,
+          orderNumber: '',
+          customer: { name: '' },
+          status: OrderStatus.Draft,
+          items: [],
+          allocatedStraps: strapUids,
+          requestedDelivery: null,
+          shippingInfo: null,
+          changeHistory: [],
+          notes: null,
+          workflowVersionDefault: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: null,
+          updatedBy: null,
+        },
+      };
+    }
+
+    const data = response.data as { success: boolean; data: { order: Order; allocatedCount: number; failedUids: string[] } };
     return {
-      success: response.data.success,
-      allocatedCount: response.data.data.allocatedCount,
-      failedUids: response.data.data.failedUids,
-      order: response.data.data.order,
+      success: data.success,
+      allocatedCount: data.data.allocatedCount,
+      failedUids: data.data.failedUids,
+      order: data.data.order,
     };
   },
 
@@ -188,6 +274,8 @@ export const orderService = {
    * @param strapUids - UIDs of straps to de-allocate
    * @param reason - Reason for de-allocation (required for audit)
    * @returns De-allocation result with updated order
+   *
+   * Note: In CQRS mode, returns 202 Accepted with optimistic result.
    */
   async deallocateStraps(
     orderId: string,
@@ -201,16 +289,44 @@ export const orderService = {
         deallocatedCount: number;
         failedUids: string[];
       };
-    }>(`/orders/${orderId}/deallocate`, {
+    } | AsyncWriteResponse>(`/orders/${orderId}/deallocate`, {
       strapUids,
       reason,
     });
 
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      // Return optimistic result with placeholder order - caller should refetch
+      return {
+        success: true, // Optimistic
+        allocatedCount: strapUids.length,
+        failedUids: [],
+        order: {
+          id: orderId,
+          orderNumber: '',
+          customer: { name: '' },
+          status: OrderStatus.Draft,
+          items: [],
+          allocatedStraps: [],
+          requestedDelivery: null,
+          shippingInfo: null,
+          changeHistory: [],
+          notes: null,
+          workflowVersionDefault: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: null,
+          updatedBy: null,
+        },
+      };
+    }
+
+    const data = response.data as { success: boolean; data: { order: Order; deallocatedCount: number; failedUids: string[] } };
     return {
-      success: response.data.success,
-      allocatedCount: response.data.data.deallocatedCount,
-      failedUids: response.data.data.failedUids,
-      order: response.data.data.order,
+      success: data.success,
+      allocatedCount: data.data.deallocatedCount,
+      failedUids: data.data.failedUids,
+      order: data.data.order,
     };
   },
 
@@ -220,6 +336,8 @@ export const orderService = {
    * @param strategy - Allocation strategy ('fifo' or 'priority')
    * @param orderItemIndex - Optional: allocate for specific item only
    * @returns Allocation result with updated order
+   *
+   * Note: In CQRS mode, returns 202 Accepted with optimistic result.
    */
   async autoAllocate(
     orderId: string,
@@ -233,16 +351,44 @@ export const orderService = {
         allocatedCount: number;
         failedUids: string[];
       };
-    }>(`/orders/${orderId}/auto-allocate`, {
+    } | AsyncWriteResponse>(`/orders/${orderId}/auto-allocate`, {
       strategy,
       ...(orderItemIndex !== undefined && { orderItemIndex }),
     });
 
+    // Handle 202 Accepted from CQRS async write pattern
+    if (isAsyncWriteResponse(response)) {
+      // Return optimistic result with placeholder order - caller should refetch
+      return {
+        success: true, // Optimistic - actual result after async processing
+        allocatedCount: 0, // Unknown until processed
+        failedUids: [],
+        order: {
+          id: orderId,
+          orderNumber: '',
+          customer: { name: '' },
+          status: OrderStatus.Draft,
+          items: [],
+          allocatedStraps: [],
+          requestedDelivery: null,
+          shippingInfo: null,
+          changeHistory: [],
+          notes: null,
+          workflowVersionDefault: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          createdBy: null,
+          updatedBy: null,
+        },
+      };
+    }
+
+    const data = response.data as { success: boolean; data: { order: Order; allocatedCount: number; failedUids: string[] } };
     return {
-      success: response.data.success,
-      allocatedCount: response.data.data.allocatedCount,
-      failedUids: response.data.data.failedUids,
-      order: response.data.data.order,
+      success: data.success,
+      allocatedCount: data.data.allocatedCount,
+      failedUids: data.data.failedUids,
+      order: data.data.order,
     };
   },
 

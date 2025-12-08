@@ -18,7 +18,7 @@ export enum OrderStatus {
 // Customer Information (AC #1)
 export interface Customer {
   name: string;
-  email: string;
+  email?: string;
   company?: string;
 }
 

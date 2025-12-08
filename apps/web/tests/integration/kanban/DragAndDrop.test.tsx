@@ -20,7 +20,7 @@ describe.skip('Drag and Drop Integration', () => {
     id: 'step-1',
     order: 0,
     name: 'Assembly',
-    type: 'Manual',
+    type: 'Action',
     requiredComponents: [],
     estimatedDuration: 30,
   };

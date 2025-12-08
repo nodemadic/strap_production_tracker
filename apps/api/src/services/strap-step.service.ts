@@ -84,7 +84,7 @@ export async function completeStep(
       };
 
       // Consume resources if required (AC #1)
-      if (currentStep.type === 'ResourceConsumption') {
+      if (currentStep.type === 'Action') {
         const inventoryService = await import('./inventory.service');
         await inventoryService.consumeStepResources(
           currentStep,
@@ -383,7 +383,7 @@ export async function undoStep(
 
       // Revert inventory consumption if previous step consumed resources
       // Note: revertStepConsumption already handles re-allocation (Story 4.5.3 ISSUE 3)
-      if (previousStep && previousStep.type === 'ResourceConsumption') {
+      if (previousStep && previousStep.type === 'Action') {
         const inventoryService = await import('./inventory.service');
         await inventoryService.revertStepConsumption(
           previousStep,

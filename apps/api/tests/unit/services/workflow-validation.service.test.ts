@@ -5,8 +5,7 @@ import { prisma } from '../../../src/utils/prisma';
 
 // Define types locally for testing (avoiding module resolution issues)
 enum StepType {
-  Manual = 'Manual',
-  ResourceConsumption = 'ResourceConsumption',
+  Action = 'Action',
   QualityGate = 'QualityGate',
   PCBAssignment = 'PCBAssignment',
 }
@@ -189,7 +188,7 @@ describe('WorkflowValidationService', () => {
           id: 'step-1',
           order: 0,
           name: 'Assembly',
-          type: StepType.ResourceConsumption,
+          type: StepType.Action,
           requiredComponents: [
             { componentId: 'comp-1', quantity: 2, consumeOnComplete: true },
             { componentId: 'comp-2', quantity: 5, consumeOnComplete: true },
@@ -201,7 +200,7 @@ describe('WorkflowValidationService', () => {
           id: 'step-2',
           order: 1,
           name: 'Testing',
-          type: StepType.ResourceConsumption,
+          type: StepType.Action,
           requiredComponents: [
             { componentId: 'comp-1', quantity: 1, consumeOnComplete: true }
           ],
@@ -368,7 +367,7 @@ describe('WorkflowValidationService', () => {
           id: 'step-1',
           order: 0,
           name: 'Assembly',
-          type: StepType.ResourceConsumption,
+          type: StepType.Action,
           requiredComponents: [
             { componentId: 'comp-1', quantity: 2, consumeOnComplete: true },
             { componentId: 'comp-2', quantity: 5, consumeOnComplete: true }
@@ -482,7 +481,7 @@ describe('WorkflowValidationService', () => {
           id: 'step-1',
           order: 0,
           name: 'Assembly',
-          type: StepType.ResourceConsumption,
+          type: StepType.Action,
           requiredComponents: [
             { componentId: 'comp-1', quantity: 5, consumeOnComplete: true },
             { componentId: 'comp-2', quantity: 3, consumeOnComplete: true }

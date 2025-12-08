@@ -27,7 +27,7 @@ describe('Workflow Management API', () => {
         id: 'step-1',
         order: 0,
         name: 'Manual Task',
-        type: 'Manual',
+        type: 'Action',
         estimatedDuration: 60,
         instructions: 'Perform manual assembly',
         requiredComponents: [],
@@ -36,7 +36,7 @@ describe('Workflow Management API', () => {
         id: 'step-2',
         order: 1,
         name: 'Resource Consumption',
-        type: 'ResourceConsumption',
+        type: 'Action',
         estimatedDuration: 30,
         requiredComponents: [
           {
@@ -237,7 +237,7 @@ describe('Workflow Management API', () => {
             id: 'step-1',
             order: 0,
             name: 'Step 1',
-            type: 'Manual',
+            type: 'Action',
             estimatedDuration: -10, // Negative duration
           },
         ],
@@ -258,14 +258,14 @@ describe('Workflow Management API', () => {
             id: 'step-1',
             order: 0,
             name: 'Step 1',
-            type: 'Manual',
+            type: 'Action',
             estimatedDuration: 10,
           },
           {
             id: 'step-2',
             order: 2, // Skipped 1
             name: 'Step 2',
-            type: 'Manual',
+            type: 'Action',
             estimatedDuration: 10,
           },
         ],
@@ -278,7 +278,7 @@ describe('Workflow Management API', () => {
         .expect(400);
     });
 
-    it('should accept all four step types (AC #2)', async () => {
+    it('should accept all three step types (AC #2)', async () => {
       const response = await request(app)
         .post('/api/v1/workflows')
         .set('Authorization', `Bearer ${engineerToken}`)
@@ -286,8 +286,8 @@ describe('Workflow Management API', () => {
         .expect(201);
 
       const steps = response.body.steps;
-      expect(steps[0].type).toBe('Manual');
-      expect(steps[1].type).toBe('ResourceConsumption');
+      expect(steps[0].type).toBe('Action');
+      expect(steps[1].type).toBe('Action');
       expect(steps[2].type).toBe('QualityGate');
       expect(steps[3].type).toBe('PCBAssignment');
 
@@ -542,14 +542,14 @@ describe('Workflow Management API', () => {
           id: 'step-1',
           order: 0,
           name: 'Step 1',
-          type: 'Manual',
+          type: 'Action',
           estimatedDuration: 10,
         },
         {
           id: 'step-2',
           order: 2, // Skipped 1
           name: 'Step 2',
-          type: 'Manual',
+          type: 'Action',
           estimatedDuration: 10,
         },
       ];
@@ -756,7 +756,7 @@ describe('Workflow Management API', () => {
             id: 'step-1',
             order: 0,
             name: 'Consume Components',
-            type: 'ResourceConsumption',
+            type: 'Action',
             estimatedDuration: 30,
             requiredComponents: [
               {
@@ -775,7 +775,7 @@ describe('Workflow Management API', () => {
             id: 'step-2',
             order: 1,
             name: 'Conditional Consumption',
-            type: 'ResourceConsumption',
+            type: 'Action',
             estimatedDuration: 15,
             requiredComponents: [],
             conditionalComponents: [
@@ -937,7 +937,7 @@ describe('Workflow Management API', () => {
             id: 'step-1',
             order: 0,
             name: 'Consume Components',
-            type: 'ResourceConsumption',
+            type: 'Action',
             estimatedDuration: 30,
             requiredComponents: [
               {
@@ -1059,7 +1059,7 @@ describe('Workflow Management API', () => {
             id: 'step-1',
             order: 0,
             name: 'Consume',
-            type: 'ResourceConsumption',
+            type: 'Action',
             estimatedDuration: 30,
             requiredComponents: [
               {
@@ -2106,7 +2106,7 @@ describe('Workflow Management API', () => {
               id: 'step-1',
               order: 0,
               name: 'Use Component',
-              type: 'ResourceConsumption',
+              type: 'Action',
               estimatedDuration: 30,
               requiredComponents: [
                 {

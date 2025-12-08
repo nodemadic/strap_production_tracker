@@ -8,8 +8,7 @@ import { z } from 'zod';
 
 // Step Type Enum (AC #2)
 export const StepTypeSchema = z.enum([
-  'Manual',
-  'ResourceConsumption',
+  'Action',
   'QualityGate',
   'PCBAssignment',
 ]);
@@ -91,11 +90,13 @@ export const CreateWorkflowSchema = z
   .object({
     name: z.string().min(1, 'Workflow name is required'),
     productLine: ProductLineSchema,
+    productLineId: z.string().uuid('Product Line ID must be a valid UUID').optional(),
     description: z.string().optional(),
     documentation: z.string().optional(),
     tags: z.array(z.string()).optional(),
     steps: z.array(WorkflowStepSchema).min(1, 'At least one step is required'),
     isDefault: z.boolean().optional().default(false),
+    /** @deprecated Use productLineId instead - sizes are inherited from product line */
     sizeConfiguration: SizeConfigurationSchema.optional(),
   })
   .refine(
@@ -122,6 +123,8 @@ export const UpdateWorkflowSchema = z.object({
   steps: z.array(WorkflowStepSchema).min(1).optional(),
   isActive: z.boolean().optional(),
   isDefault: z.boolean().optional(),
+  productLineId: z.string().uuid('Product Line ID must be a valid UUID').optional(),
+  /** @deprecated Use productLineId instead - sizes are inherited from product line */
   sizeConfiguration: SizeConfigurationSchema.optional(),
 });
 

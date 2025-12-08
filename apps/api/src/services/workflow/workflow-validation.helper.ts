@@ -28,8 +28,7 @@ export function validateWorkflowSteps(steps: any[]): void {
 
     // AC #2: Validate step type
     const validTypes = [
-      'Manual',
-      'ResourceConsumption',
+      'Action',
       'QualityGate',
       'PCBAssignment',
     ];

@@ -90,6 +90,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     clearFilters,
     completeStrapProduction,
     quarantineStrapProduction,
+    changeStrapStatus,
   } = useKanbanStore();
 
   // WebSocket for real-time updates
@@ -166,13 +167,10 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
 
     if (toStepIndex === undefined) return;
 
-    // Handle drops on Queue column (index -1) - move to step 0
+    // Handle drops on Queue column (index -1) - Queue is a waiting area, not a workflow step
+    // Straps in Queue have Queued status; dropping here doesn't make sense for active straps
     if (toStepIndex === -1) {
-      try {
-        await moveStrap(strapUid, 0);
-      } catch (error) {
-        console.error('Failed to move strap to Queue:', error);
-      }
+      console.log('Cannot drop active straps back to Queue - Queue is for new/waiting straps');
       return;
     }
 
@@ -186,11 +184,28 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
       return;
     }
 
-    // Check if the target step is a PCBAssignment step
     const targetStep = workflow?.steps[toStepIndex];
+    const strap = straps.get(strapUid);
+
+    console.log(`Drag end: strap ${strapUid} to step ${toStepIndex}, stepType: ${targetStep?.type}, pcbId: ${strap?.pcbId}, status: ${strap?.status}`);
+
+    // If strap is being moved from Queue (Queued status) to a workflow step, start production
+    // This changes status from Queued to InProgress
+    if (strap?.status === StrapStatus.Queued) {
+      try {
+        // Use changeStrapStatus to change from Queued to InProgress, then move
+        await changeStrapStatus(strapUid, StrapStatus.InProgress, 'Starting production from Queue');
+        await moveStrap(strapUid, toStepIndex);
+        console.log(`Strap ${strapUid} started production at step ${toStepIndex}`);
+      } catch (error) {
+        console.error('Failed to start strap production:', error);
+      }
+      return;
+    }
+
+    // Check if the target step is a PCBAssignment step
     if (targetStep?.type === 'PCBAssignment') {
       // Check if strap already has PCB assigned
-      const strap = straps.get(strapUid);
       if (strap && !strap.pcbId) {
         // Move strap FIRST, then show PCB assignment dialog
         try {
@@ -204,6 +219,8 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
           console.error('Failed to move strap to PCB Assignment step:', error);
         }
         return;
+      } else {
+        console.log(`Strap ${strapUid} already has PCB assigned: ${strap?.pcbId}`);
       }
     }
 
@@ -354,28 +371,31 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
   const FINISHED_COLUMN_INDEX = workflow ? workflow.steps.length : 999;
 
   // Get straps for each column, sorted by preference
+  // Queue is a separate waiting area (step -1), workflow steps are 0, 1, 2, etc.
   const getColumnStraps = (stepIndex: number): Strap[] => {
     let columnStraps: Strap[];
 
     if (stepIndex === QUEUE_COLUMN_INDEX) {
-      // Queue column: show straps at step 0 (first workflow step) that are not Complete
-      const strapUids = columns.get(0) || [];
-      columnStraps = strapUids
-        .map(uid => straps.get(uid))
-        .filter((strap): strap is Strap =>
-          strap !== undefined && strap.status !== StrapStatus.Complete
+      // Queue column: show straps waiting to start (at step index -1 or step 0 with Queued status)
+      // These are straps that have been created but not yet started in the workflow
+      columnStraps = Array.from(straps.values())
+        .filter(strap =>
+          strap.status !== StrapStatus.Complete &&
+          (strap.currentStepIndex === -1 || strap.status === StrapStatus.Queued)
         );
     } else if (stepIndex === FINISHED_COLUMN_INDEX) {
-      // Finished column: show straps with Complete status
-      columnStraps = Array.from(straps.values())
-        .filter(strap => strap.status === StrapStatus.Complete);
+      // Finished column: empty - just a drop target, completed straps are removed
+      columnStraps = [];
     } else {
-      // Regular workflow step columns (steps 1+): show straps at this step that are not Complete
+      // Regular workflow step columns (steps 0, 1, 2, etc.): show straps at this step
+      // that are actively in production (not Queued, not Complete)
       const strapUids = columns.get(stepIndex) || [];
       columnStraps = strapUids
         .map(uid => straps.get(uid))
         .filter((strap): strap is Strap =>
-          strap !== undefined && strap.status !== StrapStatus.Complete
+          strap !== undefined &&
+          strap.status !== StrapStatus.Complete &&
+          strap.status !== StrapStatus.Queued
         );
     }
 
@@ -404,7 +424,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     id: 'queue',
     order: -1,
     name: 'Queue',
-    type: 'Manual' as StepType,
+    type: 'Action' as StepType,
     requiredComponents: [],
     estimatedDuration: 0,
   };
@@ -413,7 +433,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
     id: 'finished',
     order: 999,
     name: 'Finished',
-    type: 'Manual' as StepType,
+    type: 'Action' as StepType,
     requiredComponents: [],
     estimatedDuration: 0,
   };
@@ -529,19 +549,18 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
               productLine={workflow.productLine}
             />
 
-            {/* Workflow Step Columns (skip step 0 as it's shown in Queue) */}
-            {workflow.steps.slice(1).map((step, index) => {
-              const actualStepIndex = index + 1; // Adjust for sliced array
-              const columnWidth = preferences.columnWidths[actualStepIndex] || 320;
+            {/* Workflow Step Columns - All steps (0, 1, 2, etc.) */}
+            {workflow.steps.map((step, index) => {
+              const columnWidth = preferences.columnWidths[index] || 320;
 
               return (
                 <KanbanColumn
-                  key={`${step.id}-${actualStepIndex}`}
+                  key={`${step.id}-${index}`}
                   step={step}
-                  stepIndex={actualStepIndex}
-                  straps={getColumnStraps(actualStepIndex)}
+                  stepIndex={index}
+                  straps={getColumnStraps(index)}
                   width={columnWidth}
-                  onWidthChange={(width) => handleColumnWidthChange(actualStepIndex, width)}
+                  onWidthChange={(width) => handleColumnWidthChange(index, width)}
                   productLine={workflow.productLine}
                 />
               );
@@ -568,7 +587,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({ workflowId: propWorkfl
             <StrapCard
               strap={activeStrap}
               workflowStep={
-                activeStrap.currentStepIndex === 0
+                activeStrap.status === StrapStatus.Queued || activeStrap.currentStepIndex === -1
                   ? queueStep
                   : workflow.steps[activeStrap.currentStepIndex] || workflow.steps[0]
               }

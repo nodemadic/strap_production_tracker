@@ -86,7 +86,7 @@ describe('Strap Scrap API - Story 4.6', () => {
             id: 'step-1',
             name: 'Assembly',
             order: 0,
-            type: 'Manual',
+            type: 'Action',
             description: 'Assembly step',
             estimatedDuration: 30,
             requiredResources: [],

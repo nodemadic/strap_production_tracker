@@ -73,6 +73,7 @@ export class WorkflowService {
       steps?: any[];
       isActive?: boolean;
       isDefault?: boolean;
+      productLineId?: string;
     },
     userId: string
   ): Promise<Workflow> {

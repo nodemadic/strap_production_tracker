@@ -219,7 +219,7 @@ export class ValidationRulesService {
    * Validate step structure and field values
    */
   validateStepStructure(steps: WorkflowStep[], errors: ValidationError[]): void {
-    const validTypes = ['Manual', 'ResourceConsumption', 'QualityGate', 'PCBAssignment'];
+    const validTypes = ['Action', 'QualityGate', 'PCBAssignment'];
 
     for (const step of steps) {
       // Validate required fields

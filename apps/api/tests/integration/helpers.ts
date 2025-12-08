@@ -81,7 +81,7 @@ export async function createTestWorkflow(data?: any) {
       description: data?.description || 'Test workflow description',
       steps: data?.steps || [
         {
-          type: 'Manual',
+          type: 'Action',
           name: 'Step 1',
           order: 0,
           estimatedDuration: 300,

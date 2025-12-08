@@ -216,7 +216,7 @@ export async function moveStrapToStep(
       }
 
       // Consume components from the step we're leaving (if moving forward)
-      // Only consume if the step type is ResourceConsumption (matching completeStep behavior)
+      // Only consume if the step type is Action (matching completeStep behavior)
       if (toStep > fromStep) {
         const currentStep = steps[fromStep];
         const hasRequiredComponents = currentStep.requiredComponents && currentStep.requiredComponents.length > 0;
@@ -235,7 +235,7 @@ export async function moveStrapToStep(
           strapSize: strap.size,
         });
 
-        if (currentStep.type === 'ResourceConsumption' && (hasRequiredComponents || hasConditionalComponents)) {
+        if (currentStep.type === 'Action' && (hasRequiredComponents || hasConditionalComponents)) {
           // Build context for conditional component evaluation
           const consumptionContext: Record<string, any> = {
             size: strap.size,

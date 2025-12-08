@@ -15,7 +15,7 @@ export const WorkflowVersionModeSchema = z.enum(['inherit', 'specific', 'any']);
 // Customer Schema (AC #1)
 export const CustomerSchema = z.object({
   name: z.string().min(1, { message: 'Customer name is required' }).max(200, { message: 'Name must not exceed 200 characters' }),
-  email: z.string().email({ message: 'Valid email is required' }).max(255, { message: 'Email must not exceed 255 characters' }),
+  email: z.string().email({ message: 'Valid email is required' }).max(255, { message: 'Email must not exceed 255 characters' }).optional(),
   company: z.string().max(200, { message: 'Company name must not exceed 200 characters' }).optional(),
 });
 
