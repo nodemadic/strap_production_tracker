@@ -45,15 +45,6 @@ export class InventoryRepository extends BaseRepository<InventoryAdjustment> {
 
     return client.inventoryAdjustment.findMany({
       where,
-      include: {
-        performer: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-      },
       orderBy: { performedAt: 'desc' },
     });
   }
@@ -107,13 +98,6 @@ export class InventoryRepository extends BaseRepository<InventoryAdjustment> {
               name: true,
             },
           },
-          performer: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: { performedAt: 'desc' },
         skip: (page - 1) * limit,
@@ -126,14 +110,35 @@ export class InventoryRepository extends BaseRepository<InventoryAdjustment> {
   }
 
   /**
-   * Get low stock components using the materialized view
+   * Get low stock components
+   * Story 6.6.2: Replaced materialized view with Prisma query for SQLite compatibility
    */
   async getLowStockComponents(tx?: Prisma.TransactionClient): Promise<any[]> {
     const client = (tx || this.prisma) as PrismaClient;
 
-    return client.$queryRaw`
-      SELECT * FROM low_stock_components
-      ORDER BY stock_variance ASC
-    `;
+    // Fetch components where currentStock <= reorderThreshold
+    const components = await client.component.findMany({
+      where: {
+        isActive: true,
+      },
+      select: {
+        id: true,
+        sku: true,
+        name: true,
+        category: true,
+        currentStock: true,
+        reorderThreshold: true,
+      },
+    });
+
+    // Filter and calculate stock variance in JavaScript
+    // SQLite doesn't support field-to-field comparison in WHERE clause via Prisma
+    return components
+      .filter((c) => Number(c.currentStock) <= Number(c.reorderThreshold))
+      .map((c) => ({
+        ...c,
+        stock_variance: Number(c.currentStock) - Number(c.reorderThreshold),
+      }))
+      .sort((a, b) => a.stock_variance - b.stock_variance);
   }
 }

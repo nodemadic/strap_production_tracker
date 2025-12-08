@@ -53,14 +53,7 @@ export class WorkflowVersionService {
     const workflows = await prisma.workflow.findMany({
       where: { name },
       orderBy: { version: 'desc' },
-      include: {
-        creator: {
-          select: { id: true, name: true },
-        },
-        updater: {
-          select: { id: true, name: true },
-        },
-      },
+      // Note: creator/updater relations removed - createdBy/updatedBy now store username strings
     });
 
     return workflows.map(w => ({
@@ -70,10 +63,10 @@ export class WorkflowVersionService {
       status: w.status as WorkflowStatus,
       createdAt: w.createdAt,
       createdBy: w.createdBy || '',
-      createdByName: w.creator?.name,
+      createdByName: w.createdBy || undefined, // Now stores username directly
       updatedAt: w.updatedAt,
       updatedBy: w.updatedBy || undefined,
-      updatedByName: w.updater?.name,
+      updatedByName: w.updatedBy || undefined, // Now stores username directly
       description: w.description || undefined,
       changeSummary: this.generateChangeSummary(w),
       isActive: w.isActive,

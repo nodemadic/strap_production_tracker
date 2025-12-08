@@ -64,15 +64,6 @@ class StandingInventoryService {
         where: { id },
         include: {
           adjustments: {
-            include: {
-              adjuster: {
-                select: {
-                  id: true,
-                  name: true,
-                  email: true
-                }
-              }
-            },
             orderBy: { adjustedAt: 'desc' }
           }
         }

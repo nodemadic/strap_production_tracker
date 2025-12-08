@@ -52,8 +52,9 @@ export async function createComponent(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user?.id;
-    const component = await componentService.create(validationResult.data, userId);
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
+    const component = await componentService.create(validationResult.data, username);
 
     logger.info(`Component created: SKU=${component.sku}, ID=${component.id}`);
 
@@ -148,8 +149,9 @@ export async function updateComponent(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user?.id;
-    const component = await componentService.update(id, validationResult.data, userId);
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
+    const component = await componentService.update(id, validationResult.data, username);
 
     logger.info(`Component updated: SKU=${component.sku}, ID=${component.id}`);
 
@@ -196,8 +198,9 @@ export async function bulkImport(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user?.id;
-    const result = await componentService.bulkImport(validationResult.data, userId);
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
+    const result = await componentService.bulkImport(validationResult.data, username);
 
     if (result.success) {
       logger.info(`Bulk import successful: ${result.importedCount} components imported`);

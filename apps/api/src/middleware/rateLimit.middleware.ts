@@ -37,10 +37,12 @@ export const apiRateLimiter = rateLimit({
 /**
  * Stricter rate limiter for authentication endpoints
  * Prevents brute force attacks on login/register
+ * - Development: More lenient (50 requests per 15 minutes)
+ * - Production: Strict (5 requests per 15 minutes)
  */
 export const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 5, // Limit each IP to 5 requests per window
+  max: config.nodeEnv === 'production' ? 5 : 50, // Lenient in dev for testing
   message: {
     error: {
       code: 'AUTH_RATE_LIMIT_EXCEEDED',

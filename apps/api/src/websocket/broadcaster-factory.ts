@@ -2,23 +2,29 @@
  * Broadcaster Factory
  *
  * Factory for creating WebSocketBroadcaster instances based on configuration.
- * Supports multiple providers: socketio (local dev), noop (testing), apigateway (serverless - Story 6.5.4).
+ * Supports multiple providers:
+ * - 'local': LocalWSAdapter (Story 6.6.10 - native ws for CQRS parity)
+ * - 'socketio': SocketIOBroadcaster (legacy local dev)
+ * - 'noop': NoOpBroadcaster (testing)
+ * - 'apigateway': ApiGatewayBroadcaster (serverless - Story 6.5.4)
  *
  * @module websocket/broadcaster-factory
  */
 
 import { Server as SocketIOServer } from 'socket.io';
+import { Server as HttpServer } from 'http';
 import { config } from '../utils/config';
 import { logger } from '../utils/logger';
 import type { WebSocketBroadcaster } from './broadcaster.interface';
 import { NoOpBroadcaster } from './noop-broadcaster';
 import { SocketIOBroadcaster } from './socket-io-broadcaster';
+import { LocalWSAdapter } from './local-ws-adapter';
 // ApiGatewayBroadcaster is dynamically imported to avoid loading AWS SDK in local dev
 
 /**
  * Broadcaster provider types.
  */
-export type BroadcasterProvider = 'socketio' | 'noop' | 'apigateway';
+export type BroadcasterProvider = 'local' | 'socketio' | 'noop' | 'apigateway';
 
 /**
  * Global broadcaster instance (singleton pattern).
@@ -27,10 +33,16 @@ export type BroadcasterProvider = 'socketio' | 'noop' | 'apigateway';
 let broadcasterInstance: WebSocketBroadcaster | null = null;
 
 /**
+ * Global LocalWSAdapter instance for 'local' provider
+ */
+let localWSAdapterInstance: LocalWSAdapter | null = null;
+
+/**
  * Create a WebSocketBroadcaster instance based on configuration.
  *
  * The factory determines which implementation to use based on WEBSOCKET_PROVIDER env var:
- * - 'socketio': Returns SocketIOBroadcaster (default for local dev/Docker)
+ * - 'local': Returns LocalWSAdapter (Story 6.6.10 - native ws, CQRS parity)
+ * - 'socketio': Returns SocketIOBroadcaster (legacy local dev)
  * - 'noop': Returns NoOpBroadcaster (for testing)
  * - 'apigateway': Returns ApiGatewayBroadcaster (for serverless - requires Story 6.5.4)
  *
@@ -40,7 +52,11 @@ let broadcasterInstance: WebSocketBroadcaster | null = null;
  *
  * @example
  * ```typescript
- * // Socket.io (local development)
+ * // Local WebSocket (Story 6.6.10 - recommended)
+ * const broadcaster = createBroadcaster();
+ * await initLocalWSAdapter(httpServer);
+ *
+ * // Socket.io (legacy)
  * const io = new SocketIOServer(httpServer);
  * const broadcaster = createBroadcaster(io);
  *
@@ -55,6 +71,15 @@ export function createBroadcaster(io?: SocketIOServer): WebSocketBroadcaster {
   if (provider === 'noop') {
     logger.info('Creating NoOpBroadcaster (WEBSOCKET_PROVIDER=noop)');
     return new NoOpBroadcaster();
+  }
+
+  if (provider === 'local') {
+    // LocalWSAdapter needs to be initialized separately via initLocalWSAdapter()
+    if (!localWSAdapterInstance) {
+      localWSAdapterInstance = new LocalWSAdapter();
+    }
+    logger.info('Creating LocalWSAdapter (WEBSOCKET_PROVIDER=local)');
+    return localWSAdapterInstance;
   }
 
   if (provider === 'socketio') {
@@ -72,7 +97,7 @@ export function createBroadcaster(io?: SocketIOServer): WebSocketBroadcaster {
   }
 
   throw new Error(
-    `Unknown WEBSOCKET_PROVIDER: ${provider}. Valid values: 'socketio', 'noop', 'apigateway'`
+    `Unknown WEBSOCKET_PROVIDER: ${provider}. Valid values: 'local', 'socketio', 'noop', 'apigateway'`
   );
 }
 
@@ -136,4 +161,49 @@ export function setBroadcaster(broadcaster: WebSocketBroadcaster | null): void {
  */
 export function getBroadcaster(): WebSocketBroadcaster | null {
   return broadcasterInstance;
+}
+
+/**
+ * Initialize the LocalWSAdapter with an HTTP server.
+ * Must be called after creating the broadcaster if using 'local' provider.
+ *
+ * @param server - HTTP server to attach WebSocket server to
+ * @param options - Optional configuration
+ * @returns Promise that resolves when the adapter is ready
+ */
+export async function initLocalWSAdapter(
+  server: HttpServer,
+  options: { path?: string; port?: number } = {}
+): Promise<LocalWSAdapter> {
+  if (!localWSAdapterInstance) {
+    localWSAdapterInstance = new LocalWSAdapter();
+  }
+
+  await localWSAdapterInstance.start({
+    server,
+    path: options.path || '/ws',
+  });
+
+  return localWSAdapterInstance;
+}
+
+/**
+ * Get the LocalWSAdapter instance if available.
+ * Useful for accessing connection store or metrics.
+ *
+ * @returns LocalWSAdapter instance or null
+ */
+export function getLocalWSAdapter(): LocalWSAdapter | null {
+  return localWSAdapterInstance;
+}
+
+/**
+ * Stop and reset the LocalWSAdapter.
+ * Useful for testing and shutdown.
+ */
+export async function stopLocalWSAdapter(): Promise<void> {
+  if (localWSAdapterInstance) {
+    await localWSAdapterInstance.stop();
+    localWSAdapterInstance = null;
+  }
 }

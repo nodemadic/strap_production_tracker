@@ -25,26 +25,27 @@ import {
 export async function completeStrap(req: Request, res: Response, next: NextFunction) {
   try {
     const { uid } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
+    if (!username) {
       throw new AppError('User authentication required', 401);
     }
 
     // Validate request body
     const validatedData = completeStrapSchema.parse(req.body);
 
-    logger.info(`Completing strap ${uid} by user ${userId}`);
+    logger.info(`Completing strap ${uid} by user ${username}`);
 
     // Complete strap
     const strap = await completeStrapService(
       uid,
       validatedData.qualityCheckConfirmed,
-      validatedData.verifiedBy || userId,
+      validatedData.verifiedBy || username,
       validatedData.notes
     );
 
-    logger.info(`Strap ${uid} completed successfully by user ${userId}`);
+    logger.info(`Strap ${uid} completed successfully by user ${username}`);
 
     res.status(200).json(strap);
   } catch (error) {
@@ -59,27 +60,28 @@ export async function completeStrap(req: Request, res: Response, next: NextFunct
 export async function quarantineStrap(req: Request, res: Response, next: NextFunction) {
   try {
     const { uid } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
+    if (!username) {
       throw new AppError('User authentication required', 401);
     }
 
     // Validate request body
     const validatedData = quarantineStrapSchema.parse(req.body);
 
-    logger.warn(`Quarantining strap ${uid} by user ${userId}. Reason: ${validatedData.reason}`);
+    logger.warn(`Quarantining strap ${uid} by user ${username}. Reason: ${validatedData.reason}`);
 
     // Quarantine strap
     const strap = await quarantineStrapService(
       uid,
       validatedData.reason,
       validatedData.issueDescription,
-      validatedData.quarantinedBy || userId,
+      validatedData.quarantinedBy || username,
       validatedData.salvagedPcb
     );
 
-    logger.warn(`Strap ${uid} quarantined successfully by user ${userId}`);
+    logger.warn(`Strap ${uid} quarantined successfully by user ${username}`);
 
     res.status(200).json(strap);
   } catch (error) {

@@ -1,12 +1,15 @@
 /**
  * Zod validation schemas for authentication endpoints
+ *
+ * Uses `username` to match Cognito authentication flow.
+ * In production, Cognito handles validation; MockAuth accepts any credentials.
  */
 
 import { z } from 'zod';
 
 export const loginSchema = z.object({
-  // Accept any non-empty string for username (Cognito usernames may not be emails)
-  email: z.string().min(1, 'Username is required'),
+  // Username - matches Cognito authentication (not email)
+  username: z.string().min(1, 'Username is required'),
   password: z.string().min(1, 'Password is required'),
 });
 

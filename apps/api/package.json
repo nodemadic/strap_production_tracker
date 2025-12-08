@@ -21,7 +21,10 @@
     "test:integration:auth": "jest tests/integration/auth --passWithNoTests",
     "test:integration:framework": "jest tests/integration/framework --passWithNoTests",
     "test:integration:api": "jest tests/integration/api --passWithNoTests",
-    "test:integration": "npm run test:integration:auth && npm run test:integration:framework && npm run test:integration:api",
+    "test:integration:handlers": "jest tests/integration/handlers --passWithNoTests",
+    "test:integration:middleware": "jest tests/integration/middleware --passWithNoTests",
+    "test:integration:websocket": "jest tests/integration/websocket --passWithNoTests",
+    "test:integration": "jest tests/integration --passWithNoTests",
     "test:all": "npm run test:unit && npm run test:integration",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
@@ -52,7 +55,8 @@
     "winston": "^3.11.0",
     "yaml": "^2.3.4",
     "zod": "^3.22.4",
-    "expr-eval": "^2.0.2"
+    "expr-eval": "^2.0.2",
+    "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.159",
@@ -67,6 +71,7 @@
     "@types/supertest": "^6.0.2",
     "@types/swagger-ui-express": "^4.1.6",
     "@types/uuid": "^9.0.7",
+    "@types/ws": "^8.5.13",
     "@typescript-eslint/eslint-plugin": "^6.17.0",
     "@typescript-eslint/parser": "^6.17.0",
     "eslint": "^8.56.0",

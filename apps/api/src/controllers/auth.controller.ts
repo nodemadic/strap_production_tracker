@@ -30,13 +30,13 @@ export async function login(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const { email, password } = validationResult.data;
+    const { username, password } = validationResult.data;
 
     // Authenticate using configured provider
     const authProvider = getAuthProvider();
-    const result = await authProvider.authenticate({ email, password });
+    const result = await authProvider.authenticate({ username, password });
 
-    logger.info(`User ${email} logged in successfully`);
+    logger.info(`User "${username}" logged in successfully`);
 
     res.status(200).json(result);
   } catch (error) {

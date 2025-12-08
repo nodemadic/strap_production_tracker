@@ -84,7 +84,14 @@ export function useCreateProductLine() {
     mutationFn: (data: CreateProductLineRequest) =>
       productLineService.createProductLine(data),
     onSuccess: () => {
+      // Mark queries stale immediately so any future mount will refetch
       queryClient.invalidateQueries({ queryKey: productLineKeys.lists() });
+
+      // After CQRS write likely completes, actively refetch to update mounted components
+      // The Writer Lambda typically takes 300-500ms to process
+      setTimeout(() => {
+        queryClient.refetchQueries({ queryKey: productLineKeys.lists() });
+      }, 1500);
     },
   });
 }
@@ -105,10 +112,19 @@ export function useUpdateProductLine() {
       data: UpdateProductLineRequest;
     }) => productLineService.updateProductLine(id, data),
     onSuccess: (_, variables) => {
+      // Mark queries stale immediately
       queryClient.invalidateQueries({ queryKey: productLineKeys.lists() });
       queryClient.invalidateQueries({
         queryKey: productLineKeys.detail(variables.id),
       });
+
+      // After CQRS write likely completes, actively refetch
+      setTimeout(() => {
+        queryClient.refetchQueries({ queryKey: productLineKeys.lists() });
+        queryClient.refetchQueries({
+          queryKey: productLineKeys.detail(variables.id),
+        });
+      }, 1500);
     },
   });
 }
@@ -123,8 +139,15 @@ export function useArchiveProductLine() {
   return useMutation({
     mutationFn: (id: string) => productLineService.archiveProductLine(id),
     onSuccess: (_, id) => {
+      // Mark queries stale immediately
       queryClient.invalidateQueries({ queryKey: productLineKeys.lists() });
       queryClient.invalidateQueries({ queryKey: productLineKeys.detail(id) });
+
+      // After CQRS write likely completes, actively refetch
+      setTimeout(() => {
+        queryClient.refetchQueries({ queryKey: productLineKeys.lists() });
+        queryClient.refetchQueries({ queryKey: productLineKeys.detail(id) });
+      }, 1500);
     },
   });
 }

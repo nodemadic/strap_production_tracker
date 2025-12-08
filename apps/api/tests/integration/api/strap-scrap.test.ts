@@ -243,7 +243,7 @@ describe('Strap Scrap API - Story 4.6', () => {
       });
       expect(adjustment).toBeDefined();
       expect(adjustment?.adjustmentType).toBe('Increment');
-      expect(adjustment?.quantityChange.toNumber()).toBe(1);
+      expect(adjustment?.quantityChange).toBe(1);
     });
 
     it('should enforce Engineer/Admin authorization (AC #1)', async () => {

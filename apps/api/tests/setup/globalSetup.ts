@@ -1,6 +1,7 @@
 /**
  * Jest Global Setup
  * Runs once before all test suites
+ * Story 6.6.5: Updated for SQLite compatibility
  */
 
 import { PrismaClient } from '@prisma/client';
@@ -10,36 +11,52 @@ const prisma = new PrismaClient();
 /**
  * Cleanup test database - FK-aware deletion
  * Ensures clean state before tests begin
+ * Story 6.6.5: SQLite-compatible (no session_replication_role)
  */
 async function cleanupDatabase(): Promise<void> {
   try {
-    // Disable FK checks for faster deletion (PostgreSQL)
-    await prisma.$executeRaw`SET session_replication_role = 'replica';`;
+    // SQLite uses PRAGMA foreign_keys = OFF for FK bypass
+    // However, Prisma handles FKs at application level, so we delete in correct order
 
     // Delete in FK dependency order (children first)
-    await prisma.auditLog.deleteMany({});
-    await prisma.inventorySnapshot.deleteMany({});
-    await prisma.inventoryAdjustment.deleteMany({});
-    await prisma.componentCompatibility.deleteMany({});
-    await prisma.workflowValidation.deleteMany({});
+    await safeDelete(() => prisma.strapSignOutLog.deleteMany({}));
+    await safeDelete(() => prisma.finishedStrap.deleteMany({}));
+    await safeDelete(() => prisma.auditLog.deleteMany({}));
+    await safeDelete(() => prisma.inventorySnapshot.deleteMany({}));
+    await safeDelete(() => prisma.inventoryAdjustment.deleteMany({}));
+    await safeDelete(() => prisma.componentCompatibility.deleteMany({}));
+    await safeDelete(() => prisma.workflowValidation.deleteMany({}));
+    await safeDelete(() => prisma.standingInventoryAdjustment.deleteMany({}));
+    await safeDelete(() => prisma.standingInventory.deleteMany({}));
+    await safeDelete(() => prisma.savedSearch.deleteMany({}));
 
     // Strap must be deleted before PCB due to circular reference
-    await prisma.strap.deleteMany({});
-    await prisma.pCB.deleteMany({});
+    await safeDelete(() => prisma.strap.deleteMany({}));
+    await safeDelete(() => prisma.pCB.deleteMany({}));
 
-    await prisma.order.deleteMany({});
-    await prisma.workflow.deleteMany({});
-    await prisma.component.deleteMany({});
-    await prisma.user.deleteMany({});
-
-    // Re-enable FK checks
-    await prisma.$executeRaw`SET session_replication_role = 'origin';`;
+    await safeDelete(() => prisma.order.deleteMany({}));
+    await safeDelete(() => prisma.workflow.deleteMany({}));
+    await safeDelete(() => prisma.productLine.deleteMany({}));
+    await safeDelete(() => prisma.component.deleteMany({}));
+    await safeDelete(() => prisma.user.deleteMany({}));
 
     console.log('✅ Test database cleaned - fresh state ready');
   } catch (error) {
     console.error('⚠️  Database cleanup failed:', error);
-    // Re-enable FK checks even on error
-    await prisma.$executeRaw`SET session_replication_role = 'origin';`;
+  }
+}
+
+/**
+ * Helper to safely delete from tables that may not exist
+ */
+async function safeDelete(deleteFn: () => Promise<any>): Promise<void> {
+  try {
+    await deleteFn();
+  } catch (error: any) {
+    // Ignore "table does not exist" errors
+    if (!error.message?.includes('does not exist') && !error.message?.includes('no such table')) {
+      throw error;
+    }
   }
 }
 
@@ -49,7 +66,7 @@ export default async function globalSetup() {
   try {
     // Ensure database connection is working
     await prisma.$connect();
-    console.log('✅ Database connection established');
+    console.log('✅ Database connection established (SQLite)');
 
     // Clean database before tests to ensure fresh state
     // This prevents failures from previous test run artifacts

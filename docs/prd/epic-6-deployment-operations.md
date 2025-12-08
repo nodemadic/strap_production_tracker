@@ -59,6 +59,39 @@ so that I can catch CQRS-related issues before deployment.
 
 See `docs/stories/6.6.sqlite-cqrs-full-parity/story.md` for detailed micro-stories.
 
+## Story 6.7: Unit Test Suite Enhancement
+
+As a developer,
+I want an AI-optimized unit test suite that builds on the Story 6.6 foundation,
+so that I can rapidly validate changes with minimal output noise and maximum parallel execution.
+
+**Note:** Story 6.6 delivered comprehensive CQRS and WebSocket test coverage. Story 6.7 focuses on gap coverage and AI optimization.
+
+**Already Complete from Story 6.6:**
+- ✅ CQRS adapter tests (LocalWriteQueue, LocalReader, LocalWriter)
+- ✅ WebSocket adapter tests (LocalWSAdapter, LocalConnectionStore)
+- ✅ SQLite-compatible test infrastructure
+- ✅ 43 API unit tests, 16 Web unit tests
+
+**Acceptance Criteria:**
+1. Separate Docker Compose file for test worktree (`docker/dev/docker-compose.test-worktree.yml`)
+2. Test worktree uses isolated ports (API: 3100, Web: 5273, WS: 3101)
+3. Test worktree uses separate SQLite database (`./data/test-strap-db.sqlite`)
+4. Test output optimized for AI: minimal verbosity, structured failure reports, no animations
+5. Tests run in parallel (Jest workers, Vitest threads)
+6. Helper unit tests: strap-validation, strap-formatting, strap-inventory, strap-history
+7. Missing strap service tests: strap-creation, strap-step, strap-scrap, strap-completion, strap-pcb
+8. Workflow validation tests: dry-run-execution, consumption-preview, formula-evaluation
+9. Additional controller tests: workflow, component, order, pcb, inventory
+10. Optimistic update pattern tests for kanbanStore
+11. useWebSocket hook tests
+12. WebSocket provider tests (local-ws-provider, provider-factory)
+13. All unit tests pass with `npm run test:unit`
+14. Code coverage maintained at ≥70%
+15. Test execution time <30 seconds for full unit suite
+
+See `docs/stories/6.7.unit-test-suite-rebuild/story.md` for detailed tasks.
+
 ## Story 6.3: CI/CD Pipeline
 
 As a developer,

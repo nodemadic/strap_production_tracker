@@ -225,7 +225,9 @@ export class OrderService {
       if (itemsChanged && !updates.status) {
         const itemsToUse = updates.items || (existing.items as unknown as OrderItem[]);
         const totalRequested = itemsToUse.reduce((sum, item) => sum + item.quantity, 0);
-        const totalAllocated = existing.allocatedStraps?.length || 0;
+        // Story 6.6.2: allocatedStraps is Json type for SQLite compatibility
+        const allocatedArray = (existing.allocatedStraps as string[] | null) || [];
+        const totalAllocated = allocatedArray.length;
 
         // Only recalculate for statuses that are allocation-dependent
         const currentStatus = existing.status;
@@ -332,11 +334,13 @@ export class OrderService {
       }
 
       // Release allocated straps (set orderId to null)
-      if (order.allocatedStraps && order.allocatedStraps.length > 0) {
+      // Story 6.6.2: allocatedStraps is Json type for SQLite compatibility
+      const allocatedArray = (order.allocatedStraps as string[] | null) || [];
+      if (allocatedArray.length > 0) {
         await tx.strap.updateMany({
           where: {
             uid: {
-              in: order.allocatedStraps,
+              in: allocatedArray,
             },
           },
           data: {
@@ -379,20 +383,7 @@ export class OrderService {
     return await this.prisma.order.findUnique({
       where: { id: orderId },
       include: {
-        creator: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-        updater: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
+        // Note: creator/updater relations removed - createdBy/updatedBy now store username strings
         straps: {
           select: {
             uid: true,
@@ -465,15 +456,7 @@ export class OrderService {
         orderBy: {
           createdAt: 'desc',
         },
-        include: {
-          creator: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
-        },
+        // Note: creator relation removed - createdBy now stores username string
       }),
       this.prisma.order.count({ where }),
     ]);

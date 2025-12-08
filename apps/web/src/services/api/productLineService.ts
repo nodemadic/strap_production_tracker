@@ -25,6 +25,15 @@ interface ApiResponse<T> {
 }
 
 /**
+ * Async write response from CQRS pattern (202 Accepted)
+ */
+interface AsyncWriteResponse {
+  status: 'accepted';
+  operationId: string;
+  message: string;
+}
+
+/**
  * Product Line service for CRUD operations
  */
 export const productLineService = {
@@ -73,39 +82,102 @@ export const productLineService = {
   /**
    * Create a new product line
    * POST /api/v1/product-lines
+   *
+   * Note: In AWS serverless environment, this returns 202 Accepted with operationId
+   * The actual creation happens asynchronously via SQS/Writer Lambda
    */
   async createProductLine(data: CreateProductLineRequest): Promise<ProductLineResponse> {
-    const response = await apiClient.post<ApiResponse<ProductLineResponse>>(
+    const response = await apiClient.post<ApiResponse<ProductLineResponse> | AsyncWriteResponse>(
       '/product-lines',
       data
     );
-    return response.data.data;
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (response.status === 202) {
+      const asyncResponse = response.data as AsyncWriteResponse;
+      // Return a placeholder response - the actual data will be available after async processing
+      // The UI should refresh the list to see the new item
+      return {
+        id: asyncResponse.operationId, // Use operationId as temporary ID
+        name: data.name,
+        code: data.code,
+        sizeOption: data.sizeOption,
+        availableSizes: data.availableSizes || null,
+        description: data.description || null,
+        isActive: true,
+        metadata: data.metadata || null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    }
+
+    return (response.data as ApiResponse<ProductLineResponse>).data;
   },
 
   /**
    * Update a product line
    * PUT /api/v1/product-lines/:id
+   *
+   * Note: In AWS serverless environment, this returns 202 Accepted with operationId
    */
   async updateProductLine(
     id: string,
     data: UpdateProductLineRequest
   ): Promise<ProductLineResponse> {
-    const response = await apiClient.put<ApiResponse<ProductLineResponse>>(
+    const response = await apiClient.put<ApiResponse<ProductLineResponse> | AsyncWriteResponse>(
       `/product-lines/${id}`,
       data
     );
-    return response.data.data;
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (response.status === 202) {
+      // Return a placeholder - actual update happens async
+      return {
+        id,
+        name: data.name || '',
+        code: data.code || '',
+        sizeOption: data.sizeOption || 'STANDARD',
+        availableSizes: data.availableSizes || null,
+        description: data.description || null,
+        isActive: data.isActive ?? true,
+        metadata: data.metadata || null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    }
+
+    return (response.data as ApiResponse<ProductLineResponse>).data;
   },
 
   /**
    * Archive (soft delete) a product line
    * DELETE /api/v1/product-lines/:id
+   *
+   * Note: In AWS serverless environment, this returns 202 Accepted with operationId
    */
   async archiveProductLine(id: string): Promise<ProductLineResponse> {
-    const response = await apiClient.delete<ApiResponse<ProductLineResponse>>(
+    const response = await apiClient.delete<ApiResponse<ProductLineResponse> | AsyncWriteResponse>(
       `/product-lines/${id}`
     );
-    return response.data.data;
+
+    // Handle 202 Accepted from CQRS async write pattern
+    if (response.status === 202) {
+      // Return minimal placeholder - actual deletion happens async
+      return {
+        id,
+        name: '',
+        code: '',
+        sizeOption: 'STANDARD',
+        availableSizes: null,
+        description: null,
+        isActive: false,
+        metadata: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+    }
+
+    return (response.data as ApiResponse<ProductLineResponse>).data;
   },
 
   /**

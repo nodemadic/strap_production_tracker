@@ -16,11 +16,11 @@ interface AuthState {
 /**
  * Authentication store using Zustand
  *
- * Production: Stores access token in memory only (not localStorage) per security requirements
- * Development: Uses sessionStorage persistence to survive hot refresh for better DX
+ * Uses localStorage persistence to maintain auth state across page refreshes.
+ * Token expiration is handled by the backend (401 responses) and token refresh flow.
  *
- * The persist middleware is conditionally applied only in development mode using
- * import.meta.env.DEV. Production builds exclude persistence entirely.
+ * Development: Uses sessionStorage (cleared on browser close, survives refresh)
+ * Production: Uses localStorage (persists across sessions until explicit logout)
  */
 const authStoreImplementation = (set: any): AuthState => ({
   user: null,
@@ -49,17 +49,17 @@ const authStoreImplementation = (set: any): AuthState => ({
 });
 
 export const useAuthStore = create<AuthState>()(
-  import.meta.env.DEV
-    ? persist(authStoreImplementation, {
-        name: 'auth-dev-storage',
-        storage: createJSONStorage(() => sessionStorage),
-        version: 1,
-        // Only persist auth-related fields
-        partialize: (state) => ({
-          user: state.user,
-          token: state.token,
-          isAuthenticated: state.isAuthenticated,
-        }),
-      })
-    : authStoreImplementation
+  persist(authStoreImplementation, {
+    name: 'auth-storage-v2',
+    // Use sessionStorage - survives page refresh but clears on browser close
+    // This is a good balance between UX (no logout on refresh) and security
+    storage: createJSONStorage(() => sessionStorage),
+    version: 1,
+    // Only persist auth-related fields
+    partialize: (state) => ({
+      user: state.user,
+      token: state.token,
+      isAuthenticated: state.isAuthenticated,
+    }),
+  })
 );

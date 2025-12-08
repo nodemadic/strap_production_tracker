@@ -1,12 +1,13 @@
 // Prisma Schema for Strap Production Tracker
 // Story 1.2: Complete database schema with all entity models
+// Story 6.6.1: Migrated from PostgreSQL to SQLite
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -115,30 +116,9 @@ model User {
   lastLoginAt DateTime? @map("last_login_at")
 
   // Relations
-  createdStraps                Strap[]                       @relation("StrapCreator")
-  completedStraps              Strap[]                       @relation("StrapCompleter")
-  assignedStraps               Strap[]                       @relation("AssignedStraps")
-  inventoryAdjustments         InventoryAdjustment[]
-  auditLogs                    AuditLog[]
-  createdComponents            Component[]                   @relation("ComponentCreator")
-  updatedComponents            Component[]                   @relation("ComponentUpdater")
-  createdPCBs                  PCB[]                         @relation("PCBCreator")
-  updatedPCBs                  PCB[]                         @relation("PCBUpdater")
-  flashedPCBs                  PCB[]                         @relation("PCBFlasher")
-  testedPCBs                   PCB[]                         @relation("PCBTester")
-  createdWorkflows             Workflow[]                    @relation("WorkflowCreator")
-  updatedWorkflows             Workflow[]                    @relation("WorkflowUpdater")
-  createdOrders                Order[]                       @relation("OrderCreator")
-  updatedOrders                Order[]                       @relation("OrderUpdater")
-  createdSnapshots             InventorySnapshot[]
-  compatibilityRules           ComponentCompatibility[]
-  workflowValidations          WorkflowValidation[]          @relation("ValidationPerformer")
-  verifiedFinishedStraps       FinishedStrap[]               @relation("QualityVerifier")
-  standingInventoryAdjustments StandingInventoryAdjustment[]
-  savedSearches                SavedSearch[]
-  createdProductLines          ProductLine[]                 @relation("ProductLineCreator")
-  signedOutStraps              FinishedStrap[]               @relation("SignedOutBy")
-  strapSignOutLogs             StrapSignOutLog[]             @relation("StrapSignOutLogs")
+  // Note: Most createdBy/updatedBy fields on other models now store username strings (not FK to User.id)
+  // This supports both Cognito auth and MockAuth without FK constraints
+  savedSearches SavedSearch[]
 
   @@index([email])
   @@index([role, isActive])
@@ -153,10 +133,10 @@ model Component {
   subCategory        String?           @map("sub_category")
   description        String?
   unitOfMeasure      String            @default("ea") @map("unit_of_measure")
-  currentStock       Decimal           @default(0) @map("current_stock") @db.Decimal(10, 2)
-  allocatedQuantity  Decimal           @default(0) @map("allocated_quantity") @db.Decimal(10, 2) // Story 4.5.3 ISSUE 3: Track pre-allocated inventory
-  reorderThreshold   Decimal           @default(10) @map("reorder_threshold") @db.Decimal(10, 2)
-  unitCost           Decimal?          @map("unit_cost") @db.Decimal(10, 2)
+  currentStock       Float             @default(0) @map("current_stock")
+  allocatedQuantity  Float             @default(0) @map("allocated_quantity") // Story 4.5.3 ISSUE 3: Track pre-allocated inventory
+  reorderThreshold   Float             @default(10) @map("reorder_threshold")
+  unitCost           Float?            @map("unit_cost")
   compatibilityRules Json?             @map("compatibility_rules")
   metadata           Json?
   isActive           Boolean           @default(true) @map("is_active")
@@ -168,8 +148,6 @@ model Component {
   updatedBy String?  @map("updated_by")
 
   // Relations
-  creator              User?                    @relation("ComponentCreator", fields: [createdBy], references: [id])
-  updater              User?                    @relation("ComponentUpdater", fields: [updatedBy], references: [id])
   pcbs                 PCB[]
   inventoryAdjustments InventoryAdjustment[]
   compatibilityA       ComponentCompatibility[] @relation("ComponentA")
@@ -183,10 +161,10 @@ model Component {
 
 model PCB {
   id              String      @id @default(uuid())
-  serialNumber    String      @unique @map("serial_number") @db.Char(6)
+  serialNumber    String      @unique @map("serial_number")
   componentId     String      @map("component_id")
   status          PCBStatus   @default(Unflashed)
-  firmwareVersion String?     @map("firmware_version") @db.VarChar(50)
+  firmwareVersion String?     @map("firmware_version")
   testStatus      TestStatus? @map("test_status")
   testResults     Json?       @map("test_results")
 
@@ -213,10 +191,7 @@ model PCB {
 
   // Relations
   component    Component @relation(fields: [componentId], references: [id])
-  creator      User?     @relation("PCBCreator", fields: [createdBy], references: [id])
-  updater      User?     @relation("PCBUpdater", fields: [updatedBy], references: [id])
-  flasher      User?     @relation("PCBFlasher", fields: [flashedBy], references: [id])
-  tester       User?     @relation("PCBTester", fields: [testedBy], references: [id])
+  // Note: flasher/tester relations removed - flashedBy/testedBy store username strings
   currentStrap Strap?    @relation("CurrentPCB", fields: [currentStrapId], references: [uid])
   strapHistory Strap[]   @relation("PCBHistory") // Historical record of all straps this PCB was used in
 
@@ -239,11 +214,12 @@ model Workflow {
 
   // Story 3.5: Library management fields
   status        WorkflowStatus @default(Draft)
-  documentation String?        @db.Text
+  documentation String?
   tags          Json           @default("[]") // Array of strings
 
   // Size configuration for straps created with this workflow
-  sizeConfiguration Json? @default("{\"option\":\"STANDARD\"}") @map("size_configuration")
+  // Note: Default value handled in application layer for SQLite compatibility
+  sizeConfiguration Json? @map("size_configuration")
 
   // Audit fields
   createdAt DateTime @default(now()) @map("created_at")
@@ -252,8 +228,6 @@ model Workflow {
   updatedBy String?  @map("updated_by")
 
   // Relations
-  creator           User?                @relation("WorkflowCreator", fields: [createdBy], references: [id])
-  updater           User?                @relation("WorkflowUpdater", fields: [updatedBy], references: [id])
   productLineEntity ProductLine?         @relation(fields: [productLineId], references: [id])
   straps            Strap[]
   validations       WorkflowValidation[]
@@ -282,7 +256,7 @@ model WorkflowValidation {
 
   // Relations
   workflow Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
-  user     User     @relation("ValidationPerformer", fields: [performedBy], references: [id])
+  // Note: user relation removed - performedBy stores username string
 
   @@index([workflowId, validationType])
   @@index([performedAt])
@@ -290,7 +264,7 @@ model WorkflowValidation {
 }
 
 model Strap {
-  uid             String  @id @db.VarChar(50)
+  uid             String  @id
   workflowId      String  @map("workflow_id")
   workflowVersion Int     @map("workflow_version")
   orderId         String? @map("order_id")
@@ -310,7 +284,7 @@ model Strap {
   assignedTo       String?       @map("assigned_to")
 
   // Story 4.5.3: Prototype Size System
-  size String? @db.VarChar(10) // "S", "M", "L", "N/A" - nullable for backward compatibility
+  size String? // "S", "M", "L", "N/A" - nullable for backward compatibility
 
   // Timestamps
   startedAt   DateTime? @map("started_at")
@@ -329,9 +303,7 @@ model Strap {
   order                Order?                @relation(fields: [orderId], references: [id])
   pcb                  PCB?                  @relation("PCBHistory", fields: [pcbId], references: [id]) // Primary/historical PCB
   currentPCB           PCB?                  @relation("CurrentPCB") // Back-reference to currently assigned PCB
-  creator              User?                 @relation("StrapCreator", fields: [createdBy], references: [id])
-  completer            User?                 @relation("StrapCompleter", fields: [completedBy], references: [id])
-  assignedUser         User?                 @relation("AssignedStraps", fields: [assignedTo], references: [id])
+  // Note: completer/assignedUser relations removed - completedBy/assignedTo store username strings
   inventoryAdjustments InventoryAdjustment[]
   finishedStrap        FinishedStrap? // Story 4.5: Link to finished inventory record
   signOutLogs          StrapSignOutLog[] // Story 5.7: Sign-out/sign-in history
@@ -349,7 +321,7 @@ model Order {
   orderNumber       String      @unique @map("order_number")
   customer          Json
   items             Json
-  allocatedStraps   String[]    @map("allocated_straps")
+  allocatedStraps   Json        @default("[]") @map("allocated_straps") // Array of strap UIDs, stored as JSON for SQLite
   status            OrderStatus @default(Draft)
   requestedDelivery DateTime?   @map("requested_delivery")
   shippingInfo      Json?       @map("shipping_info")
@@ -367,8 +339,6 @@ model Order {
   updatedBy String?  @map("updated_by")
 
   // Relations
-  creator User?   @relation("OrderCreator", fields: [createdBy], references: [id])
-  updater User?   @relation("OrderUpdater", fields: [updatedBy], references: [id])
   straps  Strap[]
 
   @@index([orderNumber])
@@ -381,9 +351,9 @@ model InventoryAdjustment {
   id               String         @id @default(uuid())
   componentId      String         @map("component_id")
   adjustmentType   AdjustmentType @map("adjustment_type")
-  previousQuantity Decimal        @map("previous_quantity") @db.Decimal(10, 2)
-  newQuantity      Decimal        @map("new_quantity") @db.Decimal(10, 2)
-  quantityChange   Decimal        @map("quantity_change") @db.Decimal(10, 2)
+  previousQuantity Float          @map("previous_quantity")
+  newQuantity      Float          @map("new_quantity")
+  quantityChange   Float          @map("quantity_change")
   reason           String
   relatedStrapId   String?        @map("related_strap_id")
   performedBy      String         @map("performed_by")
@@ -392,7 +362,7 @@ model InventoryAdjustment {
   // Relations
   component    Component @relation(fields: [componentId], references: [id])
   relatedStrap Strap?    @relation(fields: [relatedStrapId], references: [uid])
-  performer    User      @relation(fields: [performedBy], references: [id])
+  // Note: performer relation removed - performedBy stores username string
 
   @@index([componentId])
   @@index([performedAt])
@@ -402,14 +372,11 @@ model InventoryAdjustment {
 
 model InventorySnapshot {
   id           String   @id @default(uuid())
-  name         String   @db.VarChar(255)
+  name         String
   description  String?
   snapshotData Json     @map("snapshot_data")
   createdAt    DateTime @default(now()) @map("created_at")
-  createdBy    String   @map("created_by")
-
-  // Relations
-  creator User @relation(fields: [createdBy], references: [id])
+  createdBy    String   @map("created_by") // Stores username string (no FK)
 
   @@index([createdAt])
   @@index([createdBy])
@@ -426,13 +393,12 @@ model ComponentCompatibility {
   expiryDate    DateTime? @map("expiry_date")
 
   // Audit fields
-  createdBy String?  @map("created_by")
+  createdBy String?  @map("created_by") // Stores username string (no FK)
   createdAt DateTime @default(now()) @map("created_at")
 
   // Relations
   componentA Component @relation("ComponentA", fields: [componentAId], references: [id])
   componentB Component @relation("ComponentB", fields: [componentBId], references: [id])
-  creator    User?     @relation(fields: [createdBy], references: [id])
 
   @@unique([componentAId, componentBId])
   @@map("component_compatibility")
@@ -444,11 +410,8 @@ model AuditLog {
   entityId   String   @map("entity_id")
   action     String
   changes    Json
-  userId     String?  @map("user_id")
+  userId     String?  @map("user_id") // Stores username string (no FK)
   createdAt  DateTime @default(now()) @map("created_at")
-
-  // Relations
-  user User? @relation(fields: [userId], references: [id])
 
   @@index([entityType, entityId])
   @@index([userId])
@@ -460,7 +423,7 @@ model AuditLog {
 // Finished Straps Model (AC #3, #4, #5, #6, #7)
 model FinishedStrap {
   id                   String    @id @default(uuid())
-  strapUid             String    @unique @map("strap_uid") @db.VarChar(50) // FK to straps.uid (AC #4)
+  strapUid             String    @unique @map("strap_uid") // FK to straps.uid (AC #4)
   completedAt          DateTime  @map("completed_at") // Timestamp of completion (AC #1)
   qualityVerifiedBy    String    @map("quality_verified_by") // User who confirmed quality check (AC #2)
   completionMetrics    Json      @map("completion_metrics") // Completion metrics (AC #6)
@@ -479,8 +442,7 @@ model FinishedStrap {
 
   // Relations
   strap           Strap @relation(fields: [strapUid], references: [uid], onDelete: Restrict)
-  qualityVerifier User  @relation("QualityVerifier", fields: [qualityVerifiedBy], references: [id])
-  signedOutByUser User? @relation("SignedOutBy", fields: [signedOutBy], references: [id])
+  // Note: qualityVerifier/signedOutByUser relations removed - store username strings
 
   @@index([completedAt])
   @@index([isAvailableForOrders])
@@ -497,7 +459,7 @@ model StandingInventory {
   targetCount   Int          @map("target_count")
   currentCount  Int          @default(0) @map("current_count")
   trackingMode  TrackingMode @map("tracking_mode") // TOTAL or PER_SIZE
-  size          String?      @db.VarChar(10) // S, M, L, XL - nullable, required if trackingMode=PER_SIZE
+  size          String? // S, M, L, XL - nullable, required if trackingMode=PER_SIZE
   isActive      Boolean      @default(true) @map("is_active")
 
   // Audit fields
@@ -526,7 +488,7 @@ model StandingInventoryAdjustment {
 
   // Relations
   inventory StandingInventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
-  adjuster  User              @relation(fields: [adjustedBy], references: [id])
+  // Note: adjuster relation removed - adjustedBy stores username string
 
   @@index([inventoryId])
   @@index([adjustedAt])
@@ -537,7 +499,7 @@ model StandingInventoryAdjustment {
 model SavedSearch {
   id      String @id @default(uuid())
   userId  String @map("user_id")
-  name    String @db.VarChar(100)
+  name    String
   filters Json // { componentFilters: string[], statusFilters: string[] }
 
   // Audit fields
@@ -556,7 +518,7 @@ model SavedSearch {
 model ProductLine {
   id             String     @id @default(uuid())
   name           String     @unique
-  code           String     @unique @db.VarChar(10)
+  code           String     @unique
   sizeOption     SizeOption @default(STANDARD) @map("size_option")
   availableSizes Json?      @map("available_sizes") // ["S", "M", "L"] or null for ONE_SIZE
   description    String?
@@ -571,7 +533,6 @@ model ProductLine {
   // Relations
   workflows         Workflow[]
   standingInventory StandingInventory[]
-  creator           User?               @relation("ProductLineCreator", fields: [createdBy], references: [id])
 
   @@index([code])
   @@index([isActive])
@@ -591,7 +552,7 @@ model StrapSignOutLog {
 
   // Relations
   strap Strap @relation(fields: [strapUid], references: [uid])
-  user  User  @relation("StrapSignOutLogs", fields: [performedBy], references: [id])
+  // Note: user relation removed - performedBy stores username string
 
   @@index([strapUid])
   @@index([performedBy])

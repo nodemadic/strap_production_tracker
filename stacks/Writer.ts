@@ -91,6 +91,8 @@ export const writerFunction = new sst.aws.Function('Writer', {
     COGNITO_USER_POOL_ID: isProd ? (process.env.COGNITO_USER_POOL_ID || 'us-east-1_8HPD2lyJL') : '',
     COGNITO_CLIENT_ID: isProd ? (process.env.COGNITO_CLIENT_ID || '77j9i1840c42bv2l8sa2gt66pl') : '',
     COGNITO_REGION: 'us-east-1',
+    // JWT_SECRET must match Api Lambda for token verification
+    JWT_SECRET: process.env.JWT_SECRET || 'strap-tracker-jwt-secret-change-me-in-production',
     // Prisma engine path - tells Prisma where to find the query engine
     PRISMA_QUERY_ENGINE_LIBRARY: '/var/task/node_modules/.prisma/client/libquery_engine-rhel-openssl-3.0.x.so.node',
   },

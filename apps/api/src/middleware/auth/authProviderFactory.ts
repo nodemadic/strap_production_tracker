@@ -48,8 +48,9 @@ export async function getAuthProviderAsync(): Promise<AuthProvider> {
 /**
  * Get the configured authentication provider (sync version)
  *
- * Returns the cached instance or creates a MockAuthProvider.
- * For Cognito, use getAuthProviderAsync() instead.
+ * Returns the cached instance or creates the appropriate provider.
+ * Note: CognitoAuthProvider is loaded synchronously in Lambda environment
+ * since all dependencies are bundled together.
  *
  * @returns AuthProvider instance
  */
@@ -60,12 +61,21 @@ export function getAuthProvider(): AuthProvider {
 
   const providerType = config.authProvider;
 
-  // For sync access, only MockAuthProvider is supported
-  // CognitoAuthProvider requires async initialization due to dynamic import
-  if (providerType === 'cognito' && !process.env.AWS_LAMBDA_FUNCTION_NAME) {
-    logger.warn('Sync getAuthProvider() called with cognito provider in non-Lambda environment, using MockAuthProvider');
-    authProviderInstance = new MockAuthProvider();
-    return authProviderInstance;
+  if (providerType === 'cognito') {
+    // In Lambda, we can use synchronous require since AWS SDK is bundled
+    if (process.env.AWS_LAMBDA_FUNCTION_NAME) {
+      logger.info('Using CognitoAuthProvider for authentication');
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { CognitoAuthProvider } = require('./CognitoAuthProvider');
+      const provider = new CognitoAuthProvider();
+      authProviderInstance = provider;
+      return provider;
+    } else {
+      // In local dev with cognito configured, fall back to mock
+      logger.warn('Sync getAuthProvider() called with cognito provider in non-Lambda environment, using MockAuthProvider');
+      authProviderInstance = new MockAuthProvider();
+      return authProviderInstance;
+    }
   }
 
   if (providerType === 'mock' || !providerType) {

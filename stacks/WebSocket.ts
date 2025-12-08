@@ -44,8 +44,8 @@ const handlerEnv = {
   AUTH_PROVIDER: isProd ? 'cognito' : 'mock',
   COGNITO_USER_POOL_ID: isProd ? (process.env.COGNITO_USER_POOL_ID || 'us-east-1_8HPD2lyJL') : '',
   COGNITO_REGION: 'us-east-1',
-  // JWT_SECRET for mock auth provider in non-prod environments
-  JWT_SECRET: isProd ? '' : 'dev-secret-key-unsafe-for-production',
+  // JWT_SECRET for mock auth provider - MUST match Api.ts value
+  JWT_SECRET: process.env.JWT_SECRET || 'strap-tracker-jwt-secret-change-me-in-production',
 };
 
 // Common nodejs bundling configuration for WebSocket handlers

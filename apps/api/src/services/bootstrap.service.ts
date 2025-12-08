@@ -332,25 +332,30 @@ async function seedDemo(adminId: string): Promise<SeedResult['created']> {
   const password = await bcrypt.hash('Password123!', SALT_ROUNDS);
 
   // Add more users
-  await prisma.user.createMany({
-    data: [
-      {
-        email: 'engineer@demo.local',
-        name: 'Demo Engineer',
-        passwordHash: password,
-        role: UserRole.Engineer,
-        isActive: true,
-      },
-      {
-        email: 'orders@demo.local',
-        name: 'Demo Order Manager',
-        passwordHash: password,
-        role: UserRole.OrderManagement,
-        isActive: true,
-      },
-    ],
-    skipDuplicates: true,
-  });
+  // Story 6.6.2: Create users individually (skipDuplicates not supported by SQLite)
+  for (const userData of [
+    {
+      email: 'engineer@demo.local',
+      name: 'Demo Engineer',
+      passwordHash: password,
+      role: UserRole.Engineer,
+      isActive: true,
+    },
+    {
+      email: 'orders@demo.local',
+      name: 'Demo Order Manager',
+      passwordHash: password,
+      role: UserRole.OrderManagement,
+      isActive: true,
+    },
+  ]) {
+    try {
+      await prisma.user.create({ data: userData });
+    } catch (e: any) {
+      // Ignore unique constraint violations (duplicate)
+      if (!e.code?.includes('P2002')) throw e;
+    }
+  }
   created.users += 2;
 
   // Add more components
@@ -390,29 +395,34 @@ async function seedFull(adminId: string): Promise<SeedResult['created']> {
   const created = await seedDemo(adminId);
 
   // Add more product lines
-  await prisma.productLine.createMany({
-    data: [
-      {
-        name: 'Premium',
-        code: 'PREM',
-        sizeOption: SizeOption.STANDARD,
-        availableSizes: ['S', 'M', 'L', 'XL'],
-        description: 'Premium product line',
-        isActive: true,
-        createdBy: adminId,
-      },
-      {
-        name: 'Industrial',
-        code: 'IND',
-        sizeOption: SizeOption.ONE_SIZE,
-        description: 'Industrial product line',
-        isActive: true,
-        createdBy: adminId,
-      },
-    ],
-    skipDuplicates: true,
-  });
-  created.productLines += 2;
+  // Story 6.6.2: Create product lines individually (skipDuplicates not supported by SQLite)
+  for (const plData of [
+    {
+      name: 'Premium',
+      code: 'PREM',
+      sizeOption: SizeOption.STANDARD,
+      availableSizes: ['S', 'M', 'L', 'XL'],
+      description: 'Premium product line',
+      isActive: true,
+      createdBy: adminId,
+    },
+    {
+      name: 'Industrial',
+      code: 'IND',
+      sizeOption: SizeOption.ONE_SIZE,
+      description: 'Industrial product line',
+      isActive: true,
+      createdBy: adminId,
+    },
+  ]) {
+    try {
+      await prisma.productLine.create({ data: plData });
+      created.productLines += 1;
+    } catch (e: any) {
+      // Ignore unique constraint violations (duplicate)
+      if (!e.code?.includes('P2002')) throw e;
+    }
+  }
 
   return created;
 }

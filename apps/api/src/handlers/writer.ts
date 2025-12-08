@@ -49,6 +49,7 @@ let broadcaster: WebSocketBroadcaster | null = null;
 
 /**
  * Write operation message structure
+ * Sent by api.ts handler via SQS
  */
 export interface WriteOperation {
   /**
@@ -145,12 +146,15 @@ async function downloadDatabase(): Promise<void> {
 }
 
 /**
- * Upload SQLite database back to S3
+ * Upload SQLite database back to S3 with version metadata
+ * The db-version metadata is used by the Reader Lambda to detect
+ * when it needs to re-download the database (cache invalidation)
  */
 async function uploadDatabase(): Promise<void> {
   console.log('Uploading database to S3...');
 
   const startTime = Date.now();
+  const dbVersion = Date.now().toString();
 
   const fileContent = await readFile(DATABASE_PATH);
 
@@ -160,6 +164,9 @@ async function uploadDatabase(): Promise<void> {
       Key: S3_DATABASE_KEY,
       Body: fileContent,
       ContentType: 'application/x-sqlite3',
+      Metadata: {
+        'db-version': dbVersion,
+      },
     })
   );
 
@@ -167,6 +174,7 @@ async function uploadDatabase(): Promise<void> {
   console.log('Database uploaded successfully', {
     duration: `${duration}ms`,
     size: `${(fileContent.length / 1024 / 1024).toFixed(2)}MB`,
+    dbVersion,
   });
 }
 

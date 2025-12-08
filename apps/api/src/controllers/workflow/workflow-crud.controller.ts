@@ -33,12 +33,13 @@ export async function createWorkflow(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user?.id;
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
-    const workflow = await workflowService.create(validationResult.data, userId);
+    const workflow = await workflowService.create(validationResult.data, username);
 
     logger.info(`Workflow created: name=${workflow.name}, version=${workflow.version}, ID=${workflow.id}`);
 
@@ -112,12 +113,13 @@ export async function updateWorkflow(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user?.id;
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
-    const workflow = await workflowService.update(id, validationResult.data, userId);
+    const workflow = await workflowService.update(id, validationResult.data, username);
 
     logger.info(`Workflow updated: name=${workflow.name}, version=${workflow.version}, ID=${workflow.id}`);
 
@@ -165,13 +167,14 @@ export async function duplicateWorkflow(
     }
 
     const { id } = paramValidation.data;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
-    const duplicated = await workflowService.duplicate(id, userId);
+    const duplicated = await workflowService.duplicate(id, username);
 
     logger.info(`Workflow duplicated: original=${id}, new=${duplicated.id}, name=${duplicated.name}`);
 
@@ -192,13 +195,14 @@ export async function autosaveWorkflow(
 ): Promise<void> {
   try {
     const { id } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
-    const workflow = await workflowService.autosave(id, req.body, userId);
+    const workflow = await workflowService.autosave(id, req.body, username);
 
     res.status(200).json({
       id: workflow.id,
@@ -235,13 +239,14 @@ export async function copyWorkflow(
 
     const { id } = paramValidation.data;
     const { name, productLineId } = bodyValidation.data;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
-    const copied = await workflowService.copyWorkflow(id, name, userId, productLineId);
+    const copied = await workflowService.copyWorkflow(id, name, username, productLineId);
 
     logger.info(`Workflow copied: original=${id}, new=${copied.id}, name=${copied.name}`);
 

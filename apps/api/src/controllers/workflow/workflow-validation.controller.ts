@@ -140,9 +140,10 @@ export async function dryRunWorkflow(
 ): Promise<void> {
   try {
     const { id } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
+    if (!username) {
       throw new ValidationError('User authentication required');
     }
 
@@ -175,7 +176,7 @@ export async function dryRunWorkflow(
         warnings: (dryRunResult.warnings || []) as any,
         executionLog: (dryRunResult.executionTrace || []) as any,
         performanceMetrics: (dryRunResult.performanceAnalysis || {}) as any,
-        performedBy: userId,
+        performedBy: username,
       },
     });
 

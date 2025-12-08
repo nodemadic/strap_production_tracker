@@ -23,8 +23,11 @@ export const ProductLineCreate: React.FC = () => {
   const createMutation = useCreateProductLine();
 
   const handleCreate = async (data: CreateProductLineRequest | UpdateProductLineRequest) => {
-    const result = await createMutation.mutateAsync(data as CreateProductLineRequest);
-    navigate(`/product-lines/${result.id}`);
+    await createMutation.mutateAsync(data as CreateProductLineRequest);
+    // Navigate to list page - in CQRS async mode (202 Accepted), the returned ID
+    // is the operationId, not the actual product line ID. The list will show
+    // the new item once the write operation completes.
+    navigate('/product-lines');
   };
 
   return (

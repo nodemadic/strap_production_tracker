@@ -53,10 +53,11 @@ export async function archiveWorkflow(
 ): Promise<void> {
   try {
     const { id } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
     // Check if user is creator or Admin
@@ -68,13 +69,14 @@ export async function archiveWorkflow(
       throw new NotFoundError('Workflow not found');
     }
 
-    if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
+    // Compare username stored in createdBy
+    if (workflow.createdBy !== username && req.user?.role !== 'Admin') {
       throw new ForbiddenError('Only the creator or Admin can archive this workflow');
     }
 
-    const archivedWorkflow = await workflowService.archiveWorkflow(id, userId);
+    const archivedWorkflow = await workflowService.archiveWorkflow(id, username);
 
-    logger.info(`Workflow archived: ID=${id}, user=${userId}`);
+    logger.info(`Workflow archived: ID=${id}, user=${username}`);
 
     res.status(200).json(archivedWorkflow);
   } catch (error) {
@@ -93,10 +95,11 @@ export async function publishWorkflow(
 ): Promise<void> {
   try {
     const { id } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
     // Check if user is creator or Admin
@@ -108,13 +111,14 @@ export async function publishWorkflow(
       throw new NotFoundError('Workflow not found');
     }
 
-    if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
+    // Compare username stored in createdBy
+    if (workflow.createdBy !== username && req.user?.role !== 'Admin') {
       throw new ForbiddenError('Only the creator or Admin can publish this workflow');
     }
 
-    const publishedWorkflow = await workflowService.publishWorkflow(id, userId);
+    const publishedWorkflow = await workflowService.publishWorkflow(id, username);
 
-    logger.info(`Workflow published: ID=${id}, user=${userId}`);
+    logger.info(`Workflow published: ID=${id}, user=${username}`);
 
     res.status(200).json(publishedWorkflow);
   } catch (error) {

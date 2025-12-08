@@ -1,50 +1,33 @@
 /**
  * WebSocket Test Server Helper
- * Provides a reusable WebSocket server setup for integration tests
- * that need real-time functionality testing
+ * Story 6.6.10: Updated for LocalWSAdapter (replacing Socket.IO)
+ *
+ * Note: Socket.IO has been removed as part of the SQLite/CQRS migration.
+ * This module now provides a no-op stub for backwards compatibility.
+ * WebSocket integration tests should use the new LocalWSAdapter directly.
  */
 
 import { Server as HTTPServer } from 'http';
-import { Server as SocketIOServer } from 'socket.io';
 import { createServer } from 'http';
-import { initializeWebSocketServer } from '../../../src/websocket/server';
-import { setWebSocketServer } from '../../../src/services/strap.service';
 
 export interface WebSocketTestServer {
   httpServer: HTTPServer;
-  io: SocketIOServer;
+  io: any;
   port: number;
   close: () => Promise<void>;
 }
 
 /**
  * Initialize a WebSocket server for testing
- * Creates an HTTP server and attaches Socket.IO for integration tests
+ * Note: This is now a stub - Socket.IO has been removed in favor of LocalWSAdapter
  *
- * @returns WebSocketTestServer instance with server, io, and cleanup method
- *
- * @example
- * ```typescript
- * let wsServer: WebSocketTestServer;
- *
- * beforeAll(async () => {
- *   wsServer = await initializeWebSocketTestServer();
- * });
- *
- * afterAll(async () => {
- *   await wsServer.close();
- * });
- * ```
+ * For new tests, use the LocalWSAdapter directly from:
+ * - apps/api/src/websocket/local-ws-adapter.ts
+ * - apps/api/src/websocket/local-connection-store.ts
  */
 export async function initializeWebSocketTestServer(): Promise<WebSocketTestServer> {
   // Create HTTP server
   const httpServer = createServer();
-
-  // Initialize WebSocket server
-  const io = initializeWebSocketServer(httpServer);
-
-  // Register WebSocket server with strap service so controllers can emit events during tests
-  setWebSocketServer(io);
 
   // Start server on random available port
   await new Promise<void>((resolve) => {
@@ -58,22 +41,22 @@ export async function initializeWebSocketTestServer(): Promise<WebSocketTestServ
 
   const port = address.port;
 
-  // Return server instance with cleanup method
+  // Return server instance with cleanup method (no-op for io since Socket.IO removed)
   return {
     httpServer,
-    io,
+    io: {
+      // No-op stub for backwards compatibility
+      emit: () => {},
+      on: () => {},
+      close: (cb?: (err?: Error) => void) => {
+        httpServer.close();
+        if (cb) cb();
+      },
+    },
     port,
     close: async () => {
-      return new Promise<void>((resolve, reject) => {
-        // Socket.IO's close() already closes the underlying HTTP server,
-        // so we only need to call io.close() - not httpServer.close()
-        io.close((err) => {
-          if (err) {
-            reject(err);
-            return;
-          }
-          resolve();
-        });
+      return new Promise<void>((resolve) => {
+        httpServer.close(() => resolve());
       });
     },
   };
@@ -85,5 +68,5 @@ export async function initializeWebSocketTestServer(): Promise<WebSocketTestServ
  * @returns WebSocket connection URL
  */
 export function getWebSocketUrl(port: number): string {
-  return `http://localhost:${port}`;
+  return `ws://localhost:${port}`;
 }

@@ -1,12 +1,12 @@
 /**
  * Integration Tests for Logout Endpoint
  * Story 1.3: Modular Authentication System with RBAC
+ * Story 6.6.5: Removed Redis references (tokens are JWT-based now)
  */
 
 import request from 'supertest';
 import bcrypt from 'bcrypt';
 import app from '../../../src/index';
-import { redisClient } from '../../../src/utils/redis';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
 
@@ -108,24 +108,8 @@ describe('POST /api/v1/auth/logout', () => {
     expect(secondResponse.body.success).toBe(true);
   });
 
-  it('should verify refresh token is removed from Redis', async () => {
-    // Parse refresh token to get Redis key
-    const [userId, tokenId] = refreshToken.split(':');
-    const redisKey = `refresh_token:${userId}:${tokenId}`;
-
-    // Verify token exists in Redis before logout
-    const tokenBefore = await redisClient.get(redisKey);
-    expect(tokenBefore).toBeTruthy();
-
-    // Logout
-    await request(app)
-      .post('/api/v1/auth/logout')
-      .send({ refreshToken });
-
-    // Verify token is removed from Redis
-    const tokenAfter = await redisClient.get(redisKey);
-    expect(tokenAfter).toBeNull();
-  });
+  // Note: Story 6.6.5 - Removed Redis token storage test
+  // Tokens are now JWT-based and validated by signature, not Redis storage
 
   it('should not invalidate access tokens (access tokens remain valid until expiry)', async () => {
     // Get tokens

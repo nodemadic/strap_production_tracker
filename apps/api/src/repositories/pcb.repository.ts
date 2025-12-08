@@ -10,14 +10,37 @@ export class PCBRepository extends BaseRepository<PCB> {
   }
 
   /**
-   * Get next available sequential serial number using database function
+   * Get next available sequential serial number
+   * Story 6.6.2: Replaced PostgreSQL function with TypeScript implementation
+   * Returns a 6-digit zero-padded serial number (e.g., "000001")
    */
   async getNextSerial(tx?: Prisma.TransactionClient): Promise<string> {
     const client = (tx || this.prisma) as PrismaClient;
-    const result = await client.$queryRaw<{ get_next_pcb_serial: string }[]>`
-      SELECT get_next_pcb_serial()
-    `;
-    return result[0].get_next_pcb_serial;
+
+    // Find the current maximum serial number
+    const maxPcb = await client.pCB.findFirst({
+      select: { serialNumber: true },
+      orderBy: { serialNumber: 'desc' },
+    });
+
+    let nextNum = 1;
+    if (maxPcb?.serialNumber) {
+      // Parse the current max serial as integer and increment
+      const currentMax = parseInt(maxPcb.serialNumber, 10);
+      if (!isNaN(currentMax)) {
+        nextNum = currentMax + 1;
+      }
+    }
+
+    // Format as 6-digit zero-padded string
+    const nextSerial = nextNum.toString().padStart(6, '0');
+
+    // Validate format (safety check)
+    if (!/^[0-9]{6}$/.test(nextSerial)) {
+      throw new Error(`Generated serial number ${nextSerial} does not match required format`);
+    }
+
+    return nextSerial;
   }
 
   /**
@@ -59,9 +82,10 @@ export class PCBRepository extends BaseRepository<PCB> {
     const client = (tx || this.prisma) as PrismaClient;
 
     // Use createMany for efficient bulk insert
+    // Story 6.6.2: Removed skipDuplicates (not supported by SQLite)
+    // Duplicate serials will throw via unique constraint violation
     await client.pCB.createMany({
       data: pcbArray,
-      skipDuplicates: false, // Throw error on duplicate serial numbers
     });
 
     // Fetch the created PCBs with their component relations
@@ -116,6 +140,7 @@ export class PCBRepository extends BaseRepository<PCB> {
 
   /**
    * Find quarantined PCBs with optional search on quarantine reason
+   * Story 6.6.2: Removed mode: 'insensitive' (not supported by SQLite)
    */
   async findQuarantined(
     searchTerm?: string,
@@ -128,7 +153,6 @@ export class PCBRepository extends BaseRepository<PCB> {
         ...(searchTerm && {
           quarantineReason: {
             contains: searchTerm,
-            mode: 'insensitive' as Prisma.QueryMode,
           },
         }),
       },
@@ -348,10 +372,11 @@ export class PCBRepository extends BaseRepository<PCB> {
     }
 
     // Search filtering (serial number or firmware version)
+    // Story 6.6.2: Removed mode: 'insensitive' (not supported by SQLite)
     if (search) {
       where.OR = [
-        { serialNumber: { contains: search, mode: 'insensitive' } },
-        { firmwareVersion: { contains: search, mode: 'insensitive' } },
+        { serialNumber: { contains: search } },
+        { firmwareVersion: { contains: search } },
       ];
     }
 

@@ -20,6 +20,7 @@ declare global {
     interface Request {
       user?: {
         id: string;
+        username?: string; // Username for audit fields (createdBy, updatedBy)
         email: string;
         role: string;
       };
@@ -64,11 +65,12 @@ export async function authenticate(
     // Attach user context to request
     req.user = {
       id: payload.userId,
+      username: payload.username, // Username for audit fields
       email: payload.email,
       role: payload.role,
     };
 
-    logger.debug(`User ${payload.email} authenticated for ${req.method} ${req.path}`);
+    logger.debug(`User ${payload.username || payload.email} authenticated for ${req.method} ${req.path}`);
     next();
   } catch (error) {
     // Pass authentication errors to error handler
@@ -146,6 +148,7 @@ export async function optionalAuth(
 
       req.user = {
         id: payload.userId,
+        username: payload.username,
         email: payload.email,
         role: payload.role,
       };

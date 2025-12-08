@@ -8,7 +8,7 @@ import { InventoryRepository } from '../../../src/repositories/inventory.reposit
 import { ComponentRepository } from '../../../src/repositories/component.repository';
 import { SnapshotRepository } from '../../../src/repositories/snapshot.repository';
 import { AppError } from '../../../src/utils/errors';
-import { Component, ComponentCategory, InventorySnapshot, Prisma } from '@prisma/client';
+import { Component, ComponentCategory, InventorySnapshot } from '@prisma/client';
 import { AdjustmentType } from '@shared/types';
 
 // Mock the repositories and logger
@@ -60,15 +60,15 @@ describe('InventoryService', () => {
       sku: 'ENC-001',
       name: 'Test Enclosure',
       category: ComponentCategory.Enclosure,
-      currentStock: new Prisma.Decimal(100),
-      reorderThreshold: new Prisma.Decimal(20),
+      currentStock: 100,
+      reorderThreshold: 20,
       isActive: true,
       unitOfMeasure: 'ea',
     };
 
     describe('Increment adjustment', () => {
       it('should increment stock by specified quantity', async () => {
-        const updatedComponent = { ...mockComponent, currentStock: new Prisma.Decimal(110) };
+        const updatedComponent = { ...mockComponent, currentStock: (110) };
 
         mockComponentRepo.findByIdForUpdate = jest.fn().mockResolvedValue(mockComponent);
         mockInventoryRepo.create = jest.fn().mockResolvedValue({});
@@ -106,7 +106,7 @@ describe('InventoryService', () => {
 
     describe('Decrement adjustment', () => {
       it('should decrement stock by specified quantity', async () => {
-        const updatedComponent = { ...mockComponent, currentStock: new Prisma.Decimal(90) };
+        const updatedComponent = { ...mockComponent, currentStock: (90) };
 
         mockComponentRepo.findByIdForUpdate = jest.fn().mockResolvedValue(mockComponent);
         mockInventoryRepo.create = jest.fn().mockResolvedValue({});
@@ -149,7 +149,7 @@ describe('InventoryService', () => {
 
     describe('Recount adjustment', () => {
       it('should set stock to exact quantity specified', async () => {
-        const updatedComponent = { ...mockComponent, currentStock: new Prisma.Decimal(75) };
+        const updatedComponent = { ...mockComponent, currentStock: (75) };
 
         mockComponentRepo.findByIdForUpdate = jest.fn().mockResolvedValue(mockComponent);
         mockInventoryRepo.create = jest.fn().mockResolvedValue({});
@@ -178,7 +178,7 @@ describe('InventoryService', () => {
 
     describe('Consumption adjustment', () => {
       it('should decrement stock for consumption', async () => {
-        const updatedComponent = { ...mockComponent, currentStock: new Prisma.Decimal(95) };
+        const updatedComponent = { ...mockComponent, currentStock: (95) };
 
         mockComponentRepo.findByIdForUpdate = jest.fn().mockResolvedValue(mockComponent);
         mockInventoryRepo.create = jest.fn().mockResolvedValue({});
@@ -250,7 +250,7 @@ describe('InventoryService', () => {
       it('should use database transaction for atomic updates', async () => {
         mockComponentRepo.findByIdForUpdate = jest.fn().mockResolvedValue(mockComponent);
         mockInventoryRepo.create = jest.fn().mockResolvedValue({});
-        mockComponentRepo.update = jest.fn().mockResolvedValue({ ...mockComponent, currentStock: new Prisma.Decimal(110) });
+        mockComponentRepo.update = jest.fn().mockResolvedValue({ ...mockComponent, currentStock: (110) });
 
         await inventoryService.adjustInventory(componentId, 'Increment', 10, 'Test', userId);
 
@@ -306,9 +306,9 @@ describe('InventoryService', () => {
 
     it('should successfully adjust all components', async () => {
       const mockComponents = [
-        { id: 'comp-1', currentStock: new Prisma.Decimal(110) },
-        { id: 'comp-2', currentStock: new Prisma.Decimal(95) },
-        { id: 'comp-3', currentStock: new Prisma.Decimal(50) },
+        { id: 'comp-1', currentStock: (110) },
+        { id: 'comp-2', currentStock: (95) },
+        { id: 'comp-3', currentStock: (50) },
       ];
 
       // Mock successful adjustments
@@ -329,9 +329,9 @@ describe('InventoryService', () => {
     it('should handle partial success (some succeed, some fail)', async () => {
       // First succeeds, second fails, third succeeds
       jest.spyOn(inventoryService, 'adjustInventory')
-        .mockResolvedValueOnce({ id: 'comp-1', currentStock: new Prisma.Decimal(110) } as any)
+        .mockResolvedValueOnce({ id: 'comp-1', currentStock: (110) } as any)
         .mockRejectedValueOnce(new AppError('Component not found', 404))
-        .mockResolvedValueOnce({ id: 'comp-3', currentStock: new Prisma.Decimal(50) } as any);
+        .mockResolvedValueOnce({ id: 'comp-3', currentStock: (50) } as any);
 
       const results = await inventoryService.bulkAdjustInventory(adjustments, userId);
 
@@ -373,16 +373,16 @@ describe('InventoryService', () => {
           id: 'comp-1',
           sku: 'ENC-001',
           name: 'Enclosure A',
-          currentStock: new Prisma.Decimal(100),
-          reorderThreshold: new Prisma.Decimal(20),
+          currentStock: (100),
+          reorderThreshold: (20),
           isActive: true,
         },
         {
           id: 'comp-2',
           sku: 'PCB-001',
           name: 'PCB A',
-          currentStock: new Prisma.Decimal(50),
-          reorderThreshold: new Prisma.Decimal(10),
+          currentStock: (50),
+          reorderThreshold: (10),
           isActive: true,
         },
       ];
@@ -497,8 +497,8 @@ describe('InventoryService', () => {
   describe('getInventoryLevels', () => {
     it('should return low stock components when lowStock filter is true', async () => {
       const mockLowStock = [
-        { id: 'comp-1', sku: 'ENC-001', currentStock: new Prisma.Decimal(5), reorderThreshold: new Prisma.Decimal(20) },
-        { id: 'comp-2', sku: 'PCB-001', currentStock: new Prisma.Decimal(3), reorderThreshold: new Prisma.Decimal(10) },
+        { id: 'comp-1', sku: 'ENC-001', currentStock: (5), reorderThreshold: (20) },
+        { id: 'comp-2', sku: 'PCB-001', currentStock: (3), reorderThreshold: (10) },
       ];
 
       mockInventoryRepo.getLowStockComponents = jest.fn().mockResolvedValue(mockLowStock);
@@ -516,8 +516,8 @@ describe('InventoryService', () => {
           sku: 'ENC-001',
           name: 'Enclosure A',
           category: ComponentCategory.Enclosure,
-          currentStock: new Prisma.Decimal(100),
-          reorderThreshold: new Prisma.Decimal(20),
+          currentStock: (100),
+          reorderThreshold: (20),
           unitOfMeasure: 'ea',
           isActive: true,
         },
@@ -526,8 +526,8 @@ describe('InventoryService', () => {
           sku: 'PCB-001',
           name: 'PCB A',
           category: ComponentCategory.PCB,
-          currentStock: new Prisma.Decimal(15),
-          reorderThreshold: new Prisma.Decimal(20),
+          currentStock: (15),
+          reorderThreshold: (20),
           unitOfMeasure: 'ea',
           isActive: true,
         },

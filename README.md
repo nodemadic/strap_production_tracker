@@ -9,7 +9,7 @@ The only requirement is **Docker Desktop**:
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (includes Docker Engine and Docker Compose)
 - Minimum version: Docker 20.10+, Docker Compose v2.0+
 
-**No other local installations required!** Node.js, PostgreSQL, Redis, and all dependencies run inside containers.
+**No other local installations required!** Node.js, SQLite, and all dependencies run inside containers.
 
 ## Quick Start
 
@@ -42,11 +42,10 @@ npm run dev:build
 ```
 
 This single command will:
-- Start PostgreSQL database
-- Start Redis cache
-- Build and start the backend API
+- Build and start the backend API with SQLite database
 - Build and start the frontend web app
 - Run database migrations automatically
+- Start the local WebSocket server for real-time updates
 
 ### 4. Access the Application
 
@@ -54,8 +53,8 @@ Once all services are healthy (takes ~30-60 seconds on first run):
 
 - **Frontend:** http://localhost:5173
 - **Backend API:** http://localhost:3000
-- **Health Check:** http://localhost:3000/health
-- **API Documentation:** http://localhost:3000/api/v1 (placeholder)
+- **WebSocket:** ws://localhost:3001
+- **Health Check:** http://localhost:3000/api/v1/health
 
 ## Available Scripts
 
@@ -70,7 +69,6 @@ npm run dev:clean        # Stop services and remove volumes (fresh start)
 npm run logs             # View all service logs
 npm run api:logs         # View backend API logs only
 npm run web:logs         # View frontend logs only
-npm run db:logs          # View database logs only
 ```
 
 ## Development Workflow
@@ -118,27 +116,23 @@ npm run build              # Auth state is NOT persisted
 - Tokens are still never stored in production
 - This feature ONLY improves development experience
 
-### Database Management
+### Database Management (SQLite)
 
 ```bash
-# Access PostgreSQL CLI
-docker exec -it strap-tracker-db psql -U postgres -d strap_tracker
-
 # Run migrations manually (if needed)
 docker exec -it strap-tracker-api sh -c "cd /app/apps/api && npx prisma migrate deploy"
 
 # Open Prisma Studio (database GUI)
 docker exec -it strap-tracker-api sh -c "cd /app/apps/api && npx prisma studio"
-```
 
-### Redis Management
+# Access SQLite CLI directly
+docker exec -it strap-tracker-api sqlite3 /app/data/strap_tracker.db
 
-```bash
-# Access Redis CLI
-docker exec -it strap-tracker-redis redis-cli
-
-# Monitor Redis operations
-docker exec -it strap-tracker-redis redis-cli MONITOR
+# Common SQLite commands in CLI:
+# .tables          - List all tables
+# .schema TABLE    - Show table schema
+# SELECT * FROM User LIMIT 5;  - Query data
+# .exit            - Exit CLI
 ```
 
 ## Testing
@@ -158,7 +152,6 @@ npm run test:web         # Run Web tests only
 COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose down -v && \
 COMPOSE_FILE=docker/dev/docker-compose.yml docker-compose up -d --build && \
 sleep 30 && \
-docker exec -w /app/apps/api strap-tracker-api npm run db:seed && \
 npm run test:all
 ```
 
@@ -166,12 +159,7 @@ npm run test:all
 - Ensures tests run in a clean environment (like CI/CD)
 - Prevents test pollution from previous runs
 - Verifies migrations work correctly from scratch
-- Seeds the database with required test data
-
-**Seed data is required** after any `docker-compose down -v` or volume wipe:
-```bash
-docker exec -w /app/apps/api strap-tracker-api npm run db:seed
-```
+- SQLite database is created fresh with each volume wipe
 
 For detailed testing information, see `docs/architecture/testing-documentation.md`.
 
@@ -246,9 +234,8 @@ npm run dev:build
 
 If you see port conflict errors, stop services using those ports:
 
-- **5432** (PostgreSQL)
-- **6379** (Redis)
 - **3000** (API)
+- **3001** (WebSocket)
 - **5173** (Frontend)
 
 ```bash
@@ -262,14 +249,14 @@ kill -9 <PID>
 ### Database Connection Issues
 
 ```bash
-# Check database is healthy
+# Check API container is healthy
 docker ps
 
-# Restart database service
-docker restart strap-tracker-db
+# Restart API service (includes SQLite)
+docker restart strap-tracker-api
 
-# View database logs
-npm run db:logs
+# View API logs for database errors
+npm run api:logs
 ```
 
 ### Hot-Reload Not Working
@@ -301,10 +288,10 @@ npm run dev:build
 
 - **Frontend:** React 18.2+, TypeScript 5.3+, Vite 5.0+, Material-UI 5.15+
 - **Backend:** Express 4.18+, TypeScript 5.3+, Prisma 6.17+
-- **Database:** PostgreSQL 15+ (local dev), SQLite on S3 (serverless)
-- **Cache:** Redis 7.2+ (local dev)
-- **Real-time:** Socket.io 4.6+ (local dev), API Gateway WebSocket (serverless)
+- **Database:** SQLite (both local and serverless via S3)
+- **Real-time:** Native WebSocket (local dev), API Gateway WebSocket (serverless)
 - **Infrastructure:** SST v3 Ion (Pulumi-based)
+- **Architecture:** CQRS pattern with environment parity between local and AWS
 
 ## Serverless Deployment (AWS)
 

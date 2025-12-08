@@ -14,7 +14,7 @@
 
 **Authentication Security:**
 - Token Storage: Access token in memory (15 min expiry), refresh token in httpOnly cookie (7 days)
-- Session Management: Redis session store with sliding expiration, device fingerprinting for anomaly detection
+- Session Management: Stateless JWT-based auth (local) / AWS Cognito with JWKS (prod)
 - Password Policy: Minimum 8 characters, complexity requirements, bcrypt with 12 salt rounds
 
 ## Performance Optimization
@@ -26,5 +26,5 @@
 
 **Backend Performance:**
 - Response Time Target: p50 < 100ms, p95 < 500ms, p99 < 1s
-- Database Optimization: Connection pooling (10 connections), prepared statements, strategic indexes, query result caching
-- Caching Strategy: Redis for session data, 5-minute cache for inventory levels, invalidation on updates
+- Database Optimization: SQLite with efficient queries, strategic indexes, Prisma client caching in Lambda
+- Caching Strategy: SQLite cached in Lambda `/tmp`, stale-while-revalidate for API responses, invalidation via WebSocket broadcasts

@@ -18,6 +18,7 @@ import serverless from 'serverless-http';
 import {
   S3Client,
   GetObjectCommand,
+  HeadObjectCommand,
 } from '@aws-sdk/client-s3';
 import {
   SQSClient,
@@ -43,10 +44,14 @@ const sqsClient = new SQSClient({ region: 'us-east-1' });
 let isInitialized = false;
 let coldStartTime: number | null = null;
 
+// Database version tracking for cache invalidation
+let cachedDbVersion: string | null = null;
+
 /**
  * Download SQLite database from S3 to /tmp
+ * Returns the db-version metadata from S3
  */
-async function downloadDatabase(): Promise<void> {
+async function downloadDatabase(): Promise<string | null> {
   console.log('Downloading database from S3...', {
     bucket: S3_BUCKET_NAME,
     key: S3_DATABASE_KEY,
@@ -72,10 +77,15 @@ async function downloadDatabase(): Promise<void> {
 
     const duration = Date.now() - startTime;
     const stats = statSync(DATABASE_PATH);
+    const dbVersion = response.Metadata?.['db-version'] || null;
+
     console.log('Database downloaded successfully', {
       duration: `${duration}ms`,
       size: `${(stats.size / 1024 / 1024).toFixed(2)}MB`,
+      dbVersion,
     });
+
+    return dbVersion;
   } catch (error: unknown) {
     const s3Error = error as { name?: string };
     if (s3Error.name === 'NoSuchKey') {
@@ -87,6 +97,57 @@ async function downloadDatabase(): Promise<void> {
       throw new Error('Database not found in S3. The database must be bootstrapped before deployment.');
     }
     throw error;
+  }
+}
+
+/**
+ * Check if database needs to be re-downloaded based on S3 version metadata
+ * Uses HEAD request (fast/cheap) to check version without downloading
+ */
+async function checkDatabaseVersion(): Promise<boolean> {
+  try {
+    const response = await s3Client.send(
+      new HeadObjectCommand({
+        Bucket: S3_BUCKET_NAME,
+        Key: S3_DATABASE_KEY,
+      })
+    );
+
+    const s3Version = response.Metadata?.['db-version'] || null;
+
+    // If versions differ, we need to re-download
+    if (s3Version !== cachedDbVersion) {
+      console.log('Database version mismatch, re-download needed', {
+        cachedVersion: cachedDbVersion,
+        s3Version,
+      });
+      return true;
+    }
+
+    return false;
+  } catch (error) {
+    console.error('Failed to check database version', { error });
+    // On error, don't re-download (use cached)
+    return false;
+  }
+}
+
+/**
+ * Sync database if a newer version exists in S3
+ * Called on each request to ensure reads see latest writes
+ */
+async function syncDatabaseIfNeeded(): Promise<void> {
+  const needsSync = await checkDatabaseVersion();
+
+  if (needsSync) {
+    // Disconnect existing Prisma client before re-downloading
+    // The serverless handler will create a new connection on next use
+    serverlessHandler = null;
+
+    const newVersion = await downloadDatabase();
+    cachedDbVersion = newVersion;
+
+    console.log('Database synced to new version', { version: newVersion });
   }
 }
 
@@ -103,7 +164,7 @@ async function initialize(): Promise<void> {
   // Check if database exists in /tmp
   const dbExists = existsSync(DATABASE_PATH);
   if (!dbExists) {
-    await downloadDatabase();
+    cachedDbVersion = await downloadDatabase();
   }
 
   // Set DATABASE_URL for Prisma (must be set before app loads)
@@ -114,6 +175,7 @@ async function initialize(): Promise<void> {
   const initDuration = Date.now() - coldStartTime;
   console.log('Lambda initialization complete', {
     coldStartDuration: `${initDuration}ms`,
+    dbVersion: cachedDbVersion,
   });
 }
 
@@ -308,6 +370,9 @@ export const handler = async (
     }
 
     // GET/OPTIONS/auth requests - serve from Express
+    // First, check if database needs to be synced (Writer may have updated it)
+    await syncDatabaseIfNeeded();
+
     const expressHandler = await getServerlessHandler();
     const result = await expressHandler(event, context) as APIGatewayProxyResult;
 

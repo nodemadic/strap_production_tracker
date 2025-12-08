@@ -48,11 +48,7 @@ export class WorkflowLibraryService {
     return prisma.workflow.findMany({
       where: whereClause,
       orderBy: [{ updatedAt: 'desc' }, { name: 'asc' }],
-      include: {
-        creator: {
-          select: { id: true, name: true, email: true },
-        },
-      },
+      // Note: creator relation removed - createdBy now stores username string
     });
   }
 

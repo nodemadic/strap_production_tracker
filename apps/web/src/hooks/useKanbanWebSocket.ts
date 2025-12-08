@@ -1,7 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { io, Socket } from 'socket.io-client';
+/**
+ * Kanban WebSocket Hook
+ *
+ * Story 6.6.11: Updated to use WebSocket provider system
+ *
+ * Provides real-time updates for the Kanban board using the
+ * environment-appropriate WebSocket provider (local or API Gateway).
+ */
+
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useKanbanStore } from '../stores/kanbanStore';
 import { Snackbar, Alert } from '@mui/material';
+import { createWSProvider, type WSProvider, type ConnectionState } from '../websocket';
 import type {
   StrapMovedEvent,
   StrapUpdatedEvent,
@@ -14,6 +23,7 @@ import type {
   StrapCompletedEvent,
   StrapQuarantinedEvent,
 } from '@strap-tracker/shared/types';
+import { StrapStatus } from '@strap-tracker/shared/types';
 
 interface UseKanbanWebSocketOptions {
   workflowId: string | null;
@@ -22,11 +32,14 @@ interface UseKanbanWebSocketOptions {
 }
 
 export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKanbanWebSocketOptions) => {
-  const socketRef = useRef<Socket | null>(null);
+  const providerRef = useRef<WSProvider | null>(null);
   const applyRealtimeUpdate = useKanbanStore(state => state.applyRealtimeUpdate);
   const updateStrapPCB = useKanbanStore(state => state.updateStrapPCB);
   const handleStepExecutionEvent = useKanbanStore(state => state.handleStepExecutionEvent);
   const handleCompletionEvent = useKanbanStore(state => state.handleCompletionEvent);
+
+  // Connection state
+  const [connectionState, setConnectionState] = useState<ConnectionState>('disconnected');
 
   // State for toast notifications (AC #7)
   const [notification, setNotification] = useState<{
@@ -39,13 +52,165 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
     severity: 'info',
   });
 
-  const showNotification = (message: string, severity: 'success' | 'info' | 'warning' | 'error' = 'info') => {
+  const showNotification = useCallback((message: string, severity: 'success' | 'info' | 'warning' | 'error' = 'info') => {
     setNotification({ open: true, message, severity });
-  };
+  }, []);
 
-  const hideNotification = () => {
+  const hideNotification = useCallback(() => {
     setNotification(prev => ({ ...prev, open: false }));
-  };
+  }, []);
+
+  // Message handler - processes WebSocket events
+  const handleMessage = useCallback((event: string, data: unknown) => {
+    console.log(`WebSocket event: ${event}`, data);
+
+    switch (event) {
+      case 'strap.moved': {
+        const strapEvent = data as StrapMovedEvent;
+        applyRealtimeUpdate(strapEvent);
+        break;
+      }
+
+      case 'strap.updated': {
+        const strapEvent = data as StrapUpdatedEvent;
+        applyRealtimeUpdate(strapEvent);
+        break;
+      }
+
+      case 'strap.pcb_assigned': {
+        // Story 4.3 - PCB assignment event
+        const strapEvent = data as StrapPCBAssignedEvent;
+        if (strapEvent.pcb) {
+          updateStrapPCB(strapEvent.strapUid, strapEvent.pcb);
+        } else {
+          console.warn('PCB data missing from strap.pcb_assigned event');
+        }
+        break;
+      }
+
+      case 'strap.step.completed': {
+        // Story 4.4: Step Execution Event (AC #7)
+        const strapEvent = data as StrapStepCompletedEvent;
+        handleStepExecutionEvent(strapEvent);
+        showNotification(
+          `Step completed on ${strapEvent.strapUid} by ${strapEvent.completedBy}`,
+          'success'
+        );
+        break;
+      }
+
+      case 'strap.blocked': {
+        const strapEvent = data as StrapBlockedEvent;
+        handleStepExecutionEvent(strapEvent);
+        showNotification(
+          `Strap ${strapEvent.strapUid} blocked by ${strapEvent.blockedBy}: ${strapEvent.reason}`,
+          'warning'
+        );
+        break;
+      }
+
+      case 'strap.unblocked': {
+        const strapEvent = data as StrapUnblockedEvent;
+        handleStepExecutionEvent(strapEvent);
+        showNotification(
+          `Strap ${strapEvent.strapUid} unblocked by ${strapEvent.unblockedBy}`,
+          'success'
+        );
+        break;
+      }
+
+      case 'strap.step.skipped': {
+        const strapEvent = data as StrapStepSkippedEvent;
+        handleStepExecutionEvent(strapEvent);
+        showNotification(
+          `Step skipped on ${strapEvent.strapUid} by ${strapEvent.skippedBy}`,
+          'info'
+        );
+        break;
+      }
+
+      case 'strap.step.undone': {
+        const strapEvent = data as StrapStepUndoneEvent;
+        handleStepExecutionEvent(strapEvent);
+        showNotification(
+          `Step undone on ${strapEvent.strapUid} by ${strapEvent.undoneBy}`,
+          'warning'
+        );
+        break;
+      }
+
+      case 'strap.completed': {
+        // Story 4.5: Completion Event (AC #1, #6, #7)
+        const strapEvent = data as StrapCompletedEvent;
+        handleCompletionEvent(strapEvent);
+
+        // Format metrics summary for notification (AC #6)
+        const durationMinutes = Math.round((strapEvent.completionMetrics?.totalDurationMs || 0) / 60000);
+        const metricsText = strapEvent.completionMetrics
+          ? ` - Duration: ${durationMinutes}m`
+          : '';
+
+        showNotification(
+          `Strap ${strapEvent.strapUid} completed by ${strapEvent.completedBy}${metricsText}`,
+          'success'
+        );
+        break;
+      }
+
+      case 'strap.quarantined': {
+        const strapEvent = data as StrapQuarantinedEvent;
+        handleCompletionEvent(strapEvent);
+        showNotification(
+          `Strap ${strapEvent.strapUid} quarantined: ${strapEvent.reason}`,
+          'warning'
+        );
+        break;
+      }
+
+      case 'strap.status.changed': {
+        // Story 4.5.3 Dev Note ISSUE 1: Status Change Event
+        const statusEvent = data as {
+          strapUid: string;
+          newStatus: StrapStatus;
+          previousStatus: StrapStatus;
+        };
+
+        // Get the current filters to check if strap should be removed
+        const { straps, columns, filters } = useKanbanStore.getState();
+        const strap = straps.get(statusEvent.strapUid);
+
+        if (strap) {
+          // Update the strap status
+          strap.status = statusEvent.newStatus;
+          straps.set(statusEvent.strapUid, strap);
+
+          // Check if strap should be removed from view based on filters
+          if (filters?.status && filters.status.length > 0) {
+            if (!filters.status.includes(statusEvent.newStatus)) {
+              // Remove from column if it doesn't match filter
+              const currentStepIndex = strap.currentStepIndex;
+              const column = columns.get(currentStepIndex) || [];
+              const updatedColumn = column.filter(id => id !== statusEvent.strapUid);
+              columns.set(currentStepIndex, updatedColumn);
+              console.log(`Removed strap ${statusEvent.strapUid} from view - status ${statusEvent.newStatus} doesn't match filter`);
+            }
+          }
+
+          // Force a re-render by updating the store
+          useKanbanStore.setState({ straps, columns });
+        }
+
+        showNotification(
+          `Strap ${statusEvent.strapUid} status changed from ${statusEvent.previousStatus} to ${statusEvent.newStatus}`,
+          'info'
+        );
+        break;
+      }
+
+      default:
+        console.log(`Unhandled WebSocket event: ${event}`, data);
+    }
+  }, [applyRealtimeUpdate, updateStrapPCB, handleStepExecutionEvent, handleCompletionEvent, showNotification]);
 
   useEffect(() => {
     // Don't connect if disabled, no workflow, or no token
@@ -53,170 +218,53 @@ export const useKanbanWebSocket = ({ workflowId, token, enabled = true }: UseKan
       return;
     }
 
-    // Create WebSocket connection
-    const wsUrl = import.meta.env.VITE_WS_URL || 'ws://localhost:3000';
-    const socket = io(wsUrl, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-    });
+    // Create WebSocket provider
+    const provider = createWSProvider(token);
+    providerRef.current = provider;
 
-    socketRef.current = socket;
+    // Set up handlers
+    const unsubMessage = provider.onMessage(handleMessage);
 
-    // Connection handlers
-    socket.on('connect', () => {
-      console.log('WebSocket connected');
-      // Join workflow room
-      socket.emit('join-workflow', workflowId);
-    });
+    const unsubState = provider.onConnectionStateChange((state) => {
+      setConnectionState(state);
 
-    socket.on('disconnect', () => {
-      console.log('WebSocket disconnected');
-    });
-
-    socket.on('connect_error', (error) => {
-      console.error('WebSocket connection error:', error);
-    });
-
-    // Listen for strap events
-    socket.on('strap.moved', (event: StrapMovedEvent) => {
-      console.log('Received strap.moved event:', event);
-      applyRealtimeUpdate(event);
-    });
-
-    socket.on('strap.updated', (event: StrapUpdatedEvent) => {
-      console.log('Received strap.updated event:', event);
-      applyRealtimeUpdate(event);
-    });
-
-    // Listen for PCB assignment event - Story 4.3
-    socket.on('strap.pcb_assigned', (event: StrapPCBAssignedEvent) => {
-      console.log('Received strap.pcb_assigned event:', event);
-      // Update the strap in store with PCB data from event
-      if (event.pcb) {
-        updateStrapPCB(event.strapUid, event.pcb);
-      } else {
-        console.warn('PCB data missing from strap.pcb_assigned event');
+      if (state === 'connected') {
+        console.log('WebSocket connected, joining workflow room');
+        provider.joinRoom('workflow', workflowId);
+      } else if (state === 'disconnected') {
+        console.log('WebSocket disconnected');
+      } else if (state === 'reconnecting') {
+        console.log('WebSocket reconnecting...');
       }
     });
 
-    // Story 4.4: Step Execution Event Listeners (AC #7)
-    socket.on('strap.step.completed', (event: StrapStepCompletedEvent) => {
-      console.log('Received strap.step.completed event:', event);
-      handleStepExecutionEvent(event);
-      showNotification(
-        `Step completed on ${event.strapUid} by ${event.completedBy}`,
-        'success'
-      );
+    const unsubError = provider.onError((error) => {
+      console.error('WebSocket error:', error);
+      showNotification(`WebSocket error: ${error.message}`, 'error');
     });
 
-    socket.on('strap.blocked', (event: StrapBlockedEvent) => {
-      console.log('Received strap.blocked event:', event);
-      handleStepExecutionEvent(event);
-      showNotification(
-        `Strap ${event.strapUid} blocked by ${event.blockedBy}: ${event.reason}`,
-        'warning'
-      );
-    });
-
-    socket.on('strap.unblocked', (event: StrapUnblockedEvent) => {
-      console.log('Received strap.unblocked event:', event);
-      handleStepExecutionEvent(event);
-      showNotification(
-        `Strap ${event.strapUid} unblocked by ${event.unblockedBy}`,
-        'success'
-      );
-    });
-
-    socket.on('strap.step.skipped', (event: StrapStepSkippedEvent) => {
-      console.log('Received strap.step.skipped event:', event);
-      handleStepExecutionEvent(event);
-      showNotification(
-        `Step skipped on ${event.strapUid} by ${event.skippedBy}`,
-        'info'
-      );
-    });
-
-    socket.on('strap.step.undone', (event: StrapStepUndoneEvent) => {
-      console.log('Received strap.step.undone event:', event);
-      handleStepExecutionEvent(event);
-      showNotification(
-        `Step undone on ${event.strapUid} by ${event.undoneBy}`,
-        'warning'
-      );
-    });
-
-    // Story 4.5: Completion Event Listeners (AC #1, #6, #7)
-    socket.on('strap.completed', (event: StrapCompletedEvent) => {
-      console.log('Received strap.completed event:', event);
-      handleCompletionEvent(event);
-
-      // Format metrics summary for notification (AC #6)
-      const durationMinutes = Math.round((event.completionMetrics?.totalDurationMs || 0) / 60000);
-      const metricsText = event.completionMetrics
-        ? ` - Duration: ${durationMinutes}m`
-        : '';
-
-      showNotification(
-        `Strap ${event.strapUid} completed by ${event.completedBy}${metricsText}`,
-        'success'
-      );
-    });
-
-    socket.on('strap.quarantined', (event: StrapQuarantinedEvent) => {
-      console.log('Received strap.quarantined event:', event);
-      handleCompletionEvent(event);
-      showNotification(
-        `Strap ${event.strapUid} quarantined: ${event.reason}`,
-        'warning'
-      );
-    });
-
-    // Story 4.5.3 Dev Note ISSUE 1: Status Change Event Listener
-    socket.on('strap.status.changed', (event: any) => {
-      console.log('Received strap.status.changed event:', event);
-
-      // Get the current filters to check if strap should be removed
-      const { straps, columns, filters } = useKanbanStore.getState();
-      const strap = straps.get(event.strapUid);
-
-      if (strap) {
-        // Update the strap status
-        strap.status = event.newStatus;
-        straps.set(event.strapUid, strap);
-
-        // Check if strap should be removed from view based on filters
-        if (filters?.status && filters.status.length > 0) {
-          if (!filters.status.includes(event.newStatus)) {
-            // Remove from column if it doesn't match filter
-            const currentStepIndex = strap.currentStepIndex;
-            const column = columns.get(currentStepIndex) || [];
-            const updatedColumn = column.filter(id => id !== event.strapUid);
-            columns.set(currentStepIndex, updatedColumn);
-            console.log(`Removed strap ${event.strapUid} from view - status ${event.newStatus} doesn't match filter`);
-          }
-        }
-
-        // Force a re-render by updating the store
-        useKanbanStore.setState({ straps, columns });
-      }
-
-      showNotification(
-        `Strap ${event.strapUid} status changed from ${event.previousStatus} to ${event.newStatus}`,
-        'info'
-      );
+    // Connect
+    provider.connect().catch((error) => {
+      console.error('WebSocket connection failed:', error);
     });
 
     // Cleanup on unmount or when dependencies change
     return () => {
-      if (socket) {
-        socket.emit('leave-workflow', workflowId);
-        socket.disconnect();
+      unsubMessage();
+      unsubState();
+      unsubError();
+
+      if (providerRef.current) {
+        providerRef.current.leaveRoom();
+        providerRef.current.disconnect();
+        providerRef.current = null;
       }
     };
-  }, [workflowId, token, enabled, applyRealtimeUpdate, updateStrapPCB, handleStepExecutionEvent, handleCompletionEvent]);
+  }, [workflowId, token, enabled, handleMessage, showNotification]);
 
   return {
-    isConnected: socketRef.current?.connected ?? false,
+    isConnected: connectionState === 'connected',
+    connectionState,
     NotificationComponent: React.createElement(
       Snackbar,
       {

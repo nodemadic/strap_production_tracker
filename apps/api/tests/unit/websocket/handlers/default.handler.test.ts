@@ -26,7 +26,7 @@ jest.mock('../../../../src/utils/logger', () => ({
 }));
 
 // Import handler after mocks are set up
-import { handler } from '../../../../src/websocket/handlers/default.handler';
+import { handler } from '../../../../src/websocket/handlers/default';
 
 describe('$default handler', () => {
   beforeEach(() => {

@@ -56,15 +56,7 @@ export class SnapshotRepository extends BaseRepository<InventorySnapshot> {
 
     return client.inventorySnapshot.findMany({
       where,
-      include: {
-        creator: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-      },
+      // Note: creator relation removed - createdBy now stores username string
       orderBy: { createdAt: 'desc' },
     });
   }

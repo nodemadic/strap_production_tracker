@@ -41,6 +41,13 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class AuthenticationError extends AppError {
+  constructor(message: string = 'Invalid email or password') {
+    super(message, 401, 'AUTHENTICATION_ERROR');
+    this.name = 'AuthenticationError';
+  }
+}
+
 export class ForbiddenError extends AppError {
   constructor(message: string = 'Forbidden') {
     super(message, 403, 'FORBIDDEN');

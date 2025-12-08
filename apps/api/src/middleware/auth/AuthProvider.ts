@@ -18,12 +18,12 @@ export interface AuthProvider {
    * Authenticate user with provided credentials
    *
    * @param credentials - Authentication credentials (structure varies by provider)
-   *                      Local: { email: string, password: string }
+   *                      Local/Cognito: { username: string, password: string }
    *                      SSO: { ssoToken: string }
    * @returns User object and JWT access token
    * @throws UnauthorizedError if credentials are invalid
    */
-  authenticate(credentials: any): Promise<{ user: AuthenticatedUser; token: string; refreshToken: string }>;
+  authenticate(credentials: { username: string; password: string }): Promise<{ user: AuthenticatedUser; token: string; refreshToken: string }>;
 
   /**
    * Verify and decode a JWT token

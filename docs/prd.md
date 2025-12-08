@@ -213,7 +213,7 @@ I want a fully containerized development environment,
 so that I can develop without local installations and ensure consistency across the team.
 
 **Acceptance Criteria:**
-1. Docker Compose configuration successfully orchestrates all services (PostgreSQL, Redis, Node backend, React frontend)
+1. Docker Compose configuration successfully orchestrates all services (SQLite, Node backend, React frontend)
 2. All services start with a single `docker-compose up` command
 3. Hot-reload works for both frontend and backend code changes without container restart
 4. Database migrations run automatically on container startup
@@ -783,6 +783,6 @@ Please review this PRD for the Strap Production Tracker and create the technical
 2. Monolithic application with modular boundaries for future microservice migration
 3. Mobile-ready RESTful API with granular endpoints and response optimization
 4. Pluggable authentication system supporting local JWT and future SSO integration
-5. PostgreSQL schema design with JSONB for flexible workflow definitions
-6. WebSocket implementation for real-time kanban updates
-7. Investigate technical complexity areas: workflow state machine, concurrent user synchronization, and transaction handling for inventory updates
+5. SQLite schema design for serverless compatibility with JSON fields for flexible workflow definitions
+6. WebSocket implementation for real-time kanban updates (native WebSocket locally, API Gateway WebSocket in AWS)
+7. Investigate technical complexity areas: workflow state machine, CQRS pattern for write serialization, and transaction handling for inventory updates

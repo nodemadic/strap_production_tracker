@@ -179,15 +179,6 @@ export class WorkflowValidationService {
         },
         take: limit,
         skip: offset,
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
-        },
       }),
       prisma.workflowValidation.count({ where }),
     ]);

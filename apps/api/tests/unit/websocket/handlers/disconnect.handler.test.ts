@@ -24,7 +24,7 @@ jest.mock('../../../../src/utils/logger', () => ({
 }));
 
 // Import handler after mocks are set up
-import { handler } from '../../../../src/websocket/handlers/disconnect.handler';
+import { handler } from '../../../../src/websocket/handlers/disconnect';
 
 describe('$disconnect handler', () => {
   beforeEach(() => {

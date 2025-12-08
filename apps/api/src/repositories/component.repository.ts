@@ -59,10 +59,12 @@ export class ComponentRepository extends BaseRepository<Component> {
     }
 
     // Search by name or SKU
+    // Story 6.6.2: Removed mode: 'insensitive' (not supported by SQLite)
+    // SQLite LIKE is case-insensitive by default for ASCII characters
     if (search) {
       where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { sku: { contains: search, mode: 'insensitive' } },
+        { name: { contains: search } },
+        { sku: { contains: search } },
       ];
     }
 
@@ -99,18 +101,28 @@ export class ComponentRepository extends BaseRepository<Component> {
 
   /**
    * Find components with low stock (at or below reorder threshold)
-   * Uses raw query since Prisma doesn't support field-to-field comparison
+   * Story 6.6.5: Updated to use Prisma query with JS filtering for SQLite compatibility
+   * Prisma doesn't support field-to-field comparison, so we filter in application
    */
   async findLowStock(tx?: Prisma.TransactionClient): Promise<Component[]> {
     const client = (tx || this.prisma) as PrismaClient;
 
-    // Use raw query to compare current_stock with reorder_threshold
-    return client.$queryRaw<Component[]>`
-      SELECT * FROM components
-      WHERE is_active = true
-        AND current_stock <= reorder_threshold
-      ORDER BY current_stock ASC, name ASC
-    `;
+    // Fetch all active components and filter in application layer
+    // SQLite and Prisma don't support direct field-to-field comparison in WHERE
+    const components = await client.component.findMany({
+      where: {
+        isActive: true,
+      },
+      orderBy: [
+        { currentStock: 'asc' },
+        { name: 'asc' },
+      ],
+    });
+
+    // Filter where currentStock <= reorderThreshold in JavaScript
+    return components.filter(
+      (c) => Number(c.currentStock) <= Number(c.reorderThreshold)
+    );
   }
 
   /**

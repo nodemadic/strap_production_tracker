@@ -1,12 +1,14 @@
 /**
  * Production Updates Hook
- * Story 4.5.2: Dashboard & Production Page Enhancements - Phase 4
+ *
+ * Story 6.6.11: Updated to use WebSocket provider system
+ *
  * Listens for WebSocket events to trigger production data refresh (AC #6)
  */
 
-import { useEffect, useRef } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { useEffect, useRef, useCallback } from 'react';
 import { useAuthStore } from '@/stores/authStore';
+import { createWSProvider, type WSProvider } from '../websocket';
 
 interface UseProductionUpdatesOptions {
   workflowId?: string;
@@ -16,8 +18,6 @@ interface UseProductionUpdatesOptions {
   onStrapCreated?: () => void;
   onStrapScrapped?: () => void;
 }
-
-const SOCKET_URL = import.meta.env.VITE_WS_URL || 'http://localhost:3000';
 
 /**
  * Hook to listen for real-time production updates via WebSocket
@@ -35,8 +35,28 @@ export const useProductionUpdates = (options: UseProductionUpdatesOptions = {}) 
     onStrapScrapped,
   } = options;
 
-  const socketRef = useRef<Socket | null>(null);
+  const providerRef = useRef<WSProvider | null>(null);
   const { token } = useAuthStore();
+
+  // Message handler
+  const handleMessage = useCallback((event: string, data: unknown) => {
+    console.log('Production update:', event, data);
+
+    switch (event) {
+      case 'strap.completed':
+        onStrapCompleted?.();
+        break;
+      case 'strap.moved':
+        onStrapMoved?.();
+        break;
+      case 'strap.created':
+        onStrapCreated?.();
+        break;
+      case 'strap.scrapped':
+        onStrapScrapped?.();
+        break;
+    }
+  }, [onStrapCompleted, onStrapMoved, onStrapCreated, onStrapScrapped]);
 
   useEffect(() => {
     // Only connect if enabled and we have a token
@@ -44,56 +64,42 @@ export const useProductionUpdates = (options: UseProductionUpdatesOptions = {}) 
       return;
     }
 
-    // Initialize socket connection
-    const socket = io(SOCKET_URL, {
-      auth: {
-        token,
-      },
-      transports: ['websocket'],
+    // Create WebSocket provider
+    const provider = createWSProvider(token);
+    providerRef.current = provider;
+
+    // Set up message handler
+    const unsubMessage = provider.onMessage(handleMessage);
+
+    // Set up connection state handler
+    const unsubState = provider.onConnectionStateChange((state) => {
+      if (state === 'connected' && workflowId) {
+        // Join workflow room if specified
+        provider.joinRoom('workflow', workflowId);
+      }
     });
 
-    socketRef.current = socket;
-
-    // Join workflow room if specified
-    if (workflowId) {
-      socket.emit('join-workflow', { workflowId });
-    }
-
-    // Listen for strap completion events (AC #6)
-    socket.on('strap.completed', (data: any) => {
-      console.log('Strap completed:', data);
-      onStrapCompleted?.();
-    });
-
-    // Listen for strap moved events
-    socket.on('strap.moved', (data: any) => {
-      console.log('Strap moved:', data);
-      onStrapMoved?.();
-    });
-
-    // Listen for strap created events
-    socket.on('strap.created', (data: any) => {
-      console.log('Strap created:', data);
-      onStrapCreated?.();
-    });
-
-    // Listen for strap scrapped events
-    socket.on('strap.scrapped', (data: any) => {
-      console.log('Strap scrapped:', data);
-      onStrapScrapped?.();
+    // Connect
+    provider.connect().catch((error) => {
+      console.error('Production updates WebSocket connection failed:', error);
     });
 
     // Cleanup on unmount
     return () => {
-      if (workflowId) {
-        socket.emit('leave-workflow', { workflowId });
+      unsubMessage();
+      unsubState();
+
+      if (providerRef.current) {
+        if (workflowId) {
+          providerRef.current.leaveRoom();
+        }
+        providerRef.current.disconnect();
+        providerRef.current = null;
       }
-      socket.disconnect();
-      socketRef.current = null;
     };
-  }, [enabled, token, workflowId, onStrapCompleted, onStrapMoved, onStrapCreated, onStrapScrapped]);
+  }, [enabled, token, workflowId, handleMessage]);
 
   return {
-    socket: socketRef.current,
+    provider: providerRef.current,
   };
 };

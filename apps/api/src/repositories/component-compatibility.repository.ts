@@ -47,7 +47,7 @@ export class ComponentCompatibilityRepository extends BaseRepository<ComponentCo
       include: {
         componentA: true,
         componentB: true,
-        creator: true,
+        // Note: creator relation removed - createdBy now stores username string
       },
     });
 
@@ -74,7 +74,7 @@ export class ComponentCompatibilityRepository extends BaseRepository<ComponentCo
       include: {
         componentA: true,
         componentB: true,
-        creator: true,
+        // Note: creator relation removed - createdBy now stores username string
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -142,7 +142,7 @@ export class ComponentCompatibilityRepository extends BaseRepository<ComponentCo
       include: {
         componentA: true,
         componentB: true,
-        creator: true,
+        // Note: creator relation removed - createdBy now stores username string
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -166,7 +166,7 @@ export class ComponentCompatibilityRepository extends BaseRepository<ComponentCo
           include: {
             componentA: true,
             componentB: true,
-            creator: true,
+            // Note: creator relation removed - createdBy now stores username string
           },
         })
       )
@@ -313,7 +313,7 @@ export class ComponentCompatibilityRepository extends BaseRepository<ComponentCo
       include: {
         componentA: true,
         componentB: true,
-        creator: true,
+        // Note: creator relation removed - createdBy now stores username string
       },
     });
   }

@@ -1,7 +1,8 @@
 FROM node:20-alpine
 
-# Install necessary tools for health checks, build, and Prisma
-RUN apk add --no-cache wget postgresql-client openssl
+# Install necessary tools for health checks, build, and Prisma with SQLite
+# Story 6.6.12: Removed postgresql-client, SQLite is bundled with better-sqlite3
+RUN apk add --no-cache wget openssl python3 make g++ sqlite
 
 WORKDIR /app
 
@@ -24,8 +25,12 @@ RUN npm install -g pnpm@8.15.9 && \
 # Install nodemon globally for hot-reload
 RUN npm install -g nodemon ts-node
 
-# Expose API port
+# Create data directory for SQLite
+RUN mkdir -p /app/data
+
+# Expose API port and WebSocket port
 EXPOSE 3000
+EXPOSE 3001
 
 # Default command (overridden in docker-compose)
 CMD ["sh", "-c", "cd /app/apps/api && npm run dev"]

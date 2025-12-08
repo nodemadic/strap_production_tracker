@@ -25,28 +25,29 @@ import {
 export async function scrapStrapHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const { uid } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
+    if (!username) {
       throw new AppError('User authentication required', 401);
     }
 
     // Validate request body
     const validatedData = scrapStrapSchema.parse(req.body);
 
-    logger.warn(`Scrapping strap ${uid} by user ${userId}. Reason: ${validatedData.reason}`);
+    logger.warn(`Scrapping strap ${uid} by user ${username}. Reason: ${validatedData.reason}`);
 
     // Scrap strap with salvage options
     const strap = await scrapStrap(
       uid,
       validatedData.reason,
       validatedData.salvagePCB,
-      userId,
+      username,
       validatedData.salvageComponents,
       validatedData.notes
     );
 
-    logger.info(`Strap ${uid} scrapped successfully by user ${userId}`);
+    logger.info(`Strap ${uid} scrapped successfully by user ${username}`);
 
     res.status(200).json(strap);
   } catch (error) {
@@ -60,27 +61,28 @@ export async function scrapStrapHandler(req: Request, res: Response, next: NextF
  */
 export async function bulkScrapHandler(req: Request, res: Response, next: NextFunction) {
   try {
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
+    if (!username) {
       throw new AppError('User authentication required', 401);
     }
 
     // Validate request body
     const validatedData = bulkScrapSchema.parse(req.body);
 
-    logger.warn(`Bulk scrapping ${validatedData.strapUids.length} straps by user ${userId}. Reason: ${validatedData.reason}`);
+    logger.warn(`Bulk scrapping ${validatedData.strapUids.length} straps by user ${username}. Reason: ${validatedData.reason}`);
 
     // Bulk scrap straps
     const result = await bulkScrapStraps(
       validatedData.strapUids,
       validatedData.reason,
       validatedData.salvagePCB,
-      userId,
+      username,
       validatedData.notes
     );
 
-    logger.info(`Bulk scrap completed by user ${userId}: ${result.successCount} successful, ${result.failureCount} failed`);
+    logger.info(`Bulk scrap completed by user ${username}: ${result.successCount} successful, ${result.failureCount} failed`);
 
     res.status(200).json(result);
   } catch (error) {
@@ -95,21 +97,22 @@ export async function bulkScrapHandler(req: Request, res: Response, next: NextFu
 export async function unscrapStrapHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const { uid } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
+    if (!username) {
       throw new AppError('User authentication required', 401);
     }
 
     // Validate request body
     const validatedData = unscrapStrapSchema.parse(req.body);
 
-    logger.info(`Unscrapping strap ${uid} by user ${userId}. Reason: ${validatedData.reason}`);
+    logger.info(`Unscrapping strap ${uid} by user ${username}. Reason: ${validatedData.reason}`);
 
     // Unscrap strap
-    const strap = await unscrapStrap(uid, validatedData.reason, userId);
+    const strap = await unscrapStrap(uid, validatedData.reason, username);
 
-    logger.info(`Strap ${uid} unscrapped successfully by user ${userId}`);
+    logger.info(`Strap ${uid} unscrapped successfully by user ${username}`);
 
     res.status(200).json(strap);
   } catch (error) {

@@ -174,6 +174,7 @@ export const durationAlarm = new aws.cloudwatch.MetricAlarm('DurationAlarm', {
 const isProd = $app.stage === 'prod';
 
 // $5 Warning Budget (80% threshold)
+// Filtered by sst:app tag to only track strap-tracker resources
 export const warningBudget = isProd
   ? new aws.budgets.Budget('WarningBudget', {
       name: 'strap-tracker-warning',
@@ -182,6 +183,12 @@ export const warningBudget = isProd
       limitUnit: 'USD',
       timePeriodStart: '2025-01-01_00:00',
       timeUnit: 'MONTHLY',
+      costFilters: [
+        {
+          name: 'TagKeyValue',
+          values: ['sst:app$strap-tracker'],
+        },
+      ],
       notifications: [
         {
           comparisonOperator: 'GREATER_THAN',
@@ -195,6 +202,7 @@ export const warningBudget = isProd
   : undefined;
 
 // $20 Limit Budget (100% threshold)
+// Filtered by sst:app tag to only track strap-tracker resources
 export const limitBudget = isProd
   ? new aws.budgets.Budget('LimitBudget', {
       name: 'strap-tracker-limit',
@@ -203,6 +211,12 @@ export const limitBudget = isProd
       limitUnit: 'USD',
       timePeriodStart: '2025-01-01_00:00',
       timeUnit: 'MONTHLY',
+      costFilters: [
+        {
+          name: 'TagKeyValue',
+          values: ['sst:app$strap-tracker'],
+        },
+      ],
       notifications: [
         {
           comparisonOperator: 'GREATER_THAN',

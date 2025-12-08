@@ -191,7 +191,8 @@ export async function createStrap(
             },
           ] as any,
           startedAt: new Date(),
-          creator: { connect: { id: userId } },
+          // Note: creator relation removed - store username string instead
+          createdBy: userId,
         },
         tx
       );
@@ -294,7 +295,8 @@ export async function createStrapBatch(
                 },
               ] as any,
               startedAt: new Date(),
-              creator: { connect: { id: userId } },
+              // Note: creator relation removed - store username string instead
+              createdBy: userId,
             },
             tx
           );

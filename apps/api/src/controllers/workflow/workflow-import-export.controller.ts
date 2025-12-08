@@ -22,15 +22,16 @@ export async function exportWorkflow(
 ): Promise<void> {
   try {
     const { id } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
-    const exportData = await workflowService.exportWorkflow(id, userId);
+    const exportData = await workflowService.exportWorkflow(id, username);
 
-    logger.info(`Workflow exported: ID=${id}, user=${userId}`);
+    logger.info(`Workflow exported: ID=${id}, user=${username}`);
 
     // Set headers for file download
     res.setHeader('Content-Type', 'application/json');
@@ -55,10 +56,11 @@ export async function importWorkflow(
   next: NextFunction
 ): Promise<void> {
   try {
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
     // Validate request body
@@ -69,11 +71,11 @@ export async function importWorkflow(
 
     const importedWorkflow = await workflowService.importWorkflow(
       validationResult.data as any,
-      userId
+      username
     );
 
     logger.info(
-      `Workflow imported: name=${importedWorkflow.name}, version=${importedWorkflow.version}, ID=${importedWorkflow.id}, user=${userId}`
+      `Workflow imported: name=${importedWorkflow.name}, version=${importedWorkflow.version}, ID=${importedWorkflow.id}, user=${username}`
     );
 
     res.status(201).json(importedWorkflow);

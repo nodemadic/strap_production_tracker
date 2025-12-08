@@ -15,6 +15,7 @@ export class StrapSearchService {
   /**
    * Search straps by component combinations
    * AC #7: Performance target <1 second for 10,000 records
+   * Story 6.6.5: Updated for SQLite compatibility - uses application-level filtering
    */
   async searchStraps(
     componentFilters: string[],
@@ -22,7 +23,7 @@ export class StrapSearchService {
     limit: number,
     offset: number
   ): Promise<StrapSearchResponse> {
-    // Build where clause for component filtering
+    // Build where clause for status filtering
     const whereClause: any = {};
 
     // Status filter
@@ -32,10 +33,8 @@ export class StrapSearchService {
       };
     }
 
-    // Component filter - straps must contain ALL specified components
-    // Using JSONB @> operator via Prisma's array_contains for each component
+    // Validate component filters if provided
     if (componentFilters && componentFilters.length > 0) {
-      // Validate that component IDs exist
       const componentCount = await this.prisma.component.count({
         where: {
           id: { in: componentFilters },
@@ -45,47 +44,49 @@ export class StrapSearchService {
       if (componentCount !== componentFilters.length) {
         throw new AppError('One or more component IDs are invalid', 400);
       }
-
-      // For JSONB array filtering, we need to check if the components array
-      // contains objects with matching componentId values
-      // We'll use raw SQL for efficient JSONB querying
-      whereClause.AND = componentFilters.map((componentId) => ({
-        components: {
-          path: '$',
-          array_contains: [{ componentId }],
-        },
-      }));
     }
 
-    // Execute count and search in parallel for performance
-    const [total, straps] = await Promise.all([
-      this.prisma.strap.count({ where: whereClause }),
-      this.prisma.strap.findMany({
-        where: whereClause,
-        skip: offset,
-        take: limit,
-        orderBy: [
-          { createdAt: 'desc' },
-        ],
-        include: {
-          workflow: {
-            select: {
-              name: true,
-              productLine: true,
-            },
-          },
-          currentPCB: {
-            select: {
-              serialNumber: true,
-            },
+    // For SQLite, we need to filter JSON in application layer
+    // Fetch straps matching status, then filter by components in JS
+    const allStraps = await this.prisma.strap.findMany({
+      where: whereClause,
+      orderBy: [{ createdAt: 'desc' }],
+      include: {
+        workflow: {
+          select: {
+            name: true,
+            productLine: true,
           },
         },
-      }),
-    ]);
+        currentPCB: {
+          select: {
+            serialNumber: true,
+          },
+        },
+      },
+    });
+
+    // Filter by components in application layer (SQLite-compatible)
+    let filteredStraps = allStraps;
+    if (componentFilters && componentFilters.length > 0) {
+      filteredStraps = allStraps.filter((strap) => {
+        const strapComponents = strap.components as any[];
+        if (!Array.isArray(strapComponents)) return false;
+
+        // Check if ALL filter components exist in strap
+        return componentFilters.every((filterId) =>
+          strapComponents.some((comp) => comp.componentId === filterId)
+        );
+      });
+    }
+
+    // Apply pagination after filtering
+    const total = filteredStraps.length;
+    const paginatedStraps = filteredStraps.slice(offset, offset + limit);
 
     // Fetch component details for the found straps
     const componentIds = new Set<string>();
-    for (const strap of straps) {
+    for (const strap of paginatedStraps) {
       const components = strap.components as any[];
       for (const comp of components) {
         componentIds.add(comp.componentId);
@@ -104,7 +105,7 @@ export class StrapSearchService {
     }
 
     // Map results to response format
-    const data: StrapSearchResult[] = straps.map((strap) => {
+    const data: StrapSearchResult[] = paginatedStraps.map((strap) => {
       const workflowSnapshot = strap.workflowSnapshot as any;
       const strapComponents = strap.components as any[];
       const steps = workflowSnapshot?.steps || [];
@@ -138,8 +139,9 @@ export class StrapSearchService {
   }
 
   /**
-   * Search straps using raw SQL for better JSONB performance
-   * This is an alternative implementation for complex component queries
+   * Search straps using SQLite-compatible queries
+   * Story 6.6.5: Replaced PostgreSQL JSONB with SQLite-compatible approach
+   * Uses Prisma queries with application-level JSON filtering
    */
   async searchStrapsOptimized(
     componentFilters: string[],
@@ -147,21 +149,8 @@ export class StrapSearchService {
     limit: number,
     offset: number
   ): Promise<StrapSearchResponse> {
-    // Build the raw SQL query for efficient JSONB searching
-    const conditions: string[] = [];
-    const params: any[] = [];
-    let paramIndex = 1;
-
-    // Status filter
-    if (statusFilters && statusFilters.length > 0) {
-      const statusPlaceholders = statusFilters.map(() => `$${paramIndex++}`).join(', ');
-      conditions.push(`s.status::text IN (${statusPlaceholders})`);
-      params.push(...statusFilters);
-    }
-
-    // Component filter - straps must contain ALL specified components
+    // Validate component filters if provided
     if (componentFilters && componentFilters.length > 0) {
-      // Validate component IDs exist
       const componentCount = await this.prisma.component.count({
         where: { id: { in: componentFilters } },
       });
@@ -169,63 +158,59 @@ export class StrapSearchService {
       if (componentCount !== componentFilters.length) {
         throw new AppError('One or more component IDs are invalid', 400);
       }
-
-      // Use JSONB containment operator for each component
-      for (const componentId of componentFilters) {
-        conditions.push(`s.components @> $${paramIndex}::jsonb`);
-        params.push(JSON.stringify([{ componentId }]));
-        paramIndex++;
-      }
     }
 
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    // Build where clause for status filtering only
+    const whereClause: any = {};
+    if (statusFilters && statusFilters.length > 0) {
+      whereClause.status = { in: statusFilters };
+    }
 
-    // Count query
-    const countQuery = `
-      SELECT COUNT(*) as total
-      FROM straps s
-      ${whereClause}
-    `;
+    // Fetch straps with status filter
+    const allStraps = await this.prisma.strap.findMany({
+      where: whereClause,
+      orderBy: [{ createdAt: 'desc' }],
+      include: {
+        workflow: {
+          select: {
+            name: true,
+            productLine: true,
+          },
+        },
+        currentPCB: {
+          select: {
+            serialNumber: true,
+          },
+        },
+      },
+    });
 
-    // Data query with pagination
-    const dataQuery = `
-      SELECT
-        s.uid,
-        s.status,
-        s.current_step_index,
-        s.components,
-        s.size,
-        s.created_at,
-        s.completed_at,
-        s.workflow_snapshot,
-        s.pcb_id,
-        w.name as workflow_name,
-        w.product_line,
-        p.serial_number as pcb_serial_number
-      FROM straps s
-      LEFT JOIN workflows w ON s.workflow_id = w.id
-      LEFT JOIN pcbs p ON s.pcb_id = p.id
-      ${whereClause}
-      ORDER BY s.created_at DESC
-      LIMIT $${paramIndex++} OFFSET $${paramIndex}
-    `;
+    // Filter by components in application layer (SQLite-compatible)
+    let filteredStraps = allStraps;
+    if (componentFilters && componentFilters.length > 0) {
+      filteredStraps = allStraps.filter((strap) => {
+        const strapComponents = strap.components as any[];
+        if (!Array.isArray(strapComponents)) return false;
 
-    params.push(limit, offset);
+        // Check if ALL filter components exist in strap
+        return componentFilters.every((filterId) =>
+          strapComponents.some((comp) => comp.componentId === filterId)
+        );
+      });
+    }
 
-    // Execute queries
-    const [countResult, strapsResult] = await Promise.all([
-      this.prisma.$queryRawUnsafe<[{ total: bigint }]>(countQuery, ...params.slice(0, -2)),
-      this.prisma.$queryRawUnsafe<any[]>(dataQuery, ...params),
-    ]);
-
-    const total = Number(countResult[0]?.total || 0);
+    // Apply pagination after filtering
+    const total = filteredStraps.length;
+    const paginatedStraps = filteredStraps.slice(offset, offset + limit);
 
     // Get component details
     const componentIds = new Set<string>();
-    for (const strap of strapsResult) {
+    for (const strap of paginatedStraps) {
       const components = strap.components as any[];
-      for (const comp of components) {
-        componentIds.add(comp.componentId);
+      if (Array.isArray(components)) {
+        for (const comp of components) {
+          componentIds.add(comp.componentId);
+        }
       }
     }
 
@@ -241,17 +226,17 @@ export class StrapSearchService {
     }
 
     // Map results
-    const data: StrapSearchResult[] = strapsResult.map((strap) => {
-      const workflowSnapshot = strap.workflow_snapshot as any;
-      const strapComponents = strap.components as any[];
+    const data: StrapSearchResult[] = paginatedStraps.map((strap) => {
+      const workflowSnapshot = strap.workflowSnapshot as any;
+      const strapComponents = (strap.components as any[]) || [];
       const steps = workflowSnapshot?.steps || [];
 
       return {
         uid: strap.uid,
         status: strap.status as SearchStrapStatus,
-        workflowName: strap.workflow_name || workflowSnapshot?.name || 'Unknown',
-        productLine: strap.product_line || workflowSnapshot?.productLine || 'Unknown',
-        currentStepIndex: strap.current_step_index,
+        workflowName: strap.workflow?.name || workflowSnapshot?.name || 'Unknown',
+        productLine: strap.workflow?.productLine || workflowSnapshot?.productLine || 'Unknown',
+        currentStepIndex: strap.currentStepIndex,
         totalSteps: steps.length,
         components: strapComponents.map((comp: any) => ({
           componentId: comp.componentId,
@@ -259,10 +244,10 @@ export class StrapSearchService {
           componentSku: componentMap.get(comp.componentId)?.sku || 'Unknown',
           quantity: comp.quantity,
         })),
-        pcbSerialNumber: strap.pcb_serial_number || null,
+        pcbSerialNumber: strap.currentPCB?.serialNumber || null,
         size: strap.size,
-        createdAt: strap.created_at,
-        completedAt: strap.completed_at,
+        createdAt: strap.createdAt,
+        completedAt: strap.completedAt,
       };
     });
 

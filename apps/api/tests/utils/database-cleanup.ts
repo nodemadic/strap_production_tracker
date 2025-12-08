@@ -1,5 +1,6 @@
 /**
  * Database Cleanup Utility for Test Isolation
+ * Story 6.6.5: Updated for SQLite compatibility
  *
  * Provides FK-aware database reset functionality to ensure test isolation.
  * Deletes all test data in correct order to avoid foreign key constraint violations.
@@ -19,15 +20,16 @@ const prisma = new PrismaClient();
 /**
  * Truncate all tables in FK-safe order
  * Deletes in reverse dependency order (children before parents)
+ * Story 6.6.5: SQLite-compatible (no session_replication_role)
  */
 export async function cleanupDatabase(): Promise<void> {
   try {
-    // Disable FK checks for faster deletion (PostgreSQL)
-    // Note: This is safe in test environment only
-    await prisma.$executeRaw`SET session_replication_role = 'replica';`;
+    // SQLite doesn't support session_replication_role
+    // We delete in correct FK order instead
 
     // Delete in FK dependency order (children first)
     // Use try-catch for each table in case it doesn't exist
+    await safeDelete(() => prisma.strapSignOutLog.deleteMany({}));
     await safeDelete(() => prisma.auditLog.deleteMany({}));
     await safeDelete(() => prisma.inventorySnapshot.deleteMany({}));
     await safeDelete(() => prisma.inventoryAdjustment.deleteMany({}));
@@ -49,26 +51,22 @@ export async function cleanupDatabase(): Promise<void> {
     await safeDelete(() => prisma.productLine.deleteMany({})); // Story 5.4: Product Line cleanup
     await safeDelete(() => prisma.component.deleteMany({}));
     await safeDelete(() => prisma.user.deleteMany({}));
-
-    // Re-enable FK checks
-    await prisma.$executeRaw`SET session_replication_role = 'origin';`;
   } catch (error) {
     console.error('Database cleanup failed:', error);
-    // Re-enable FK checks even on error
-    await prisma.$executeRaw`SET session_replication_role = 'origin';`;
     throw error;
   }
 }
 
 /**
  * Helper to safely delete from tables that may not exist
+ * Story 6.6.5: Added SQLite "no such table" error handling
  */
 async function safeDelete(deleteFn: () => Promise<any>): Promise<void> {
   try {
     await deleteFn();
   } catch (error: any) {
-    // Ignore "table does not exist" errors
-    if (!error.message?.includes('does not exist')) {
+    // Ignore "table does not exist" errors (PostgreSQL and SQLite)
+    if (!error.message?.includes('does not exist') && !error.message?.includes('no such table')) {
       throw error;
     }
   }
@@ -240,13 +238,13 @@ export async function cleanupTestUsers(userIds: string[]): Promise<void> {
 }
 
 /**
- * Reset database sequences (PostgreSQL only)
- * Useful after complete database wipe
+ * Reset database sequences
+ * Story 6.6.5: This is a no-op since we use UUIDs
  */
 export async function resetSequences(): Promise<void> {
   // Note: Our schema uses UUIDs, not sequences
-  // This function is a placeholder for potential future integer IDs
-  // PostgreSQL UUID generation doesn't use sequences
+  // SQLite and PostgreSQL both use application-generated UUIDs
+  // No sequences to reset
 }
 
 export default {

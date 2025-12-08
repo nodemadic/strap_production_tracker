@@ -4,16 +4,18 @@ import { useAuthStore } from '@/stores/authStore';
 
 /**
  * Authentication service for login/logout operations
+ *
+ * Uses username-based authentication to match Cognito's authentication flow.
  */
 export const authService = {
   /**
-   * Login with email and password
-   * @param email - User email
+   * Login with username and password
+   * @param username - Username (matches Cognito authentication)
    * @param password - User password
    * @returns Login response with user data and tokens
    */
-  async login(email: string, password: string): Promise<LoginResponse> {
-    const loginRequest: LoginRequest = { email, password };
+  async login(username: string, password: string): Promise<LoginResponse> {
+    const loginRequest: LoginRequest = { username, password };
     const response = await apiClient.post<LoginResponse>('/auth/login', loginRequest);
 
     // Store auth data in the auth store

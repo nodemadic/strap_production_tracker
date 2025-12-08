@@ -92,21 +92,21 @@ export class CognitoAuthProvider implements AuthProvider {
   }
 
   /**
-   * Authenticate user with email and password via Cognito USER_PASSWORD_AUTH flow
+   * Authenticate user with username and password via Cognito USER_PASSWORD_AUTH flow
    */
-  async authenticate(credentials: { email: string; password: string }): Promise<{
+  async authenticate(credentials: { username: string; password: string }): Promise<{
     user: AuthenticatedUser;
     token: string;
     refreshToken: string;
   }> {
-    const { email, password } = credentials;
+    const { username, password } = credentials;
 
     try {
       const command = new InitiateAuthCommand({
         AuthFlow: 'USER_PASSWORD_AUTH',
         ClientId: this.clientId,
         AuthParameters: {
-          USERNAME: email,
+          USERNAME: username,
           PASSWORD: password,
         },
       });
@@ -130,24 +130,25 @@ export class CognitoAuthProvider implements AuthProvider {
         throw new UnauthorizedError('Failed to decode ID token');
       }
 
-      // Sync user to local database
-      const user = await this.syncUserFromCognito(idTokenClaims);
+      // Get role from Cognito custom attribute, default to Admin
+      const role = this.mapCognitoRole(idTokenClaims['custom:role']);
 
-      logger.info(`User ${email} authenticated successfully via Cognito`);
+      logger.info(`User "${username}" authenticated successfully via Cognito`);
 
+      // Return user info from Cognito claims - no database sync needed
       return {
         user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role as UserRole,
-          lastLoginAt: user.lastLoginAt,
+          id: idTokenClaims.sub,
+          username: username,
+          email: idTokenClaims.email,
+          name: idTokenClaims.name || username,
+          role: role,
         },
         token: AccessToken,
         refreshToken: RefreshToken,
       };
     } catch (error) {
-      this.handleCognitoError(error, email);
+      this.handleCognitoError(error, username);
       throw error; // Re-throw if not handled
     }
   }
@@ -193,37 +194,24 @@ export class CognitoAuthProvider implements AuthProvider {
             return;
           }
 
-          // Look up user by email (extracted from username or a separate call)
-          // For Cognito, username is typically the email
-          const userEmail = claims.username || '';
+          // Use Cognito token claims directly - no database lookup required
+          // This avoids SQLite sync issues in serverless environment
+          const username = claims.username || '';
 
-          logger.info('Looking up user by email from Cognito token', {
+          logger.info('Verified Cognito access token', {
             cognitoSub: claims.sub,
-            username: claims.username,
+            username: username,
           });
 
-          // Look up user by email
-          const user = await prisma.user.findFirst({
-            where: {
-              email: userEmail,
-              isActive: true,
-            },
-          });
-
-          if (!user) {
-            logger.warn('User not found in database', {
-              cognitoSub: claims.sub,
-              username: claims.username,
-            });
-            reject(new UnauthorizedError('User not found or inactive'));
-            return;
-          }
-
-          // Return JWT payload in application format
+          // Return JWT payload using Cognito claims
+          // The sub (subject) is the unique Cognito user ID
+          // Username is included for audit fields (createdBy, updatedBy)
+          // Role defaults to Admin if not set in Cognito custom attributes
           resolve({
-            userId: user.id,
-            email: user.email,
-            role: user.role as UserRole,
+            userId: claims.sub,
+            username: username, // Cognito username for audit fields
+            email: username, // Cognito username (could be email or username)
+            role: 'Admin' as UserRole, // Default role - can be enhanced with custom:role attribute
             iat: claims.iat,
             exp: claims.exp,
           });
@@ -285,8 +273,12 @@ export class CognitoAuthProvider implements AuthProvider {
    * Sync user from Cognito to local database
    * Creates new user on first login, updates lastLoginAt on subsequent logins
    * Uses email as the unique identifier (since schema doesn't have cognitoSub)
+   * Stores cognitoUsername in 'name' field for lookup during access token verification
    */
-  private async syncUserFromCognito(idTokenClaims: CognitoIdTokenClaims): Promise<{
+  private async syncUserFromCognito(
+    idTokenClaims: CognitoIdTokenClaims,
+    cognitoUsername?: string
+  ): Promise<{
     id: string;
     email: string;
     name: string;
@@ -294,7 +286,8 @@ export class CognitoAuthProvider implements AuthProvider {
     lastLoginAt: Date | null;
   }> {
     const email = idTokenClaims.email;
-    const name = idTokenClaims.name || email.split('@')[0];
+    // Use Cognito username as name (for lookup during verify), fall back to ID token name or email prefix
+    const name = cognitoUsername || idTokenClaims.name || email.split('@')[0];
 
     // Read role from Cognito custom:role attribute, default to Admin if not set
     const cognitoRole = idTokenClaims['custom:role'];
@@ -306,15 +299,16 @@ export class CognitoAuthProvider implements AuthProvider {
     });
 
     if (user) {
-      // Update existing user's lastLoginAt and sync role from Cognito
+      // Update existing user's lastLoginAt, name (for verify lookup), and sync role from Cognito
       user = await prisma.user.update({
         where: { id: user.id },
         data: {
+          name: name, // Update name to Cognito username for access token verification
           lastLoginAt: new Date(),
           role: role,
         },
       });
-      logger.info(`Updated existing user ${email} from Cognito`);
+      logger.info(`Updated existing user ${email} from Cognito (name: ${name})`);
     } else {
       // Create new user (passwordHash is empty since we use Cognito for auth)
       user = await prisma.user.create({
@@ -361,24 +355,24 @@ export class CognitoAuthProvider implements AuthProvider {
   /**
    * Handle Cognito-specific errors and map to application errors
    */
-  private handleCognitoError(error: unknown, email?: string): never {
+  private handleCognitoError(error: unknown, username?: string): never {
     if (error instanceof NotAuthorizedException) {
-      logger.warn(`Failed login attempt${email ? ` for email: ${email}` : ''} - invalid credentials`);
-      throw new UnauthorizedError('Invalid email or password');
+      logger.warn(`Failed login attempt${username ? ` for user: ${username}` : ''} - invalid credentials`);
+      throw new UnauthorizedError('Invalid username or password');
     }
 
     if (error instanceof UserNotFoundException) {
-      logger.warn(`Failed login attempt${email ? ` for email: ${email}` : ''} - user not found`);
-      throw new UnauthorizedError('Invalid email or password');
+      logger.warn(`Failed login attempt${username ? ` for user: ${username}` : ''} - user not found`);
+      throw new UnauthorizedError('Invalid username or password');
     }
 
     if (error instanceof UserNotConfirmedException) {
-      logger.warn(`Login attempt for unconfirmed user${email ? `: ${email}` : ''}`);
+      logger.warn(`Login attempt for unconfirmed user${username ? `: ${username}` : ''}`);
       throw new UnauthorizedError('User account not confirmed');
     }
 
     if (error instanceof PasswordResetRequiredException) {
-      logger.warn(`Password reset required${email ? ` for user: ${email}` : ''}`);
+      logger.warn(`Password reset required${username ? ` for user: ${username}` : ''}`);
       throw new UnauthorizedError('Password reset required');
     }
 

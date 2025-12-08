@@ -62,10 +62,11 @@ export async function rollbackWorkflow(
 
     const { id } = paramValidation.data;
     const { version } = req.params;
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
-    if (!userId) {
-      throw new ValidationError('User ID is required');
+    if (!username) {
+      throw new ValidationError('User authentication is required');
     }
 
     // Parse and validate version from route parameter
@@ -83,19 +84,19 @@ export async function rollbackWorkflow(
       throw new NotFoundError('Workflow', id);
     }
 
-    // Check if user is the creator or Admin
-    if (workflow.createdBy !== userId && req.user?.role !== 'Admin') {
+    // Check if user is the creator or Admin (compare username stored in createdBy)
+    if (workflow.createdBy !== username && req.user?.role !== 'Admin') {
       throw new ForbiddenError('Only the creator or Admin can rollback this workflow');
     }
 
     const rolledBackWorkflow = await workflowService.rollbackWorkflow(
       id,
       targetVersion,
-      userId
+      username
     );
 
     logger.info(
-      `Workflow rolled back: ID=${id}, targetVersion=${targetVersion}, newVersion=${rolledBackWorkflow.version}, user=${userId}`
+      `Workflow rolled back: ID=${id}, targetVersion=${targetVersion}, newVersion=${rolledBackWorkflow.version}, user=${username}`
     );
 
     res.status(201).json(rolledBackWorkflow);

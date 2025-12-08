@@ -3,16 +3,26 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { errorHandler, notFoundHandler } from './middleware/error.middleware';
 import { apiRateLimiter } from './middleware/rateLimit.middleware';
+import { createCQRSMiddleware, requestIdMiddleware } from './middleware/cqrs.middleware';
 import { logger } from './utils/logger';
 import { config } from './utils/config';
 import v1Routes from './routes/v1';
 import docsRoutes from './routes/docs.routes';
 
 /**
+ * Options for creating the Express application
+ */
+export interface CreateAppOptions {
+  /** Enable CQRS middleware (default: false, enable explicitly in production) */
+  enableCQRS?: boolean;
+}
+
+/**
  * Create and configure Express application
+ * @param options - Optional configuration for app creation
  * @returns Configured Express application instance
  */
-export const createApp = (): Application => {
+export const createApp = (options: CreateAppOptions = {}): Application => {
   const app = express();
 
   // CORS configuration - must be before other middleware
@@ -33,9 +43,23 @@ export const createApp = (): Application => {
   // Rate limiting middleware
   app.use(apiRateLimiter);
 
+  // Request ID middleware (always enabled for tracing)
+  app.use(requestIdMiddleware());
+
+  // CQRS middleware (routes writes to queue when enabled)
+  // Story 6.6.9: Enable CQRS routing for environment parity
+  if (options.enableCQRS) {
+    app.use(createCQRSMiddleware({
+      enabled: true,
+      enableLogging: config.nodeEnv !== 'production',
+    }));
+    logger.info('CQRS middleware enabled - write operations will be queued');
+  }
+
   // Request logging middleware
   app.use((req, _res, next) => {
     logger.info(`${req.method} ${req.path}`, {
+      requestId: req.requestId,
       ip: req.ip,
       userAgent: req.get('user-agent'),
     });

@@ -56,27 +56,33 @@ sequenceDiagram
     participant UI1 as UI Client 1
     participant UI2 as UI Client 2
     participant WS as WebSocket Server
-    participant Redis as Redis PubSub
+    participant Store as Connection Store
 
     UI1->>WS: Connect & Join room "workflow-123"
+    WS->>Store: Store connection (connectionId, userId, room)
     UI2->>WS: Connect & Join room "workflow-123"
+    WS->>Store: Store connection (connectionId, userId, room)
 
     U1->>UI1: Drag strap to next column
     UI1->>UI1: Optimistic UI update
     UI1->>WS: Emit strap.move event
 
-    WS->>Redis: Publish to workflow-123 channel
-    Redis-->>WS: Broadcast to subscribers
+    WS->>Store: Query connections in workflow-123 room
+    Store-->>WS: Return connection IDs
+    WS-->>UI2: Broadcast strap.move event
 
-    WS-->>UI2: Send strap.move event
     UI2->>UI2: Update kanban display
 
     Note over UI1: API call in background
     UI1->>WS: Emit strap.confirmed
-    WS->>Redis: Publish confirmation
-    Redis-->>WS: Broadcast
-    WS-->>UI2: Send confirmation
+    WS->>Store: Query connections in workflow-123 room
+    Store-->>WS: Return connection IDs
+    WS-->>UI2: Broadcast confirmation
 ```
+
+> **Note:** Connection Store is implemented as:
+> - **Local/Docker:** In-memory Map (`LocalConnectionStore`)
+> - **AWS:** DynamoDB with TTL (`DynamoDBConnectionStore`)
 
 ## Workflow 3: Inventory Auto-Consumption
 

@@ -84,12 +84,9 @@ export class PCBService {
         component: {
           connect: { id: componentId },
         },
-        flasher: {
-          connect: { id: userId },
-        },
-        creator: {
-          connect: { id: userId },
-        },
+        // Note: flasher/creator relations removed - store username string instead
+        flashedBy: userId,
+        createdBy: userId,
       });
 
       logger.info('PCB registered successfully', {

@@ -96,14 +96,10 @@ export class OrderAllocationService {
     );
 
     // Build where clause for eligible straps
+    // Story 6.6.2: JSON path filter not supported by SQLite, filter productLine after query
     const whereClause: Prisma.StrapWhereInput = {
       status: 'Complete',
       orderId: null, // Not already allocated
-      // Type match via workflowSnapshot.productLine
-      workflowSnapshot: {
-        path: ['productLine'],
-        equals: lineItem.productType,
-      },
       // Story 5.7: Filter via finishedStrap relation to exclude signed-out and quarantined straps
       finishedStrap: {
         isAvailableForOrders: true,
@@ -130,21 +126,26 @@ export class OrderAllocationService {
       orderByClause = { completedAt: sortOrder };
     }
 
-    // Execute queries
-    const [straps, total] = await Promise.all([
-      this.prisma.strap.findMany({
-        where: whereClause,
-        orderBy: orderByClause,
-        skip: offset,
-        take: limit,
-        include: {
-          pcb: {
-            select: { serialNumber: true },
-          },
+    // Execute query and filter by productLine in JavaScript (SQLite compatibility)
+    const allStraps = await this.prisma.strap.findMany({
+      where: whereClause,
+      orderBy: orderByClause,
+      include: {
+        pcb: {
+          select: { serialNumber: true },
         },
-      }),
-      this.prisma.strap.count({ where: whereClause }),
-    ]);
+      },
+    });
+
+    // Filter by productLine (JSON path filter not supported by SQLite)
+    const filteredStraps = allStraps.filter((strap) => {
+      const workflowSnapshot = strap.workflowSnapshot as { productLine?: string };
+      return workflowSnapshot?.productLine === lineItem.productType;
+    });
+
+    // Apply pagination after filtering
+    const total = filteredStraps.length;
+    const straps = filteredStraps.slice(offset, offset + limit);
 
     // Map to AvailableStrap type
     const availableStraps: AvailableStrap[] = straps.map((strap) => {
@@ -220,13 +221,19 @@ export class OrderAllocationService {
       );
 
       // Lock straps for update to prevent double-booking (AC #4)
-      // Use raw query with FOR UPDATE to ensure row-level locking
-      const lockedStraps = await tx.$queryRaw<Array<{ uid: string; status: string; order_id: string | null; size: string | null; workflow_id: string; workflow_snapshot: any }>>`
-        SELECT uid, status, order_id, size, workflow_id, workflow_snapshot
-        FROM straps
-        WHERE uid = ANY(${strapUids})
-        FOR UPDATE
-      `;
+      // Story 6.6.2: Updated for SQLite compatibility (no FOR UPDATE or ANY())
+      // SQLite uses database-level locking within transactions
+      const lockedStraps = await tx.strap.findMany({
+        where: { uid: { in: strapUids } },
+        select: {
+          uid: true,
+          status: true,
+          orderId: true,
+          size: true,
+          workflowId: true,
+          workflowSnapshot: true,
+        },
+      });
 
       // Validate each strap
       const validUids: string[] = [];
@@ -247,14 +254,14 @@ export class OrderAllocationService {
         }
 
         // Check not already allocated
-        if (strap.order_id !== null) {
-          logger.warn('Strap already allocated', { strapUid, existingOrderId: strap.order_id });
+        if (strap.orderId !== null) {
+          logger.warn('Strap already allocated', { strapUid, existingOrderId: strap.orderId });
           failedUids.push(strapUid);
           continue;
         }
 
         // Check type match
-        const workflowSnapshot = strap.workflow_snapshot as { productLine: string };
+        const workflowSnapshot = strap.workflowSnapshot as { productLine: string };
         if (workflowSnapshot.productLine !== lineItem.productType) {
           logger.warn('Strap product type mismatch', {
             strapUid,
@@ -277,10 +284,10 @@ export class OrderAllocationService {
         }
 
         // Check workflow version (if required)
-        if (requiredWorkflowVersion && strap.workflow_id !== requiredWorkflowVersion) {
+        if (requiredWorkflowVersion && strap.workflowId !== requiredWorkflowVersion) {
           logger.warn('Strap workflow version mismatch', {
             strapUid,
-            strapWorkflowId: strap.workflow_id,
+            strapWorkflowId: strap.workflowId,
             requiredWorkflowId: requiredWorkflowVersion,
           });
           failedUids.push(strapUid);
@@ -299,7 +306,9 @@ export class OrderAllocationService {
         });
 
         // Update order's allocatedStraps array
-        const updatedAllocatedStraps = [...order.allocatedStraps, ...validUids];
+        // Story 6.6.2: allocatedStraps is Json type for SQLite compatibility
+        const currentAllocated = (order.allocatedStraps as string[] | null) || [];
+        const updatedAllocatedStraps = [...currentAllocated, ...validUids];
 
         // Update order item's allocatedQuantity
         items[orderItemIndex].allocatedQuantity += validUids.length;
@@ -393,10 +402,13 @@ export class OrderAllocationService {
 
       const items = (order.items as unknown as Partial<OrderItem>[]).map(this.normalizeOrderItem);
 
+      // Story 6.6.2: allocatedStraps is Json type for SQLite compatibility
+      const currentAllocated = (order.allocatedStraps as string[] | null) || [];
+
       // Validate each strap is allocated to this order
       const validUids: string[] = [];
       for (const strapUid of strapUids) {
-        if (!order.allocatedStraps.includes(strapUid)) {
+        if (!currentAllocated.includes(strapUid)) {
           logger.warn('Strap not allocated to this order', { strapUid, orderId });
           failedUids.push(strapUid);
           continue;
@@ -419,8 +431,8 @@ export class OrderAllocationService {
         });
 
         // Update order's allocatedStraps array
-        const updatedAllocatedStraps = order.allocatedStraps.filter(
-          (uid) => !validUids.includes(uid)
+        const updatedAllocatedStraps = currentAllocated.filter(
+          (uid: string) => !validUids.includes(uid)
         );
 
         // Update order items' allocatedQuantity

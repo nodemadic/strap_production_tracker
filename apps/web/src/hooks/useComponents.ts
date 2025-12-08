@@ -62,16 +62,20 @@ export function useCreateComponent() {
       // Snapshot previous value
       const previousComponents = queryClient.getQueryData(componentKeys.lists());
 
-      // Optimistically update (optional)
-      // queryClient.setQueryData(componentKeys.lists(), (old: any) => [newComponent, ...old]);
-
       return { previousComponents };
     },
     onSuccess: (data) => {
-      // Invalidate and refetch
-      queryClient.invalidateQueries({ queryKey: componentKeys.lists() });
-      // Optionally update local store for immediate UI feedback
+      // Add to local store for immediate UI feedback
       addComponent(data);
+
+      // Mark queries stale immediately so any future mount will refetch
+      queryClient.invalidateQueries({ queryKey: componentKeys.lists() });
+
+      // After CQRS write likely completes, actively refetch to update mounted components
+      // The Writer Lambda typically takes 300-500ms to process
+      setTimeout(() => {
+        queryClient.refetchQueries({ queryKey: componentKeys.lists() });
+      }, 1500);
     },
     onError: (_err, _newComponent, context) => {
       // Rollback on error

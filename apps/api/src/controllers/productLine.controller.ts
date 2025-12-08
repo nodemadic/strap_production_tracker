@@ -85,11 +85,12 @@ export async function createProductLine(
 ): Promise<void> {
   try {
     const validatedData = createProductLineSchema.parse(req.body);
-    const userId = req.user?.id;
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
 
     const productLine = await productLineService.createProductLine(
       validatedData,
-      userId
+      username
     );
 
     res.status(201).json({

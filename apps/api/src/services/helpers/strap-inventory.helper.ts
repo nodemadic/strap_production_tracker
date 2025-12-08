@@ -50,6 +50,7 @@ export async function checkInventoryAvailability(
  * Check inventory availability within a transaction with locking
  * Story 4.2 - AC #5 (RISK-002 fix)
  * Updated Story 4.5.3 ISSUE 3: Account for allocated quantities
+ * Story 6.6.2: Updated for SQLite compatibility (no SELECT FOR UPDATE)
  */
 export async function checkInventoryAvailabilityWithTx(
   components: { componentId: string; quantity: number }[],
@@ -58,24 +59,21 @@ export async function checkInventoryAvailabilityWithTx(
   const missing: { componentId: string; shortfall: number }[] = [];
 
   for (const { componentId, quantity } of components) {
-    // Use SELECT ... FOR UPDATE to lock the row for this transaction
-    // Story 4.5.3 ISSUE 3: Include allocated_quantity in SELECT
-    const result = await tx.$queryRaw<{ id: string; current_stock: bigint; allocated_quantity: bigint }[]>`
-      SELECT id, current_stock, allocated_quantity
-      FROM components
-      WHERE id = ${componentId}
-      FOR UPDATE
-    `;
+    // SQLite uses database-level locking within transactions
+    // Prisma transaction provides isolation guarantees
+    const component = await (tx as any).component.findUnique({
+      where: { id: componentId },
+      select: { id: true, currentStock: true, allocatedQuantity: true },
+    });
 
-    const component = result[0];
     if (!component) {
       missing.push({ componentId, shortfall: quantity });
       continue;
     }
 
     // Calculate available quantity: currentStock - allocatedQuantity
-    const currentStock = Number(component.current_stock);
-    const allocated = Number(component.allocated_quantity);
+    const currentStock = Number(component.currentStock);
+    const allocated = Number(component.allocatedQuantity);
     const available = currentStock - allocated;
 
     if (available < quantity) {
@@ -92,34 +90,53 @@ export async function checkInventoryAvailabilityWithTx(
 /**
  * Allocate components (increment allocatedQuantity)
  * Story 4.5.3 ISSUE 3: Pre-allocate on strap creation
+ * Story 6.6.2: Updated for SQLite compatibility using Prisma query
  */
 export async function allocateComponents(
   components: { componentId: string; quantity: number }[],
   tx: Prisma.TransactionClient
 ): Promise<void> {
   for (const { componentId, quantity } of components) {
-    await tx.$executeRaw`
-      UPDATE components
-      SET allocated_quantity = allocated_quantity + ${quantity}
-      WHERE id = ${componentId}
-    `;
+    const component = await (tx as any).component.findUnique({
+      where: { id: componentId },
+      select: { allocatedQuantity: true },
+    });
+
+    if (component) {
+      await (tx as any).component.update({
+        where: { id: componentId },
+        data: {
+          allocatedQuantity: Number(component.allocatedQuantity) + quantity,
+        },
+      });
+    }
   }
 }
 
 /**
  * Deallocate components (decrement allocatedQuantity)
  * Story 4.5.3 ISSUE 3: Deallocate on component consumption or strap cancellation
+ * Story 6.6.2: Updated for SQLite compatibility using Prisma query
  */
 export async function deallocateComponents(
   components: { componentId: string; quantity: number }[],
   tx: Prisma.TransactionClient
 ): Promise<void> {
   for (const { componentId, quantity } of components) {
-    await tx.$executeRaw`
-      UPDATE components
-      SET allocated_quantity = GREATEST(0, allocated_quantity - ${quantity})
-      WHERE id = ${componentId}
-    `;
+    const component = await (tx as any).component.findUnique({
+      where: { id: componentId },
+      select: { allocatedQuantity: true },
+    });
+
+    if (component) {
+      const newAllocated = Math.max(0, Number(component.allocatedQuantity) - quantity);
+      await (tx as any).component.update({
+        where: { id: componentId },
+        data: {
+          allocatedQuantity: newAllocated,
+        },
+      });
+    }
   }
 }
 

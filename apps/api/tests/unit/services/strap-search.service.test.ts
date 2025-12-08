@@ -225,23 +225,29 @@ describe('StrapSearchService', () => {
   });
 
   describe('searchStrapsOptimized', () => {
-    it('should execute raw SQL queries for better performance', async () => {
-      mockPrisma.$queryRawUnsafe.mockResolvedValueOnce([{ total: BigInt(2) }]);
-      mockPrisma.$queryRawUnsafe.mockResolvedValueOnce([
-        {
-          uid: 'STR-2024-001',
-          status: 'InProgress',
-          current_step_index: 1,
-          components: [{ componentId: 'comp-1', quantity: 1 }],
-          size: 'M',
-          created_at: new Date('2024-01-01'),
-          completed_at: null,
-          workflow_snapshot: { name: 'Test', productLine: 'Respiration', steps: [] },
-          workflow_name: 'Test',
-          product_line: 'Respiration',
-          pcb_serial_number: 'ABC123',
-        },
-      ]);
+    const mockWorkflowSnapshot = {
+      name: 'Test Workflow',
+      productLine: 'Respiration',
+      steps: [{ name: 'Step 1' }],
+    };
+
+    const mockStraps = [
+      {
+        uid: 'STR-2024-001',
+        status: StrapStatus.InProgress,
+        currentStepIndex: 1,
+        components: [{ componentId: 'comp-1', quantity: 1 }],
+        size: 'M',
+        createdAt: new Date('2024-01-01'),
+        completedAt: null,
+        workflowSnapshot: mockWorkflowSnapshot,
+        workflow: { name: 'Test', productLine: 'Respiration' },
+        currentPCB: { serialNumber: 'ABC123' },
+      },
+    ];
+
+    it('should use Prisma queries with application-level filtering (SQLite compatible)', async () => {
+      mockPrisma.strap.findMany.mockResolvedValue(mockStraps);
       mockPrisma.component.findMany.mockResolvedValue([
         { id: 'comp-1', name: 'Component 1', sku: 'COMP-001' },
       ]);
@@ -249,12 +255,11 @@ describe('StrapSearchService', () => {
       const result = await strapSearchService.searchStrapsOptimized([], [], 50, 0);
 
       expect(result.data).toHaveLength(1);
-      expect(mockPrisma.$queryRawUnsafe).toHaveBeenCalledTimes(2);
+      expect(mockPrisma.strap.findMany).toHaveBeenCalled();
     });
 
-    it('should filter by status using SQL', async () => {
-      mockPrisma.$queryRawUnsafe.mockResolvedValueOnce([{ total: BigInt(1) }]);
-      mockPrisma.$queryRawUnsafe.mockResolvedValueOnce([]);
+    it('should filter by status using Prisma where clause', async () => {
+      mockPrisma.strap.findMany.mockResolvedValue([]);
       mockPrisma.component.findMany.mockResolvedValue([]);
 
       await strapSearchService.searchStrapsOptimized(
@@ -264,36 +269,40 @@ describe('StrapSearchService', () => {
         0
       );
 
-      // Verify the first query (count) contains status filter
-      expect(mockPrisma.$queryRawUnsafe).toHaveBeenNthCalledWith(
-        1,
-        expect.stringContaining('status::text IN'),
-        'Complete'
+      // Verify Prisma was called with status filter
+      expect(mockPrisma.strap.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: { in: [StrapStatus.Complete] },
+          }),
+        })
       );
     });
 
-    it('should filter by components using JSONB containment', async () => {
+    it('should filter by components using application-level filtering', async () => {
+      const strapsWithComponents = [
+        { ...mockStraps[0], components: [{ componentId: 'comp-1', quantity: 1 }] },
+        { ...mockStraps[0], uid: 'STR-2024-002', components: [{ componentId: 'comp-2', quantity: 1 }] },
+      ];
       mockPrisma.component.count.mockResolvedValue(1);
-      mockPrisma.$queryRawUnsafe.mockResolvedValueOnce([{ total: BigInt(0) }]);
-      mockPrisma.$queryRawUnsafe.mockResolvedValueOnce([]);
-      mockPrisma.component.findMany.mockResolvedValue([]);
+      mockPrisma.strap.findMany.mockResolvedValue(strapsWithComponents);
+      mockPrisma.component.findMany.mockResolvedValue([
+        { id: 'comp-1', name: 'Component 1', sku: 'COMP-001' },
+      ]);
 
-      await strapSearchService.searchStrapsOptimized(
+      const result = await strapSearchService.searchStrapsOptimized(
         ['comp-1'],
         [],
         50,
         0
       );
 
-      // Verify the query uses JSONB containment operator
-      expect(mockPrisma.$queryRawUnsafe).toHaveBeenNthCalledWith(
-        1,
-        expect.stringContaining('@>'),
-        expect.stringContaining('componentId')
-      );
+      // Should filter to only straps containing comp-1
+      expect(result.data.length).toBe(1);
+      expect(result.data[0].uid).toBe('STR-2024-001');
     });
 
-    it('should validate component IDs before raw query', async () => {
+    it('should validate component IDs before searching', async () => {
       mockPrisma.component.count.mockResolvedValue(0);
 
       await expect(

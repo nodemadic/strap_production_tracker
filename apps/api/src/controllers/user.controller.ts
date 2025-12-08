@@ -24,9 +24,8 @@ export async function getUserPreferencesHandler(
     const userId = req.params.id;
 
     // Authorization: Users can only access their own preferences
-    // @ts-ignore - User attached by auth middleware
-    const requestingUserId = req.user?.userId;
-    // @ts-ignore
+    // Use id from auth middleware (Cognito sub or mock user id)
+    const requestingUserId = req.user?.id;
     const requestingUserRole = req.user?.role;
 
     // Allow user to access own preferences, or Admin to access any
@@ -56,9 +55,8 @@ export async function updateUserPreferencesHandler(
     const userId = req.params.id;
 
     // Authorization: Users can only update their own preferences
-    // @ts-ignore - User attached by auth middleware
-    const requestingUserId = req.user?.userId;
-    // @ts-ignore
+    // Use id from auth middleware (Cognito sub or mock user id)
+    const requestingUserId = req.user?.id;
     const requestingUserRole = req.user?.role;
 
     // Allow user to update own preferences, or Admin to update any

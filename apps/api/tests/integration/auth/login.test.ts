@@ -1,12 +1,12 @@
 /**
  * Integration Tests for Authentication Endpoints
  * Story 1.3: Modular Authentication System with RBAC
+ * Story 6.6.5: Removed Redis references (tokens are JWT-based now)
  */
 
 import request from 'supertest';
 import bcrypt from 'bcrypt';
 import app from '../../../src/index';
-import { redisClient } from '../../../src/utils/redis';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
 

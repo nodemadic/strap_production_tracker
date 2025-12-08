@@ -49,8 +49,9 @@ export async function createRule(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user?.id;
-    const rule = await compatibilityService.createRule(validationResult.data, userId);
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
+    const rule = await compatibilityService.createRule(validationResult.data, username);
 
     logger.info(
       `Compatibility rule created: ID=${rule.id}, ComponentA=${rule.componentAId}, ComponentB=${rule.componentBId}, Compatible=${rule.isCompatible}`
@@ -79,8 +80,9 @@ export async function bulkCreateRules(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user?.id;
-    const result = await compatibilityService.bulkCreateRules(validationResult.data, userId);
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
+    const result = await compatibilityService.bulkCreateRules(validationResult.data, username);
 
     logger.info(
       `Bulk compatibility rules created: Count=${result.createdCount}, Category=${validationResult.data.categoryFilter.category}, Compatible=${validationResult.data.isCompatible}`
@@ -312,8 +314,9 @@ export async function importRules(
       throw new ValidationError(validationResult.error.errors[0].message);
     }
 
-    const userId = req.user?.id;
-    const result = await compatibilityService.importRules(validationResult.data, userId);
+    // Use username for audit field (not userId) - supports both Cognito and Mock auth
+    const username = req.user?.username || req.user?.email;
+    const result = await compatibilityService.importRules(validationResult.data, username);
 
     if (result.success) {
       logger.info(

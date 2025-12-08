@@ -376,13 +376,6 @@ export async function getFinishedInventory(filters?: {
               workflow: true,
             },
           },
-          qualityVerifier: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
         },
         orderBy: {
           completedAt: 'desc',

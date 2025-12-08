@@ -216,6 +216,7 @@ const formulaService = new FormulaEvaluationService();
 /**
  * Helper function to consume a single component
  * Used by both required and conditional component consumption
+ * Story 6.6.2: Updated for SQLite compatibility (no SELECT FOR UPDATE)
  */
 async function consumeSingleComponent(
   componentId: string,
@@ -225,30 +226,23 @@ async function consumeSingleComponent(
   userId?: string,
   isConditional: boolean = false
 ): Promise<void> {
-  // Use SELECT FOR UPDATE to lock the row
-  const result = await tx.$queryRaw<{ id: string; current_stock: bigint; allocated_quantity: bigint }[]>`
-    SELECT id, current_stock, allocated_quantity
-    FROM components
-    WHERE id = ${componentId}
-    FOR UPDATE
-  `;
+  // SQLite uses database-level locking within transactions
+  // Find component using Prisma query (transaction provides isolation)
+  const component = await tx.component.findUnique({
+    where: { id: componentId },
+    select: { id: true, currentStock: true, allocatedQuantity: true, name: true },
+  });
 
-  const component = result[0];
   if (!component) {
     throw new AppError(`Component ${componentId} not found`, 404);
   }
 
-  const currentStock = Number(component.current_stock);
-  const allocatedQuantity = Number(component.allocated_quantity);
+  const currentStock = Number(component.currentStock);
+  const allocatedQuantity = Number(component.allocatedQuantity);
 
   if (currentStock < quantity) {
-    // Get component name for better error message
-    const comp = await tx.component.findUnique({
-      where: { id: componentId },
-      select: { name: true },
-    });
     throw new AppError(
-      `Cannot complete step: Insufficient inventory for component ${comp?.name || componentId}. Required: ${quantity}, Available: ${currentStock}`,
+      `Cannot complete step: Insufficient inventory for component ${component.name || componentId}. Required: ${quantity}, Available: ${currentStock}`,
       422
     );
   }

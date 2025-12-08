@@ -264,13 +264,6 @@ export async function getSignedOutStraps(
       prisma.finishedStrap.findMany({
         where: whereClause,
         include: {
-          signedOutByUser: {
-            select: {
-              id: true,
-              name: true,
-              email: true,
-            },
-          },
           strap: {
             select: {
               uid: true,
@@ -304,13 +297,18 @@ export async function getSignedOutStraps(
     ]);
 
     // Transform to response format
+    // Note: User relation removed in schema update - using stored userId
     const transformedItems: SignedOutStrapListItem[] = items.map((item) => ({
       strapUid: item.strapUid,
       signedOutBy: item.signedOutBy!,
       signedOutAt: item.signedOutAt!.toISOString(),
       signOutReason: item.signOutReason!,
       expectedReturnDate: item.expectedReturnDate?.toISOString(),
-      borrower: item.signedOutByUser!,
+      borrower: {
+        id: item.signedOutBy!,
+        name: item.signedOutBy!, // User relation removed - using userId
+        email: '',
+      },
       strap: {
         uid: item.strap.uid,
         serialNumber: item.strap.pcb?.serialNumber,
@@ -354,18 +352,10 @@ export async function getSignOutHistory(
       throw new AppError(`Strap with UID ${strapUid} not found`, 404, 'STRAP_NOT_FOUND');
     }
 
-    // Fetch sign-out logs with user details
+    // Fetch sign-out logs
+    // Note: User relation removed in schema update
     const logs = await prisma.strapSignOutLog.findMany({
       where: { strapUid },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
-        },
-      },
       orderBy: {
         performedAt: 'asc', // Chronological order
       },

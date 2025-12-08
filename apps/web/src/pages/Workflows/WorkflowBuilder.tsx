@@ -7,6 +7,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Box,
   Container,
@@ -55,6 +56,7 @@ import { ProductLine, WorkflowStatus } from '@shared/types/workflow';
 export const WorkflowBuilder: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const {
     currentWorkflow,
@@ -203,8 +205,21 @@ export const WorkflowBuilder: React.FC = () => {
           sizeConfiguration,
         });
 
-        // Navigate to the edit page with the new ID
-        navigate(`/workflows/${created.id}/edit`);
+        // Invalidate workflow list cache immediately and refetch after CQRS write completes
+        queryClient.invalidateQueries({ queryKey: ['workflows'] });
+        setTimeout(() => {
+          queryClient.refetchQueries({ queryKey: ['workflows'] });
+        }, 1500);
+
+        // In CQRS mode (202 Accepted), created.id may be the requestId, not the workflow ID
+        // Navigate to workflows list - the new workflow will appear after async processing
+        if (created.id && created.id !== '' && !created.status) {
+          // Synchronous response - navigate to edit page
+          navigate(`/workflows/${created.id}/edit`);
+        } else {
+          // CQRS async response - navigate to list page
+          navigate('/workflows');
+        }
         alert('Workflow created successfully');
       } else {
         // Update existing workflow
@@ -214,6 +229,13 @@ export const WorkflowBuilder: React.FC = () => {
           steps: stepsForSave,
           sizeConfiguration,
         });
+
+        // Invalidate workflow caches and refetch after CQRS write completes
+        queryClient.invalidateQueries({ queryKey: ['workflows'] });
+        setTimeout(() => {
+          queryClient.refetchQueries({ queryKey: ['workflows'] });
+        }, 1500);
+
         useWorkflowStore.getState().markSaved();
         alert('Workflow saved successfully');
       }
