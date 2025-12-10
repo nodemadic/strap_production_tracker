@@ -23,7 +23,7 @@ export interface KanbanData {
 
 // Kanban Filter Interface (AC #6)
 export interface KanbanFilters {
-  productLine?: 'Respiration' | 'Blast' | 'Internal';
+  productLine?: string; // Data-driven from ProductLine entities
   dateRange?: {
     start: Date;
     end: Date;
@@ -31,7 +31,7 @@ export interface KanbanFilters {
   assignedTo?: string; // userId
   status?: StrapStatus[];
   priority?: StrapPriority[];
-  size?: string; // Size filter for straps (S, M, L, or null for all)
+  size?: string; // Size filter for straps - data-driven from ProductLine.availableSizes
 }
 
 // Move Strap Request DTO (AC #3)

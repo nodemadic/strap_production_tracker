@@ -5,10 +5,8 @@ import {
   Typography,
   LinearProgress,
   Box,
-  IconButton,
   Chip,
 } from '@mui/material';
-import EditIcon from '@mui/icons-material/Edit';
 import { StandingInventory, TrackingMode } from '@strap-tracker/shared/types';
 import { useAuthStore } from '@/stores/authStore';
 import InventoryAdjustmentModal from './InventoryAdjustmentModal';
@@ -79,8 +77,10 @@ const StandingInventoryCard: React.FC<StandingInventoryCardProps> = ({
     return 'One Size';
   };
 
-  const handleEditClick = () => {
-    setModalOpen(true);
+  const handleCardClick = () => {
+    if (canEdit) {
+      setModalOpen(true);
+    }
   };
 
   const handleModalClose = () => {
@@ -98,23 +98,21 @@ const StandingInventoryCard: React.FC<StandingInventoryCardProps> = ({
   if (compact) {
     return (
       <>
-        <Card sx={{ height: '100%', position: 'relative' }}>
+        <Card
+          sx={{
+            height: '100%',
+            position: 'relative',
+            cursor: canEdit ? 'pointer' : 'default',
+            '&:hover': canEdit ? { boxShadow: 3 } : {},
+          }}
+          onClick={handleCardClick}
+        >
           <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
-            {/* Size label and edit button */}
-            <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
+            {/* Size label */}
+            <Box display="flex" justifyContent="center" alignItems="center" mb={0.5}>
               <Typography variant="caption" sx={{ fontWeight: 500, fontSize: '0.7rem' }}>
                 {getDisplayLabel()}
               </Typography>
-              {canEdit && (
-                <IconButton
-                  size="small"
-                  onClick={handleEditClick}
-                  aria-label="Edit inventory"
-                  sx={{ p: 0, ml: 0.5 }}
-                >
-                  <EditIcon sx={{ fontSize: 14 }} />
-                </IconButton>
-              )}
             </Box>
 
             {/* Current/Target count display */}
@@ -160,7 +158,15 @@ const StandingInventoryCard: React.FC<StandingInventoryCardProps> = ({
   // Original full-size card
   return (
     <>
-      <Card sx={{ minWidth: 200, position: 'relative' }}>
+      <Card
+        sx={{
+          minWidth: 200,
+          position: 'relative',
+          cursor: canEdit ? 'pointer' : 'default',
+          '&:hover': canEdit ? { boxShadow: 3 } : {},
+        }}
+        onClick={handleCardClick}
+      >
         <CardContent>
           {/* Product line and size/total label */}
           <Box display="flex" justifyContent="space-between" alignItems="flex-start" mb={2}>
@@ -175,18 +181,6 @@ const StandingInventoryCard: React.FC<StandingInventoryCardProps> = ({
                 variant="outlined"
               />
             </Box>
-
-            {/* Edit button - only visible for Engineer/Admin roles (AC #8, #9) */}
-            {canEdit && (
-              <IconButton
-                size="small"
-                onClick={handleEditClick}
-                aria-label="Edit inventory"
-                sx={{ ml: 1 }}
-              >
-                <EditIcon fontSize="small" />
-              </IconButton>
-            )}
           </Box>
 
           {/* Current/Target count display (AC #4) */}

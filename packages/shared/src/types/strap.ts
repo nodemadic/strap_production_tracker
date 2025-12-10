@@ -70,6 +70,9 @@ export interface Strap {
   stepHistory: StepHistoryEntry[]; // State machine history (AC #4)
   scrapReason: string | null;
   size: StrapSize | null; // Story 4.5.3: Prototype size (S, M, L, N/A)
+  // Denormalized status flags for efficient querying
+  isAllocated: boolean; // True when allocated to an order
+  isSignedOut: boolean; // True when signed out to engineer
   startedAt: Date;
   completedAt: Date | null;
   scrappedAt: Date | null;

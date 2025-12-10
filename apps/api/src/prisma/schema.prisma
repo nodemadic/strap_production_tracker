@@ -286,6 +286,10 @@ model Strap {
   // Story 4.5.3: Prototype Size System
   size String? // "S", "M", "L", "N/A" - nullable for backward compatibility
 
+  // Denormalized status flags for efficient querying (derived from relationships)
+  isAllocated Boolean @default(false) @map("is_allocated") // True when allocated to an order
+  isSignedOut Boolean @default(false) @map("is_signed_out") // True when signed out to engineer
+
   // Timestamps
   startedAt   DateTime? @map("started_at")
   completedAt DateTime? @map("completed_at")

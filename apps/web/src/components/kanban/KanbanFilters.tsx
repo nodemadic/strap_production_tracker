@@ -3,9 +3,10 @@
  * Story 5.6: Kanban Enhancements - AC #1 (Color Consistency)
  *
  * Updated to use centralized status colors for filter chips.
+ * Uses enums from shared types to avoid hardcoded values.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Box,
   FormControl,
@@ -19,9 +20,31 @@ import {
 } from '@mui/material';
 import FilterListIcon from '@mui/icons-material/FilterList';
 import ClearIcon from '@mui/icons-material/Clear';
-import type { KanbanFilters as KanbanFiltersType, StrapStatus, StrapPriority } from '@strap-tracker/shared/types';
+import type { KanbanFilters as KanbanFiltersType } from '@strap-tracker/shared/types';
+import { StrapStatus, StrapPriority } from '@strap-tracker/shared/types';
 import { getStatusChipColor, getPriorityChipColor } from '../../utils/statusColors';
 import { useProductLines } from '../../hooks/useProductLines';
+
+// Kanban-relevant statuses (excludes Scrapped and Shipped which are terminal states)
+const KANBAN_STATUSES = [
+  StrapStatus.Queued,
+  StrapStatus.InProgress,
+  StrapStatus.Blocked,
+  StrapStatus.Testing,
+  StrapStatus.Complete,
+] as const;
+
+// All priority values from enum
+const PRIORITY_VALUES = Object.values(StrapPriority);
+
+// Human-readable labels for status values
+const STATUS_LABELS: Record<string, string> = {
+  [StrapStatus.Queued]: 'Queued',
+  [StrapStatus.InProgress]: 'In Progress',
+  [StrapStatus.Blocked]: 'Blocked',
+  [StrapStatus.Testing]: 'Testing',
+  [StrapStatus.Complete]: 'Complete',
+};
 
 interface KanbanFiltersProps {
   filters: KanbanFiltersType;
@@ -38,10 +61,26 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
   const { data: productLinesData } = useProductLines({ isActive: true });
   const productLines = productLinesData?.data || [];
 
+  // Get available sizes based on selected product line, or aggregate all sizes if none selected
+  const availableSizes = useMemo(() => {
+    if (filters.productLine) {
+      const selectedProductLine = productLines.find(pl => pl.name === filters.productLine);
+      return selectedProductLine?.availableSizes || [];
+    }
+    // When no product line is selected, aggregate all unique sizes from all product lines
+    const allSizes = new Set<string>();
+    productLines.forEach(pl => {
+      pl.availableSizes?.forEach(size => allSizes.add(size));
+    });
+    return Array.from(allSizes).sort();
+  }, [filters.productLine, productLines]);
+
   const handleProductLineChange = (event: SelectChangeEvent) => {
     const value = event.target.value;
     onFiltersChange({
-      productLine: (value || undefined) as 'Respiration' | 'Blast' | 'Internal' | undefined,
+      productLine: value || undefined,
+      // Clear size filter if the new product line doesn't support the currently selected size
+      size: undefined, // Reset size when product line changes
     });
   };
 
@@ -110,7 +149,7 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
                 {selected.map((value) => (
                   <Chip
                     key={value}
-                    label={value}
+                    label={STATUS_LABELS[value] || value}
                     size="small"
                     color={getStatusChipColor(value as StrapStatus)}
                   />
@@ -118,11 +157,11 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
               </Box>
             )}
           >
-            <MenuItem value="Queued">Queued</MenuItem>
-            <MenuItem value="InProgress">In Progress</MenuItem>
-            <MenuItem value="Blocked">Blocked</MenuItem>
-            <MenuItem value="Testing">Testing</MenuItem>
-            <MenuItem value="Complete">Complete</MenuItem>
+            {KANBAN_STATUSES.map((status) => (
+              <MenuItem key={status} value={status}>
+                {STATUS_LABELS[status] || status}
+              </MenuItem>
+            ))}
           </Select>
         </FormControl>
 
@@ -146,9 +185,11 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
               </Box>
             )}
           >
-            <MenuItem value="Normal">Normal</MenuItem>
-            <MenuItem value="High">High</MenuItem>
-            <MenuItem value="Urgent">Urgent</MenuItem>
+            {PRIORITY_VALUES.map((priority) => (
+              <MenuItem key={priority} value={priority}>
+                {priority}
+              </MenuItem>
+            ))}
           </Select>
         </FormControl>
 
@@ -158,11 +199,14 @@ export const KanbanFilters: React.FC<KanbanFiltersProps> = ({
             value={filters.size || ''}
             label="Size"
             onChange={handleSizeChange}
+            disabled={availableSizes.length === 0}
           >
             <MenuItem value="">All Sizes</MenuItem>
-            <MenuItem value="S">S</MenuItem>
-            <MenuItem value="M">M</MenuItem>
-            <MenuItem value="L">L</MenuItem>
+            {availableSizes.map((size) => (
+              <MenuItem key={size} value={size}>
+                {size}
+              </MenuItem>
+            ))}
           </Select>
         </FormControl>
 

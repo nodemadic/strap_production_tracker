@@ -11,7 +11,7 @@
  * - 28 components across all categories (enclosures, PCBs, fibers, materials)
  * - 3 workflows (Respiration, Blast, Internal Concept) - all Published
  * - 65 PCBs with various statuses (Available, Flashed, InUse, Failed, Quarantined)
- * - 45+ straps across all stages (4 InProgress on Kanban, plus Blocked, Testing, Complete, Scrapped, Shipped)
+ * - 42+ straps across all stages (3 InProgress, 3 Blocked, plus Testing, Complete, Scrapped, Shipped)
  * - Finished strap records for completed straps
  * - 7 orders in all statuses (Draft, Confirmed, PartiallyAllocated, ReadyToShip, Shipped, Delivered, Cancelled)
  * - Standing inventory items with target/current counts
@@ -992,13 +992,13 @@ async function seedStraps() {
   };
 
   // ============================================================================
-  // RESPIRATION STRAPS (31 total across all stages - 4 InProgress on Kanban)
+  // RESPIRATION STRAPS (28 total across all stages - 3 InProgress, 3 Blocked)
   // ============================================================================
 
   const totalSteps = (respirationWorkflow.steps as any[]).length; // 8 steps
 
   // InProgress straps at step 0 (2 straps - just started)
-  // Note: Limited to 4 total InProgress straps for cleaner Kanban board demo
+  // Note: Limited to 3 total InProgress straps for cleaner Kanban board demo
   const sizes = ['S', 'M', 'L'];
   for (let i = 0; i < 2; i++) {
     const size = sizes[i % 3];
@@ -1022,10 +1022,9 @@ async function seedStraps() {
     });
   }
 
-  // InProgress straps at various steps (2 straps - limited for cleaner Kanban board)
+  // InProgress straps at various steps (1 strap - limited for cleaner Kanban board)
   const inProgressConfigs = [
-    { step: 3, size: 'M', priority: StrapPriority.High, note: 'Over mold application' },
-    { step: 6, size: 'L', priority: StrapPriority.Normal, note: 'PCB integration step', assignPCB: true },
+    { step: 3, size: 'M', priority: StrapPriority.High, note: 'Over mold application', assignPCB: true },
   ];
 
   for (let i = 0; i < inProgressConfigs.length; i++) {
@@ -1053,12 +1052,10 @@ async function seedStraps() {
     });
   }
 
-  // Blocked straps (5 straps)
+  // Blocked straps (3 straps)
   const blockedConfigs = [
     { step: 2, size: 'M', reason: 'Waiting for Elastosil FX10 restock - low inventory' },
-    { step: 3, size: 'L', reason: 'Quality hold - mold inspection required' },
     { step: 4, size: 'S', reason: 'Enclosure shortage - awaiting delivery' },
-    { step: 5, size: 'M', reason: 'Equipment maintenance - bridge mold station' },
     { step: 6, size: 'L', reason: 'No available PCBs in inventory', assignPCB: false },
   ];
 

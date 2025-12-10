@@ -122,7 +122,7 @@ export async function batchQueueStrapsHandler(
       throw new AppError('User not authenticated', 401);
     }
 
-    const { workflowId, quantity, priority, notes } = req.body;
+    const { workflowId, quantity, priority, notes, size } = req.body;
 
     if (!workflowId) {
       throw new AppError('workflowId is required', 400);
@@ -133,7 +133,7 @@ export async function batchQueueStrapsHandler(
     }
 
     const result = await batchQueueStraps(
-      { workflowId, quantity, priority, notes },
+      { workflowId, quantity, priority, notes, size },
       userId
     );
 

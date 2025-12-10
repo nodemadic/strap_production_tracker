@@ -105,6 +105,12 @@ export async function signOutStrap(
         },
       });
 
+      // Update denormalized flag on Strap for efficient querying
+      await tx.strap.update({
+        where: { uid },
+        data: { isSignedOut: true },
+      });
+
       // Create sign-out log entry
       await tx.strapSignOutLog.create({
         data: {
@@ -191,6 +197,12 @@ export async function signInStrap(
           signOutReason: null,
           expectedReturnDate: null,
         },
+      });
+
+      // Update denormalized flag on Strap for efficient querying
+      await tx.strap.update({
+        where: { uid },
+        data: { isSignedOut: false },
       });
 
       // Create sign-in log entry

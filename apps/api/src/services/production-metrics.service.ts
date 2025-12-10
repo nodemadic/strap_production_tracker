@@ -187,6 +187,7 @@ export async function getCompletedInventory(
           finishedStrap: true, // Include finished strap data if available
           pcb: true, // Include primary PCB data
           currentPCB: true, // Include currently assigned PCB
+          order: true, // Include order for allocation info
         },
         orderBy: {
           updatedAt: 'desc',
@@ -216,6 +217,10 @@ export async function getCompletedInventory(
         hasWorkflowVersion: 'workflowVersion' in strap,
       });
 
+      // Get order customer info if allocated
+      const orderCustomer = strap.order?.customer as any;
+      const customerName = orderCustomer?.name || orderCustomer?.company || null;
+
       return {
         uid: strap.uid,
         productType: strap.workflow.productLine,
@@ -226,6 +231,10 @@ export async function getCompletedInventory(
         workflowName: strap.workflow.name,
         workflowVersion: strap.workflowVersion || strap.workflow?.version || 1, // Use strap's workflowVersion, fallback to workflow version or default to 1
         pcbSerialNumbers: pcbSerialNumbers.length > 0 ? pcbSerialNumbers : undefined,
+        // Allocation tracking fields
+        isAllocated: strap.isAllocated || false,
+        allocatedToOrder: strap.order?.orderNumber || null,
+        allocatedToCustomer: customerName,
         // Sign-out tracking fields (signedOutBy stores username for display)
         isSignedOut: strap.finishedStrap?.isSignedOut || false,
         signedOutBy: strap.finishedStrap?.signedOutBy || null,

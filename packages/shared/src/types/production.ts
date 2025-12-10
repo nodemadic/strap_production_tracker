@@ -39,6 +39,10 @@ export interface CompletedInventoryItem {
   workflowName: string;
   workflowVersion: number; // Version of the workflow used
   pcbSerialNumbers?: string[]; // PCB serial numbers assigned to the strap
+  // Allocation tracking fields
+  isAllocated?: boolean;
+  allocatedToOrder?: string | null; // Order number if allocated
+  allocatedToCustomer?: string | null; // Customer name if allocated
   // Story 5.7: Sign-out tracking fields
   isSignedOut?: boolean;
   signedOutBy?: string | null; // Username of borrower (not userId)

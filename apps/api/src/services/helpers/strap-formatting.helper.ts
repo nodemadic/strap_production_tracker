@@ -26,6 +26,8 @@ export function formatStrapResponse(strap: any): Strap {
     stepHistory: (strap.stepHistory || []) as any,
     scrapReason: strap.scrapReason,
     size: strap.size as any, // Story 4.5.3: Prototype size
+    isAllocated: strap.isAllocated ?? false, // Denormalized allocation flag
+    isSignedOut: strap.isSignedOut ?? false, // Denormalized sign-out flag
     startedAt: strap.startedAt!,
     completedAt: strap.completedAt,
     scrappedAt: strap.scrappedAt,

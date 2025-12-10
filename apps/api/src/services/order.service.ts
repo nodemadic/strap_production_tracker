@@ -492,6 +492,21 @@ export class OrderService {
    * 3. Available finished straps (completed but not allocated)
    * 4. Shortfall = requested - allocated - available
    */
+  /**
+   * Create a composite key for productType + size grouping
+   */
+  private getDemandKey(productType: string, size: string | null): string {
+    return `${productType}::${size || 'ANY'}`;
+  }
+
+  /**
+   * Parse a composite demand key back to productType and size
+   */
+  private parseDemandKey(key: string): { productType: string; size: string | null } {
+    const [productType, sizeStr] = key.split('::');
+    return { productType, size: sizeStr === 'ANY' ? null : sizeStr };
+  }
+
   async getUnmetDemand(): Promise<UnmetOrderDemand> {
     // Get all orders that need fulfillment (Draft excluded as not committed)
     const pendingOrders = await this.prisma.order.findMany({
@@ -501,62 +516,91 @@ export class OrderService {
         },
       },
       select: {
+        id: true,
         items: true,
         allocatedStraps: true,
       },
     });
 
-    // Aggregate demand by product type (workflow)
+    // Aggregate demand by product type AND size
     const demandMap = new Map<string, { requested: number; allocated: number }>();
+
+    // Track allocated straps per order to properly count allocations by size
+    const orderAllocatedStraps = new Map<string, string[]>();
+    for (const order of pendingOrders) {
+      orderAllocatedStraps.set(order.id, (order.allocatedStraps as string[] || []));
+    }
+
+    // Get all allocated strap details to know their sizes
+    const allAllocatedUids = Array.from(orderAllocatedStraps.values()).flat();
+    const allocatedStrapDetails = allAllocatedUids.length > 0
+      ? await this.prisma.strap.findMany({
+          where: { uid: { in: allAllocatedUids } },
+          select: { uid: true, size: true, workflowSnapshot: true },
+        })
+      : [];
+
+    const strapDetailMap = new Map(allocatedStrapDetails.map(s => [s.uid, s]));
 
     for (const order of pendingOrders) {
       const items = order.items as unknown as OrderItem[];
-      const allocatedCount = (order.allocatedStraps as string[] || []).length;
+      const allocatedUids = orderAllocatedStraps.get(order.id) || [];
 
-      // For simplicity, distribute allocated straps proportionally
-      // In real implementation, we'd track allocation per item
-      let remainingAllocated = allocatedCount;
+      // Count allocated straps by productType + size
+      const allocatedByKey = new Map<string, number>();
+      for (const uid of allocatedUids) {
+        const strapDetail = strapDetailMap.get(uid);
+        if (strapDetail) {
+          const snapshot = strapDetail.workflowSnapshot as any;
+          const productLine = snapshot?.productLine || 'Unknown';
+          const key = this.getDemandKey(productLine, strapDetail.size);
+          allocatedByKey.set(key, (allocatedByKey.get(key) || 0) + 1);
+        }
+      }
 
       for (const item of items) {
-        const current = demandMap.get(item.productType) || { requested: 0, allocated: 0 };
+        // Get size from specifications if present
+        const itemSize = item.specifications?.size || null;
+        const key = this.getDemandKey(item.productType, itemSize);
+
+        const current = demandMap.get(key) || { requested: 0, allocated: 0 };
         current.requested += item.quantity;
 
-        // Simple allocation distribution - allocate to first item first
-        const allocatedToItem = Math.min(remainingAllocated, item.quantity);
-        current.allocated += allocatedToItem;
-        remainingAllocated -= allocatedToItem;
+        // Add allocated count for this specific productType + size
+        const allocatedForKey = allocatedByKey.get(key) || 0;
+        current.allocated += allocatedForKey;
+        // Remove from map to avoid double counting across items
+        allocatedByKey.delete(key);
 
-        demandMap.set(item.productType, current);
+        demandMap.set(key, current);
       }
     }
 
-    // Get available finished straps by workflow (productLine)
-    const availableByWorkflow = await this.prisma.finishedStrap.groupBy({
-      by: ['strapUid'],
-      where: {
-        isAvailableForOrders: true,
-        strap: {
-          orderId: null, // Not allocated to any order
-        },
-      },
-    });
-
-    // Get workflow info for available straps
+    // Get available finished straps (excluding signed-out and allocated)
     const availableStraps = await this.prisma.strap.findMany({
       where: {
-        uid: { in: availableByWorkflow.map((s) => s.strapUid) },
+        status: 'Complete',
+        isAllocated: false,    // Not allocated to any order
+        isSignedOut: false,    // Not signed out to engineer
+        finishedStrap: {
+          isAvailableForOrders: true,
+          quarantineReason: null,
+        },
       },
       select: {
         uid: true,
+        size: true,
         workflowSnapshot: true,
       },
     });
 
+    // Count available straps by productLine + size
     const availableMap = new Map<string, number>();
     for (const strap of availableStraps) {
       const snapshot = strap.workflowSnapshot as any;
       const productLine = snapshot?.productLine || 'Unknown';
-      availableMap.set(productLine, (availableMap.get(productLine) || 0) + 1);
+      const key = this.getDemandKey(productLine, strap.size);
+      availableMap.set(key, (availableMap.get(key) || 0) + 1);
     }
 
     // Get active workflows to map to proper names
@@ -581,8 +625,9 @@ export class OrderService {
     const demandByWorkflow: DemandByWorkflow[] = [];
     let totalShortfall = 0;
 
-    for (const [productType, { requested, allocated }] of demandMap) {
-      const available = availableMap.get(productType) || 0;
+    for (const [key, { requested, allocated }] of demandMap) {
+      const { productType, size } = this.parseDemandKey(key);
+      const available = availableMap.get(key) || 0;
       const shortfall = Math.max(0, requested - allocated - available);
       totalShortfall += shortfall;
 
@@ -592,12 +637,19 @@ export class OrderService {
         workflowId: wfInfo?.id || '',
         workflowName: wfInfo?.name || productType,
         productLine: productType,
+        size,
         totalRequested: requested,
         currentlyAllocated: allocated,
         availableFinished: available,
         shortfall,
       });
     }
+
+    // Sort by shortfall descending, then by productLine
+    demandByWorkflow.sort((a, b) => {
+      if (b.shortfall !== a.shortfall) return b.shortfall - a.shortfall;
+      return a.productLine.localeCompare(b.productLine);
+    });
 
     return {
       demandByWorkflow,

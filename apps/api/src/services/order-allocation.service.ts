@@ -299,10 +299,10 @@ export class OrderAllocationService {
 
       // Allocate valid straps
       if (validUids.length > 0) {
-        // Update straps with orderId
+        // Update straps with orderId and set isAllocated flag
         await tx.strap.updateMany({
           where: { uid: { in: validUids } },
-          data: { orderId: orderId },
+          data: { orderId: orderId, isAllocated: true },
         });
 
         // Update order's allocatedStraps array
@@ -424,10 +424,10 @@ export class OrderAllocationService {
           select: { uid: true, workflowSnapshot: true, size: true },
         });
 
-        // Update straps to remove orderId
+        // Update straps to remove orderId and clear isAllocated flag
         await tx.strap.updateMany({
           where: { uid: { in: validUids } },
-          data: { orderId: null },
+          data: { orderId: null, isAllocated: false },
         });
 
         // Update order's allocatedStraps array

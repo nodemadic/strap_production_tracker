@@ -26,6 +26,7 @@ import {
   Warning as WarningIcon,
   CheckCircle as CheckCircleIcon,
   Schedule as ScheduleIcon,
+  AccountTree as WorkflowIcon,
 } from '@mui/icons-material';
 import { useDraggable } from '@dnd-kit/core';
 import type { Strap, WorkflowStep, StrapStatus, StrapPriority } from '@shared/types';
@@ -44,7 +45,7 @@ interface StrapCardProps {
 export const StrapCard: React.FC<StrapCardProps> = ({
   strap,
   workflowStep,
-  productLine,
+  productLine: _productLine,
   isDragOverlay = false,
 }) => {
   const [elapsedTime, setElapsedTime] = useState<string>('');
@@ -134,6 +135,9 @@ export const StrapCard: React.FC<StrapCardProps> = ({
     ? strap.currentStepIndex === strap.workflowSnapshot.steps.length - 1
     : false;
 
+  // Get workflow name from snapshot
+  const workflowName = strap.workflowSnapshot?.name || 'Unknown';
+
   // AC #3: Handle card click to open popup
   const handleCardClick = useCallback((event: React.MouseEvent<HTMLElement>) => {
     // Don't open popup if dragging or if clicking on action menu
@@ -175,7 +179,7 @@ export const StrapCard: React.FC<StrapCardProps> = ({
       >
         <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
           {/* Header - UID, Priority, and Action Menu */}
-          <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
+          <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.25}>
             <Typography
               variant="body2"
               fontWeight="bold"
@@ -205,6 +209,20 @@ export const StrapCard: React.FC<StrapCardProps> = ({
               )}
             </Stack>
           </Box>
+
+          {/* Workflow name */}
+          <Stack direction="row" spacing={0.5} alignItems="center" mb={0.25}>
+            <WorkflowIcon sx={{ fontSize: 10, color: 'text.secondary' }} />
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              noWrap
+              sx={{ fontSize: '0.6rem' }}
+              title={workflowName}
+            >
+              {workflowName}
+            </Typography>
+          </Stack>
 
           {/* Compact info row: Size + Time */}
           <Stack direction="row" spacing={0.5} alignItems="center" mb={0.5}>

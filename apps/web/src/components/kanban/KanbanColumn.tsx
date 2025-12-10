@@ -117,9 +117,6 @@ export const KanbanColumn: React.FC<KanbanColumnProps> = ({
             }}
           />
         </Box>
-        <Typography variant="caption" sx={{ opacity: 0.9, fontSize: '0.65rem' }}>
-          Step {stepIndex + 1} • {step.type}
-        </Typography>
       </Box>
 
       {/* Column Content - Scrollable */}

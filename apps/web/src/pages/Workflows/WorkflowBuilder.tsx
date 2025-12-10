@@ -112,11 +112,12 @@ export const WorkflowBuilder: React.FC = () => {
   useEffect(() => {
     if (id === 'new') {
       // Initialize a new blank workflow synchronously
+      // Note: productLine will be set from selectedProductLine when saving
       const newWorkflow: Workflow = {
         id: '',
         name: 'New Workflow',
         description: '',
-        productLine: ProductLine.Respiration,
+        productLine: '' as ProductLine, // Will be set from selectedProductLine on save
         status: WorkflowStatus.Draft,
         version: 1,
         steps: [],
@@ -209,11 +210,18 @@ export const WorkflowBuilder: React.FC = () => {
 
       // Check if this is a new workflow (no ID or ID is 'new')
       if (!currentWorkflow.id || currentWorkflow.id === '' || id === 'new') {
-        // Create new workflow
+        // Validate product line selection
+        if (!selectedProductLineId || !selectedProductLine) {
+          setError('Please select a product line before saving');
+          setLoading(false);
+          return;
+        }
+
+        // Create new workflow - use selected product line name, not hardcoded value
         const created = await workflowService.createWorkflow({
           name: currentWorkflow.name,
           description: currentWorkflow.description,
-          productLine: currentWorkflow.productLine,
+          productLine: selectedProductLine.name as ProductLine,
           productLineId: selectedProductLineId,
           steps: stepsForSave,
         });

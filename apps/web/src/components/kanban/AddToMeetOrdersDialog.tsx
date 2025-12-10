@@ -1,7 +1,7 @@
 /**
  * Add to Meet Orders Dialog
  * Story 5.6: Kanban Enhancements - AC #9
- * Shows unmet order demand and allows batch queuing of straps
+ * Shows unmet order demand by size and allows batch queuing of straps
  */
 
 import React, { useState, useEffect } from 'react';
@@ -44,6 +44,11 @@ interface AddToMeetOrdersDialogProps {
   onSuccess: (result: BatchQueueStrapsResponse) => void;
 }
 
+interface QueueResultItem {
+  size: string | null;
+  count: number;
+}
+
 export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
   open,
   workflowId,
@@ -55,8 +60,10 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [demand, setDemand] = useState<UnmetOrderDemand | null>(null);
-  const [currentWorkflowDemand, setCurrentWorkflowDemand] = useState<DemandByWorkflow | null>(null);
-  const [queueResult, setQueueResult] = useState<BatchQueueStrapsResponse | null>(null);
+  // Now we track multiple demand entries per workflow (one per size)
+  const [currentWorkflowDemands, setCurrentWorkflowDemands] = useState<DemandByWorkflow[]>([]);
+  const [queueResults, setQueueResults] = useState<QueueResultItem[]>([]);
+  const [totalQueued, setTotalQueued] = useState(0);
 
   useEffect(() => {
     if (open) {
@@ -64,7 +71,8 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
     } else {
       // Reset state when dialog closes
       setError(null);
-      setQueueResult(null);
+      setQueueResults([]);
+      setTotalQueued(0);
     }
   }, [open, workflowId]);
 
@@ -75,11 +83,11 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
       const demandData = await orderService.getUnmetDemand();
       setDemand(demandData);
 
-      // Find demand for current workflow
-      const workflowDemand = demandData.demandByWorkflow.find(
+      // Find ALL demand entries for current workflow (may have multiple sizes)
+      const workflowDemands = demandData.demandByWorkflow.filter(
         d => d.workflowId === workflowId
       );
-      setCurrentWorkflowDemand(workflowDemand || null);
+      setCurrentWorkflowDemands(workflowDemands);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load demand data');
     } finally {
@@ -87,20 +95,38 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
     }
   };
 
-  const handleQueueStraps = async () => {
-    if (!currentWorkflowDemand || currentWorkflowDemand.shortfall <= 0) return;
+  // Calculate total shortfall across all sizes for this workflow
+  const totalShortfall = currentWorkflowDemands.reduce((sum, d) => sum + d.shortfall, 0);
+
+  const handleQueueAllStraps = async () => {
+    if (currentWorkflowDemands.length === 0 || totalShortfall <= 0) return;
 
     setSubmitting(true);
     setError(null);
+    const results: QueueResultItem[] = [];
+    let totalCount = 0;
+
     try {
-      const result = await strapService.batchQueueStraps({
-        workflowId,
-        quantity: currentWorkflowDemand.shortfall,
-        priority: 'Normal',
-        notes: 'Auto-queued to meet order demand',
-      });
-      setQueueResult(result);
-      onSuccess(result);
+      // Queue straps for each size with shortfall
+      for (const demandItem of currentWorkflowDemands) {
+        if (demandItem.shortfall > 0) {
+          const result = await strapService.batchQueueStraps({
+            workflowId,
+            quantity: demandItem.shortfall,
+            priority: 'Normal',
+            notes: `Auto-queued to meet order demand${demandItem.size ? ` (Size: ${demandItem.size})` : ''}`,
+            size: demandItem.size,
+          });
+          results.push({ size: demandItem.size, count: result.queuedCount });
+          totalCount += result.queuedCount;
+
+          // Call onSuccess for each batch to update the kanban
+          onSuccess(result);
+        }
+      }
+
+      setQueueResults(results);
+      setTotalQueued(totalCount);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to queue straps');
     } finally {
@@ -112,6 +138,11 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
     if (!submitting) {
       onClose();
     }
+  };
+
+  const formatSize = (size: string | null) => {
+    if (!size) return 'Any Size';
+    return `Size ${size}`;
   };
 
   return (
@@ -145,16 +176,19 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
           </Box>
         ) : error ? (
           <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>
-        ) : queueResult ? (
+        ) : queueResults.length > 0 ? (
           <Box textAlign="center" py={2}>
             <CheckIcon color="success" sx={{ fontSize: 64, mb: 2 }} />
             <Typography variant="h6" gutterBottom>
-              Successfully Queued {queueResult.queuedCount} Straps
+              Successfully Queued {totalQueued} Straps
             </Typography>
-            <Typography variant="body2" color="text.secondary">
-              {queueResult.strapUids.length} straps have been created and added to the queue
-              for {queueResult.workflowName}
-            </Typography>
+            <Box sx={{ mt: 2 }}>
+              {queueResults.map((r, idx) => (
+                <Typography key={idx} variant="body2" color="text.secondary">
+                  {r.count} × {formatSize(r.size)}
+                </Typography>
+              ))}
+            </Box>
           </Box>
         ) : (
           <>
@@ -162,43 +196,66 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
               Current Workflow: {workflowName}
             </Typography>
 
-            {currentWorkflowDemand ? (
+            {currentWorkflowDemands.length > 0 ? (
               <Box mb={3}>
                 <TableContainer component={Paper} variant="outlined">
                   <Table size="small">
                     <TableHead>
                       <TableRow>
-                        <TableCell>Metric</TableCell>
-                        <TableCell align="right">Count</TableCell>
+                        <TableCell>Size</TableCell>
+                        <TableCell align="right">Requested</TableCell>
+                        <TableCell align="right">Allocated</TableCell>
+                        <TableCell align="right">Available</TableCell>
+                        <TableCell align="right">Shortfall</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      <TableRow>
-                        <TableCell>Total Requested (Orders)</TableCell>
-                        <TableCell align="right">{currentWorkflowDemand.totalRequested}</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell>Currently Allocated</TableCell>
-                        <TableCell align="right">{currentWorkflowDemand.currentlyAllocated}</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell>Available Finished</TableCell>
-                        <TableCell align="right">{currentWorkflowDemand.availableFinished}</TableCell>
-                      </TableRow>
+                      {currentWorkflowDemands.map((d, idx) => (
+                        <TableRow key={idx}>
+                          <TableCell>
+                            <Chip
+                              label={formatSize(d.size)}
+                              size="small"
+                              variant="outlined"
+                            />
+                          </TableCell>
+                          <TableCell align="right">{d.totalRequested}</TableCell>
+                          <TableCell align="right">{d.currentlyAllocated}</TableCell>
+                          <TableCell align="right">{d.availableFinished}</TableCell>
+                          <TableCell align="right">
+                            <Chip
+                              label={d.shortfall}
+                              color={d.shortfall > 0 ? 'warning' : 'success'}
+                              size="small"
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      {/* Total row */}
                       <TableRow sx={{ backgroundColor: 'action.hover' }}>
                         <TableCell>
                           <Box display="flex" alignItems="center" gap={1}>
-                            <Typography fontWeight="bold">Shortfall</Typography>
-                            {currentWorkflowDemand.shortfall > 0 && (
+                            <Typography fontWeight="bold">Total</Typography>
+                            {totalShortfall > 0 && (
                               <WarningIcon color="warning" fontSize="small" />
                             )}
                           </Box>
                         </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 'bold' }}>
+                          {currentWorkflowDemands.reduce((sum, d) => sum + d.totalRequested, 0)}
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 'bold' }}>
+                          {currentWorkflowDemands.reduce((sum, d) => sum + d.currentlyAllocated, 0)}
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 'bold' }}>
+                          {currentWorkflowDemands.reduce((sum, d) => sum + d.availableFinished, 0)}
+                        </TableCell>
                         <TableCell align="right">
                           <Chip
-                            label={currentWorkflowDemand.shortfall}
-                            color={currentWorkflowDemand.shortfall > 0 ? 'warning' : 'success'}
+                            label={totalShortfall}
+                            color={totalShortfall > 0 ? 'warning' : 'success'}
                             size="small"
+                            sx={{ fontWeight: 'bold' }}
                           />
                         </TableCell>
                       </TableRow>
@@ -206,10 +263,10 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
                   </Table>
                 </TableContainer>
 
-                {currentWorkflowDemand.shortfall > 0 ? (
+                {totalShortfall > 0 ? (
                   <Alert severity="info" sx={{ mt: 2 }}>
-                    Clicking "Queue Straps" will create {currentWorkflowDemand.shortfall} new strap(s)
-                    in the first step of the workflow to help meet order demand.
+                    Clicking "Queue All" will create {totalShortfall} new strap(s)
+                    with the correct sizes to meet order demand.
                   </Alert>
                 ) : (
                   <Alert severity="success" sx={{ mt: 2 }}>
@@ -226,7 +283,7 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
             )}
 
             {/* Show other workflows with demand if any */}
-            {demand && demand.demandByWorkflow.length > 1 && (
+            {demand && demand.demandByWorkflow.filter(d => d.workflowId !== workflowId).length > 0 && (
               <Box mt={3}>
                 <Typography variant="subtitle2" gutterBottom>
                   Demand for Other Workflows:
@@ -237,20 +294,24 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
                       <TableRow>
                         <TableCell>Workflow</TableCell>
                         <TableCell>Product Line</TableCell>
+                        <TableCell>Size</TableCell>
                         <TableCell align="right">Shortfall</TableCell>
                       </TableRow>
                     </TableHead>
                     <TableBody>
                       {demand.demandByWorkflow
-                        .filter(d => d.workflowId !== workflowId)
-                        .map(d => (
-                          <TableRow key={d.workflowId}>
+                        .filter(d => d.workflowId !== workflowId && d.shortfall > 0)
+                        .map((d, idx) => (
+                          <TableRow key={`${d.workflowId}-${d.size}-${idx}`}>
                             <TableCell>{d.workflowName}</TableCell>
                             <TableCell>{d.productLine}</TableCell>
+                            <TableCell>
+                              <Chip label={formatSize(d.size)} size="small" variant="outlined" />
+                            </TableCell>
                             <TableCell align="right">
                               <Chip
                                 label={d.shortfall}
-                                color={d.shortfall > 0 ? 'warning' : 'success'}
+                                color="warning"
                                 size="small"
                               />
                             </TableCell>
@@ -267,18 +328,18 @@ export const AddToMeetOrdersDialog: React.FC<AddToMeetOrdersDialogProps> = ({
 
       <DialogActions>
         <Button onClick={handleClose} disabled={submitting}>
-          {queueResult ? 'Close' : 'Cancel'}
+          {queueResults.length > 0 ? 'Close' : 'Cancel'}
         </Button>
-        {!queueResult && currentWorkflowDemand && currentWorkflowDemand.shortfall > 0 && (
-          <Tooltip title={`Create ${currentWorkflowDemand.shortfall} straps to meet demand`}>
+        {queueResults.length === 0 && totalShortfall > 0 && (
+          <Tooltip title={`Create ${totalShortfall} straps (by size) to meet demand`}>
             <Button
               variant="contained"
               color="primary"
-              onClick={handleQueueStraps}
+              onClick={handleQueueAllStraps}
               disabled={submitting || loading}
               startIcon={submitting ? <CircularProgress size={20} /> : <QueueIcon />}
             >
-              {submitting ? 'Queuing...' : `Queue ${currentWorkflowDemand.shortfall} Straps`}
+              {submitting ? 'Queuing...' : `Queue All (${totalShortfall} Straps)`}
             </Button>
           </Tooltip>
         )}

@@ -61,6 +61,8 @@ export async function create(payload: StrapCreate): Promise<Strap> {
       stepHistory: [],
       scrapReason: null,
       size: payload.size || null,
+      isAllocated: false,
+      isSignedOut: false,
       startedAt: new Date(),
       completedAt: null,
       scrappedAt: null,

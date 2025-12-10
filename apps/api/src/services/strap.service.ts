@@ -626,7 +626,7 @@ export async function batchQueueStraps(
   request: BatchQueueStrapsRequest,
   userId: string
 ): Promise<BatchQueueStrapsResponse> {
-  const { workflowId, quantity, priority = 'Normal', notes } = request;
+  const { workflowId, quantity, priority = 'Normal', notes, size } = request;
 
   try {
     // Validate quantity
@@ -634,9 +634,12 @@ export async function batchQueueStraps(
       throw new AppError('Quantity must be between 1 and 100', 400);
     }
 
-    // Get the workflow
+    // Get the workflow with its product line
     const workflow = await prisma.workflow.findUnique({
       where: { id: workflowId },
+      include: {
+        productLineEntity: true, // Include product line to get the code
+      },
     });
 
     if (!workflow) {
@@ -647,21 +650,26 @@ export async function batchQueueStraps(
       throw new AppError('Cannot create straps from inactive workflow', 400);
     }
 
+    if (!workflow.productLineEntity) {
+      throw new AppError('Workflow has no associated product line', 400);
+    }
+
     // Generate UIDs and create straps
     const strapUids: string[] = [];
     const currentDate = new Date();
 
     // Use a transaction for atomicity
     await prisma.$transaction(async (tx) => {
-      // Get the highest existing UID for this workflow prefix
-      const prefix = getWorkflowPrefix(workflow.productLine);
-      const year = currentDate.getFullYear().toString().slice(-2);
-      const month = (currentDate.getMonth() + 1).toString().padStart(2, '0');
+      // Get the prefix from product line code (data-driven, not hardcoded)
+      const prefix = workflow.productLineEntity!.code;
+      const year = currentDate.getFullYear();
+      const uidPrefix = `${prefix}-${year}-`;
 
+      // Find the highest existing sequence number for this prefix and year
       const latestStrap = await tx.strap.findFirst({
         where: {
           uid: {
-            startsWith: `${prefix}${year}${month}`,
+            startsWith: uidPrefix,
           },
         },
         orderBy: { uid: 'desc' },
@@ -670,15 +678,16 @@ export async function batchQueueStraps(
 
       let counter = 1;
       if (latestStrap) {
-        const match = latestStrap.uid.match(/\d{5}$/);
+        // Extract sequence number from UID like "RESP-2024-0019"
+        const match = latestStrap.uid.match(/-(\d{4})$/);
         if (match) {
-          counter = parseInt(match[0], 10) + 1;
+          counter = parseInt(match[1], 10) + 1;
         }
       }
 
-      // Create straps
+      // Create straps with format {PREFIX}-{YYYY}-{####}
       for (let i = 0; i < quantity; i++) {
-        const uid = `${prefix}${year}${month}${(counter + i).toString().padStart(5, '0')}`;
+        const uid = `${uidPrefix}${(counter + i).toString().padStart(4, '0')}`;
         strapUids.push(uid);
 
         await tx.strap.create({
@@ -699,6 +708,7 @@ export async function batchQueueStraps(
               notes: notes || 'Batch queued to meet order demand',
             }],
             productionNotes: notes || 'Batch queued to meet order demand',
+            size: size || null, // Size specification for the strap
             startedAt: currentDate,
             createdBy: userId,
           },
@@ -726,18 +736,3 @@ export async function batchQueueStraps(
   }
 }
 
-/**
- * Helper to get workflow prefix from product line
- */
-function getWorkflowPrefix(productLine: string): string {
-  switch (productLine) {
-    case 'Respiration':
-      return 'RS';
-    case 'Blast':
-      return 'BL';
-    case 'Internal':
-      return 'IN';
-    default:
-      return 'ST';
-  }
-}

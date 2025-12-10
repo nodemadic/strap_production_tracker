@@ -238,10 +238,11 @@ export const CompletedInventoryTable = () => {
     {
       field: 'status',
       headerName: 'Status',
-      width: 180,
+      width: 200,
       sortable: false,
       renderCell: (params: GridRenderCellParams<CompletedInventoryItem>) => {
         const item = params.row;
+        // Priority: Signed Out > Allocated > Available
         if (item.isSignedOut && item.signedOutBy) {
           return (
             <Tooltip title={`Checked out by ${item.signedOutBy}${item.signOutReason ? `: ${item.signOutReason}` : ''}`}>
@@ -249,6 +250,22 @@ export const CompletedInventoryTable = () => {
                 label={`Out: ${item.signedOutBy}`}
                 size="small"
                 color="warning"
+                variant="filled"
+                sx={{ maxWidth: '100%' }}
+              />
+            </Tooltip>
+          );
+        }
+        if (item.isAllocated) {
+          const tooltipText = item.allocatedToCustomer
+            ? `Allocated to ${item.allocatedToCustomer} (${item.allocatedToOrder})`
+            : `Allocated to order ${item.allocatedToOrder}`;
+          return (
+            <Tooltip title={tooltipText}>
+              <Chip
+                label={item.allocatedToCustomer ? `${item.allocatedToCustomer}` : `Order: ${item.allocatedToOrder}`}
+                size="small"
+                color="info"
                 variant="filled"
                 sx={{ maxWidth: '100%' }}
               />

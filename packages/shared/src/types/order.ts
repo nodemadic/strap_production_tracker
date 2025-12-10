@@ -191,11 +191,12 @@ export interface AvailableStrapsQuery {
 // Story 5.6: Kanban Enhancements - AC #9 (Demand-based Strap Queuing)
 // ============================================================================
 
-/** Demand information per workflow */
+/** Demand information per workflow and size */
 export interface DemandByWorkflow {
   workflowId: string;
   workflowName: string;
   productLine: string;
+  size: string | null; // Size specification (S, M, L, N/A, or null for any)
   totalRequested: number;
   currentlyAllocated: number;
   availableFinished: number;
@@ -215,6 +216,7 @@ export interface BatchQueueStrapsRequest {
   quantity: number;
   priority?: 'Normal' | 'High' | 'Urgent';
   notes?: string;
+  size?: string | null; // Size specification for the straps to queue
 }
 
 /** Response from POST /straps/batch-queue */

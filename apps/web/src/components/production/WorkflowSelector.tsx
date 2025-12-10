@@ -15,6 +15,7 @@ import {
 } from '@mui/material';
 import { workflowService } from '@/services/api/workflowService';
 import type { Workflow } from '@shared/types/workflow';
+import { WorkflowStatus } from '@shared/types/workflow';
 
 interface WorkflowSelectorProps {
   value: string | undefined;
@@ -40,7 +41,7 @@ export const WorkflowSelector: React.FC<WorkflowSelectorProps> = ({
         });
 
         // Filter for published workflows only
-        const publishedWorkflows = allWorkflows.filter(w => w.status === 'Published');
+        const publishedWorkflows = allWorkflows.filter(w => w.status === WorkflowStatus.Published);
         setWorkflows(publishedWorkflows);
 
         // Auto-select first workflow if none selected

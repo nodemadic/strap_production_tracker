@@ -130,7 +130,8 @@ export class WorkflowTestDataService {
   }
 
   /**
-   * Generate test parameters based on product line
+   * Generate test parameters based on scenario
+   * Parameters are generated for all product lines to support workflow conditional expressions
    */
   private generateTestParameters(
     scenario: 'normal' | 'edge-case' | 'error',
@@ -140,27 +141,26 @@ export class WorkflowTestDataService {
       productLine,
     };
 
-    if (productLine === 'Respiration' || productLine === 'Blast') {
-      // Generate typical parameters for straps
-      switch (scenario) {
-        case 'normal':
-          baseParams.quantity = 1;
-          baseParams.length = 3.0; // meters
-          baseParams.hasReinforcement = true;
-          break;
+    // Generate typical parameters for all product lines
+    // These parameters can be used in workflow conditional expressions
+    switch (scenario) {
+      case 'normal':
+        baseParams.quantity = 1;
+        baseParams.length = 3.0; // meters
+        baseParams.hasReinforcement = true;
+        break;
 
-        case 'edge-case':
-          baseParams.quantity = 100; // Large batch
-          baseParams.length = 0.5; // Minimum length
-          baseParams.hasReinforcement = false;
-          break;
+      case 'edge-case':
+        baseParams.quantity = 100; // Large batch
+        baseParams.length = 0.5; // Minimum length
+        baseParams.hasReinforcement = false;
+        break;
 
-        case 'error':
-          baseParams.quantity = -1; // Invalid
-          baseParams.length = 0; // Invalid
-          baseParams.hasReinforcement = true;
-          break;
-      }
+      case 'error':
+        baseParams.quantity = -1; // Invalid
+        baseParams.length = 0; // Invalid
+        baseParams.hasReinforcement = true;
+        break;
     }
 
     return baseParams;
