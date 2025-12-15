@@ -272,8 +272,9 @@ export class CognitoAuthProvider implements AuthProvider {
   /**
    * Sync user from Cognito to local database
    * Creates new user on first login, updates lastLoginAt on subsequent logins
-   * Uses email as the unique identifier (since schema doesn't have cognitoSub)
-   * Stores cognitoUsername in 'name' field for lookup during access token verification
+   *
+   * IMPORTANT: Uses Cognito username as the primary key (not UUID).
+   * This simplifies audit trails - username is the unique identifier.
    */
   private async syncUserFromCognito(
     idTokenClaims: CognitoIdTokenClaims,
@@ -286,48 +287,41 @@ export class CognitoAuthProvider implements AuthProvider {
     lastLoginAt: Date | null;
   }> {
     const email = idTokenClaims.email;
-    // Use Cognito username as name (for lookup during verify), fall back to ID token name or email prefix
-    const name = cognitoUsername || idTokenClaims.name || email.split('@')[0];
+    // Use Cognito username as primary key, fall back to email prefix
+    const cognitoUser = (idTokenClaims as any)['cognito:username'];
+    const username = cognitoUsername || cognitoUser || email.split('@')[0];
+    // Display name (different from username)
+    const displayName = idTokenClaims.name || username;
 
     // Read role from Cognito custom:role attribute, default to Admin if not set
     const cognitoRole = idTokenClaims['custom:role'];
     const role = this.mapCognitoRole(cognitoRole);
 
-    // Find or create user by email
-    let user = await prisma.user.findUnique({
-      where: { email },
+    // Upsert user by username (create if not exists, update if exists)
+    const user = await prisma.user.upsert({
+      where: { username },
+      create: {
+        username,
+        email,
+        name: displayName,
+        role,
+        isActive: true,
+        lastLoginAt: new Date(),
+      },
+      update: {
+        email,
+        name: displayName,
+        lastLoginAt: new Date(),
+        role: role,
+      },
     });
 
-    if (user) {
-      // Update existing user's lastLoginAt, name (for verify lookup), and sync role from Cognito
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          name: name, // Update name to Cognito username for access token verification
-          lastLoginAt: new Date(),
-          role: role,
-        },
-      });
-      logger.info(`Updated existing user ${email} from Cognito (name: ${name})`);
-    } else {
-      // Create new user (passwordHash is empty since we use Cognito for auth)
-      user = await prisma.user.create({
-        data: {
-          email,
-          name,
-          passwordHash: '', // Not used with Cognito auth
-          role,
-          isActive: true,
-          lastLoginAt: new Date(),
-        },
-      });
-      logger.info(`Created new user ${email} from Cognito`);
-    }
+    logger.info(`Synced user ${username} from Cognito`);
 
     return {
-      id: user.id,
-      email: user.email,
-      name: user.name,
+      id: username, // Return username as the ID
+      email: user.email || email,
+      name: user.name || username,
       role: user.role as UserRole,
       lastLoginAt: user.lastLoginAt,
     };

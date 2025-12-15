@@ -19,12 +19,14 @@ import type { JWTPayload, AuthenticatedUser } from '@strap-tracker/shared/src/ty
 import { logger } from '../../utils/logger';
 import jwt from 'jsonwebtoken';
 import { config } from '../../utils/config';
-import { v4 as uuidv4 } from 'uuid';
 
 export class MockAuthProvider implements AuthProvider {
   /**
    * Authenticate user - accepts ANY credentials
    * Simulates successful Cognito authentication
+   *
+   * IMPORTANT: The user.id is now the username (not UUID).
+   * This simplifies audit trails - username is the primary identifier.
    */
   async authenticate(credentials: { username: string; password: string }): Promise<{
     user: AuthenticatedUser;
@@ -35,19 +37,19 @@ export class MockAuthProvider implements AuthProvider {
 
     logger.warn(`MockAuthProvider: Accepting login for "${username}" (NO VALIDATION - development only)`);
 
-    // Generate a consistent mock user ID based on username
-    // This ensures the same username gets the same user ID across sessions
-    const mockUserId = uuidv4();
+    // Use username as the primary identifier (not UUID)
+    // This simplifies audit trails and eliminates UUID-to-username mapping
+    const mockEmail = `${username}@mock.local`;
 
     // Generate a JWT token using the local secret (mimics Cognito token structure)
     const token = jwt.sign(
       {
-        userId: mockUserId,
+        userId: username, // Username as primary ID
         username: username,
-        email: `${username}@mock.local`, // Mock email for compatibility
+        email: mockEmail,
         role: 'Admin',
         // Cognito-like claims
-        sub: mockUserId,
+        sub: username,
         'cognito:username': username,
       },
       config.jwtSecret,
@@ -56,9 +58,9 @@ export class MockAuthProvider implements AuthProvider {
 
     const refreshToken = jwt.sign(
       {
-        userId: mockUserId,
+        userId: username,
         username: username,
-        email: `${username}@mock.local`,
+        email: mockEmail,
         role: 'Admin',
         type: 'refresh',
       },
@@ -68,10 +70,10 @@ export class MockAuthProvider implements AuthProvider {
 
     return {
       user: {
-        id: mockUserId,
+        id: username,      // Username as primary ID
         username: username,
-        email: `${username}@mock.local`,
-        name: username, // Use username as display name
+        email: mockEmail,
+        name: username,    // Use username as display name
         role: 'Admin',
       },
       token,

@@ -13,14 +13,18 @@ import { logger } from '../utils/logger';
 
 /**
  * Extend Express Request type to include user context
+ *
+ * IMPORTANT: `id` now contains the username (not UUID).
+ * This simplifies audit trails - all services can use req.user.id for audit fields.
+ * The username is the primary identifier from Cognito/MockAuth.
  */
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       user?: {
-        id: string;
-        username?: string; // Username for audit fields (createdBy, updatedBy)
+        id: string;       // Username (primary identifier) - NOT UUID
+        username: string; // Same as id, kept for explicit clarity
         email: string;
         role: string;
       };
@@ -63,9 +67,11 @@ export async function authenticate(
     const payload = await authProvider.verify(token);
 
     // Attach user context to request
+    // IMPORTANT: id is now the username (not UUID) for simplified audit trails
+    const username = payload.username || payload.email;
     req.user = {
-      id: payload.userId,
-      username: payload.username, // Username for audit fields
+      id: username,        // Username as primary identifier
+      username: username,  // Same value, explicit for clarity
       email: payload.email,
       role: payload.role,
     };
@@ -146,9 +152,11 @@ export async function optionalAuth(
       const authProvider = getAuthProvider();
       const payload = await authProvider.verify(token);
 
+      // IMPORTANT: id is now the username (not UUID)
+      const username = payload.username || payload.email;
       req.user = {
-        id: payload.userId,
-        username: payload.username,
+        id: username,        // Username as primary identifier
+        username: username,  // Same value, explicit for clarity
         email: payload.email,
         role: payload.role,
       };

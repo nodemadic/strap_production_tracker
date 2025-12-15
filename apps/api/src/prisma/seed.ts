@@ -26,19 +26,9 @@
  */
 
 import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, StrapStatus, StrapPriority, WorkflowStatus, TrackingMode, SizeOption, OrderStatus, AdjustmentType, Prisma } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
 import { getWorkflowDefinitions } from './seed-workflows';
 
 const prisma = new PrismaClient();
-
-const SALT_ROUNDS = 10;
-
-/**
- * Hash password for seed users
- */
-async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, SALT_ROUNDS);
-}
 
 /**
  * Seed Users
@@ -46,37 +36,36 @@ async function hashPassword(password: string): Promise<string> {
 async function seedUsers() {
   console.log('Seeding users...');
 
-  const defaultPassword = await hashPassword('Password123!');
-
+  // Users now use username as primary key (no passwordHash needed - auth via MockAuth/Cognito)
   const users = [
     {
+      username: 'admin',
       email: 'admin@straptracker.local',
       name: 'Admin User',
-      passwordHash: defaultPassword,
       role: UserRole.Admin,
       isActive: true,
       preferences: { theme: 'light', notifications: true },
     },
     {
+      username: 'engineer',
       email: 'engineer@straptracker.local',
       name: 'John Engineer',
-      passwordHash: defaultPassword,
       role: UserRole.Engineer,
       isActive: true,
       preferences: { theme: 'light', notifications: true },
     },
     {
+      username: 'tech',
       email: 'tech@straptracker.local',
       name: 'Sarah Technician',
-      passwordHash: defaultPassword,
       role: UserRole.Technician,
       isActive: true,
       preferences: { theme: 'light', notifications: true },
     },
     {
+      username: 'ordermgmt',
       email: 'ordermgmt@straptracker.local',
       name: 'Mike OrderMgmt',
-      passwordHash: defaultPassword,
       role: UserRole.OrderManagement,
       isActive: true,
       preferences: { theme: 'light', notifications: true },
@@ -85,7 +74,7 @@ async function seedUsers() {
 
   for (const user of users) {
     await prisma.user.upsert({
-      where: { email: user.email },
+      where: { username: user.username },
       update: {},
       create: user,
     });
@@ -103,7 +92,7 @@ async function seedProductLines() {
 
   // Get the engineer user to set as creator
   const engineer = await prisma.user.findUnique({
-    where: { email: 'engineer@straptracker.local' },
+    where: { username: 'engineer' },
   });
 
   const productLines: Array<{
@@ -124,7 +113,7 @@ async function seedProductLines() {
       description: 'Standard respiration monitoring straps with multiple size options',
       isActive: true,
       metadata: { category: 'medical', priority: 'high' },
-      createdBy: engineer?.id,
+      createdBy: engineer?.username,
     },
     {
       name: 'Blast',
@@ -134,7 +123,7 @@ async function seedProductLines() {
       description: 'Blast monitoring straps for industrial applications',
       isActive: true,
       metadata: { category: 'industrial', priority: 'medium' },
-      createdBy: engineer?.id,
+      createdBy: engineer?.username,
     },
     {
       name: 'Internal',
@@ -144,7 +133,7 @@ async function seedProductLines() {
       description: 'Internal concept prototype straps for R&D testing',
       isActive: true,
       metadata: { category: 'prototype', priority: 'low' },
-      createdBy: engineer?.id,
+      createdBy: engineer?.username,
     },
   ];
 
@@ -613,7 +602,7 @@ async function seedWorkflows() {
 
   // Get the engineer user to set as creator
   const engineer = await prisma.user.findUnique({
-    where: { email: 'engineer@straptracker.local' },
+    where: { username: 'engineer' },
   });
 
   if (!engineer) {
@@ -657,8 +646,8 @@ async function seedWorkflows() {
         sizeConfiguration: workflow.productLine === 'Blast'
           ? { option: 'ONE_SIZE' }
           : { option: 'STANDARD', sizes: ['S', 'M', 'L'] },
-        createdBy: engineer.id,
-        updatedBy: engineer.id,
+        createdBy: engineer.username,
+        updatedBy: engineer.username,
       },
     });
   }
@@ -1016,9 +1005,9 @@ async function seedStraps() {
       components: preAllocateComponents(respirationWorkflow, size),
       stepHistory: [],
       productionNotes: `Just started production - ${size} size strap`,
-      assignedTo: technician?.id,
+      assignedTo: technician?.username,
       startedAt,
-      createdBy: technician?.id,
+      createdBy: technician?.username,
     });
   }
 
@@ -1046,9 +1035,9 @@ async function seedStraps() {
       components: preAllocateComponents(respirationWorkflow, config.size),
       stepHistory: generateStepHistory(respirationWorkflow, config.step, startedAt),
       productionNotes: config.note,
-      assignedTo: technician?.id,
+      assignedTo: technician?.username,
       startedAt,
-      createdBy: technician?.id,
+      createdBy: technician?.username,
     });
   }
 
@@ -1077,9 +1066,9 @@ async function seedStraps() {
       components: preAllocateComponents(respirationWorkflow, config.size),
       stepHistory: generateStepHistory(respirationWorkflow, config.step, startedAt),
       productionNotes: config.reason,
-      assignedTo: technician?.id,
+      assignedTo: technician?.username,
       startedAt,
-      createdBy: technician?.id,
+      createdBy: technician?.username,
     });
   }
 
@@ -1102,9 +1091,9 @@ async function seedStraps() {
       components: preAllocateComponents(respirationWorkflow, size),
       stepHistory: generateStepHistory(respirationWorkflow, totalSteps - 1, startedAt),
       productionNotes: `Final stretch rig testing - ${i === 0 ? 'Rush order' : 'Standard QC'}`,
-      assignedTo: engineer?.id,
+      assignedTo: engineer?.username,
       startedAt,
-      createdBy: technician?.id,
+      createdBy: technician?.username,
     });
   }
 
@@ -1131,8 +1120,8 @@ async function seedStraps() {
       productionNotes: 'Production complete - passed all QC checks',
       startedAt,
       completedAt,
-      createdBy: technician?.id,
-      completedBy: technician?.id,
+      createdBy: technician?.username,
+      completedBy: technician?.username,
     });
   }
 
@@ -1158,7 +1147,7 @@ async function seedStraps() {
       startedAt,
       scrappedAt,
       scrapReason: i === 0 ? 'Manufacturing defect - air bubbles in silicone' : 'Contamination during bridge mold',
-      createdBy: technician?.id,
+      createdBy: technician?.username,
     });
   }
 
@@ -1180,8 +1169,8 @@ async function seedStraps() {
     productionNotes: 'Shipped to customer - Order #ORD-2024-001',
     startedAt: shippedStartedAt,
     completedAt: shippedCompletedAt,
-    createdBy: technician?.id,
-    completedBy: technician?.id,
+    createdBy: technician?.username,
+    completedBy: technician?.username,
   });
 
   // ============================================================================
@@ -1205,9 +1194,9 @@ async function seedStraps() {
       components: preAllocateComponents(blastWorkflow, 'M'),
       stepHistory: [],
       productionNotes: 'Just started Blast strap production',
-      assignedTo: technician?.id,
+      assignedTo: technician?.username,
       startedAt,
-      createdBy: technician?.id,
+      createdBy: technician?.username,
     });
   }
 
@@ -1236,9 +1225,9 @@ async function seedStraps() {
       components: preAllocateComponents(blastWorkflow, 'M'),
       stepHistory: generateStepHistory(blastWorkflow, config.step, startedAt),
       productionNotes: config.note,
-      assignedTo: technician?.id,
+      assignedTo: technician?.username,
       startedAt,
-      createdBy: technician?.id,
+      createdBy: technician?.username,
     });
   }
 
@@ -1264,8 +1253,8 @@ async function seedStraps() {
       productionNotes: 'Blast strap complete - all QC passed',
       startedAt,
       completedAt,
-      createdBy: technician?.id,
-      completedBy: technician?.id,
+      createdBy: technician?.username,
+      completedBy: technician?.username,
     });
   }
 
@@ -1288,9 +1277,9 @@ async function seedStraps() {
     components: preAllocateComponents(internalWorkflow, 'M'),
     stepHistory: [],
     productionNotes: 'Internal concept - just started prototype build',
-    assignedTo: technician?.id,
+    assignedTo: technician?.username,
     startedAt: internalStartedAt,
-    createdBy: technician?.id,
+    createdBy: technician?.username,
   });
 
   // Internal - InProgress (2)
@@ -1317,9 +1306,9 @@ async function seedStraps() {
       components: preAllocateComponents(internalWorkflow, config.size),
       stepHistory: generateStepHistory(internalWorkflow, config.step, startedAt),
       productionNotes: config.note,
-      assignedTo: engineer?.id,
+      assignedTo: engineer?.username,
       startedAt,
-      createdBy: technician?.id,
+      createdBy: technician?.username,
     });
   }
 
@@ -1346,8 +1335,8 @@ async function seedStraps() {
       productionNotes: 'Internal concept prototype complete',
       startedAt,
       completedAt,
-      createdBy: technician?.id,
-      completedBy: technician?.id,
+      createdBy: technician?.username,
+      completedBy: technician?.username,
     });
   }
 
@@ -1419,7 +1408,7 @@ async function seedFinishedStraps() {
         data: {
           strapUid: strap.uid,
           completedAt: strap.completedAt,
-          qualityVerifiedBy: technician.id,
+          qualityVerifiedBy: technician.username,
           completionMetrics: {
             totalDurationMs: totalDuration,
             totalDurationHours: Math.round(totalDuration / 3600000 * 100) / 100,
@@ -1494,7 +1483,7 @@ async function seedOrders() {
       shippingInfo: null,
       changeHistory: [],
       notes: 'New customer - first order',
-      createdBy: orderMgmt?.id,
+      createdBy: orderMgmt?.username,
     },
     // Confirmed order - confirmed but not yet allocated
     {
@@ -1523,12 +1512,12 @@ async function seedOrders() {
         {
           timestamp: new Date('2024-01-20T10:00:00Z').toISOString(),
           action: 'confirmed',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Order confirmed by customer',
         },
       ],
       notes: 'Priority customer - recurring orders',
-      createdBy: orderMgmt?.id,
+      createdBy: orderMgmt?.username,
     },
     // Partially allocated order
     {
@@ -1558,18 +1547,18 @@ async function seedOrders() {
         {
           timestamp: new Date('2024-01-15T09:00:00Z').toISOString(),
           action: 'confirmed',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Order confirmed',
         },
         {
           timestamp: new Date('2024-01-18T14:00:00Z').toISOString(),
           action: 'allocation',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Allocated 4 straps',
         },
       ],
       notes: 'Academic research project',
-      createdBy: orderMgmt?.id,
+      createdBy: orderMgmt?.username,
     },
     // Ready to ship order
     {
@@ -1602,24 +1591,24 @@ async function seedOrders() {
         {
           timestamp: new Date('2024-01-10T08:00:00Z').toISOString(),
           action: 'confirmed',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Priority order confirmed',
         },
         {
           timestamp: new Date('2024-01-12T11:00:00Z').toISOString(),
           action: 'allocation',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Fully allocated',
         },
         {
           timestamp: new Date('2024-01-15T16:00:00Z').toISOString(),
           action: 'ready',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'QC passed, ready for shipment',
         },
       ],
       notes: 'Government contract - expedited handling',
-      createdBy: orderMgmt?.id,
+      createdBy: orderMgmt?.username,
     },
     // Shipped order
     {
@@ -1653,18 +1642,18 @@ async function seedOrders() {
         {
           timestamp: new Date('2024-01-05T10:00:00Z').toISOString(),
           action: 'confirmed',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'International order confirmed',
         },
         {
           timestamp: new Date('2024-01-15T14:00:00Z').toISOString(),
           action: 'shipped',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Shipped via DHL International',
         },
       ],
       notes: 'International shipment - customs docs attached',
-      createdBy: orderMgmt?.id,
+      createdBy: orderMgmt?.username,
     },
     // Delivered order
     {
@@ -1698,24 +1687,24 @@ async function seedOrders() {
         {
           timestamp: new Date('2023-12-20T11:00:00Z').toISOString(),
           action: 'confirmed',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Order confirmed',
         },
         {
           timestamp: new Date('2024-01-05T08:00:00Z').toISOString(),
           action: 'shipped',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Shipped via UPS',
         },
         {
           timestamp: new Date('2024-01-10T14:00:00Z').toISOString(),
           action: 'delivered',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Delivery confirmed',
         },
       ],
       notes: 'Completed order',
-      createdBy: orderMgmt?.id,
+      createdBy: orderMgmt?.username,
     },
     // Cancelled order
     {
@@ -1743,18 +1732,18 @@ async function seedOrders() {
         {
           timestamp: new Date('2024-01-08T09:00:00Z').toISOString(),
           action: 'created',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Order created',
         },
         {
           timestamp: new Date('2024-01-10T15:00:00Z').toISOString(),
           action: 'cancelled',
-          performedBy: orderMgmt?.id,
+          performedBy: orderMgmt?.username,
           details: 'Customer requested cancellation - budget constraints',
         },
       ],
       notes: 'Cancelled by customer request',
-      createdBy: orderMgmt?.id,
+      createdBy: orderMgmt?.username,
     },
   ];
 
@@ -1960,7 +1949,7 @@ async function seedStrapSignOutLogs() {
     signOutLogs.push({
       strapUid: completedStraps[0].uid,
       action: 'SIGN_OUT',
-      performedBy: engineer.name,
+      performedBy: engineer.username,
       performedAt: new Date('2024-01-20T09:00:00Z'),
       reason: 'Calibration testing in lab',
       expectedReturn: new Date('2024-01-27T17:00:00Z'),
@@ -1972,7 +1961,7 @@ async function seedStrapSignOutLogs() {
       where: { strapUid: completedStraps[0].uid },
       data: {
         isSignedOut: true,
-        signedOutBy: engineer.name,
+        signedOutBy: engineer.username,
         signedOutAt: new Date('2024-01-20T09:00:00Z'),
         signOutReason: 'Calibration testing in lab',
         expectedReturnDate: new Date('2024-01-27T17:00:00Z'),
@@ -1985,7 +1974,7 @@ async function seedStrapSignOutLogs() {
     signOutLogs.push({
       strapUid: completedStraps[1].uid,
       action: 'SIGN_OUT',
-      performedBy: engineer.name,
+      performedBy: engineer.username,
       performedAt: new Date('2024-01-10T10:00:00Z'),
       reason: 'Customer demo',
       expectedReturn: new Date('2024-01-15T17:00:00Z'),
@@ -1996,7 +1985,7 @@ async function seedStrapSignOutLogs() {
       where: { strapUid: completedStraps[1].uid },
       data: {
         isSignedOut: true,
-        signedOutBy: engineer.name,
+        signedOutBy: engineer.username,
         signedOutAt: new Date('2024-01-10T10:00:00Z'),
         signOutReason: 'Customer demo',
         expectedReturnDate: new Date('2024-01-15T17:00:00Z'),
@@ -2010,7 +1999,7 @@ async function seedStrapSignOutLogs() {
       {
         strapUid: completedStraps[2].uid,
         action: 'SIGN_OUT',
-        performedBy: engineer.name,
+        performedBy: engineer.username,
         performedAt: new Date('2024-01-05T08:00:00Z'),
         reason: 'Firmware update testing',
         expectedReturn: new Date('2024-01-07T17:00:00Z'),
@@ -2019,7 +2008,7 @@ async function seedStrapSignOutLogs() {
       {
         strapUid: completedStraps[2].uid,
         action: 'SIGN_IN',
-        performedBy: engineer.name,
+        performedBy: engineer.username,
         performedAt: new Date('2024-01-07T14:00:00Z'),
         reason: 'Testing completed',
         expectedReturn: null,
@@ -2034,7 +2023,7 @@ async function seedStrapSignOutLogs() {
       {
         strapUid: completedStraps[3].uid,
         action: 'SIGN_OUT',
-        performedBy: engineer.name,
+        performedBy: engineer.username,
         performedAt: new Date('2023-12-15T09:00:00Z'),
         reason: 'Quality assurance testing',
         expectedReturn: new Date('2023-12-18T17:00:00Z'),
@@ -2043,7 +2032,7 @@ async function seedStrapSignOutLogs() {
       {
         strapUid: completedStraps[3].uid,
         action: 'SIGN_IN',
-        performedBy: engineer.name,
+        performedBy: engineer.username,
         performedAt: new Date('2023-12-17T16:00:00Z'),
         reason: 'QA complete',
         expectedReturn: null,
@@ -2052,7 +2041,7 @@ async function seedStrapSignOutLogs() {
       {
         strapUid: completedStraps[3].uid,
         action: 'SIGN_OUT',
-        performedBy: engineer.name,
+        performedBy: engineer.username,
         performedAt: new Date('2024-01-02T10:00:00Z'),
         reason: 'Field testing',
         expectedReturn: new Date('2024-01-05T17:00:00Z'),
@@ -2061,7 +2050,7 @@ async function seedStrapSignOutLogs() {
       {
         strapUid: completedStraps[3].uid,
         action: 'SIGN_IN',
-        performedBy: engineer.name,
+        performedBy: engineer.username,
         performedAt: new Date('2024-01-04T15:00:00Z'),
         reason: 'Field test complete',
         expectedReturn: null,
@@ -2122,7 +2111,7 @@ async function seedInventoryAdjustments() {
       quantityChange: 5,
       reason: 'Monthly inventory count - found additional units',
       relatedStrapId: null,
-      performedBy: technician.name,
+      performedBy: technician.username,
       performedAt: new Date('2024-01-15T08:00:00Z'),
     });
   }
@@ -2137,7 +2126,7 @@ async function seedInventoryAdjustments() {
       quantityChange: -5,
       reason: 'Consumed during strap production',
       relatedStrapId: null,
-      performedBy: technician.name,
+      performedBy: technician.username,
       performedAt: new Date('2024-01-16T10:30:00Z'),
     });
   }
@@ -2152,7 +2141,7 @@ async function seedInventoryAdjustments() {
       quantityChange: 50,
       reason: 'Received shipment from supplier - PO#2024-001',
       relatedStrapId: null,
-      performedBy: technician.name,
+      performedBy: technician.username,
       performedAt: new Date('2024-01-10T14:00:00Z'),
     });
   }
@@ -2167,7 +2156,7 @@ async function seedInventoryAdjustments() {
       quantityChange: -3,
       reason: 'Damaged during handling - marked as scrap',
       relatedStrapId: null,
-      performedBy: technician.name,
+      performedBy: technician.username,
       performedAt: new Date('2024-01-18T11:00:00Z'),
     });
   }
@@ -2183,7 +2172,7 @@ async function seedInventoryAdjustments() {
         quantityChange: -20,
         reason: 'Fiber used in batch production',
         relatedStrapId: null,
-        performedBy: technician.name,
+        performedBy: technician.username,
         performedAt: new Date('2024-01-12T09:00:00Z'),
       },
       {
@@ -2194,7 +2183,7 @@ async function seedInventoryAdjustments() {
         quantityChange: 120,
         reason: 'Restocked from warehouse',
         relatedStrapId: null,
-        performedBy: technician.name,
+        performedBy: technician.username,
         performedAt: new Date('2024-01-14T15:00:00Z'),
       }
     );
@@ -2302,7 +2291,10 @@ async function seedInventorySnapshots() {
 
   for (const snapshot of snapshots) {
     await prisma.inventorySnapshot.create({
-      data: snapshot,
+      data: {
+        ...snapshot,
+        createdBy: snapshot.createdBy ?? 'System',
+      },
     });
   }
 
@@ -2491,7 +2483,7 @@ async function seedWorkflowValidations() {
         componentsVerified: 15,
       },
       performedAt: new Date('2024-01-05T10:00:00Z'),
-      performedBy: engineer.name,
+      performedBy: engineer.username,
     });
 
     // Dry-run validation
@@ -2519,7 +2511,7 @@ async function seedWorkflowValidations() {
         memoryUsedMb: 45,
       },
       performedAt: new Date('2024-01-06T14:00:00Z'),
-      performedBy: engineer.name,
+      performedBy: engineer.username,
     });
 
     // Compatibility check
@@ -2536,7 +2528,7 @@ async function seedWorkflowValidations() {
         validationTimeMs: 320,
       },
       performedAt: new Date('2024-01-07T09:00:00Z'),
-      performedBy: engineer.name,
+      performedBy: engineer.username,
     });
   }
 
@@ -2559,7 +2551,7 @@ async function seedSavedSearches() {
   const users = await prisma.user.findMany();
 
   const savedSearches: Array<{
-    userId: string;
+    username: string;
     name: string;
     filters: any;
   }> = [];
@@ -2572,7 +2564,7 @@ async function seedSavedSearches() {
   if (engineer) {
     savedSearches.push(
       {
-        userId: engineer.id,
+        username: engineer.username,
         name: 'Low Stock PCBs',
         filters: {
           componentFilters: ['PCB'],
@@ -2581,7 +2573,7 @@ async function seedSavedSearches() {
         },
       },
       {
-        userId: engineer.id,
+        username: engineer.username,
         name: 'Respiration Components',
         filters: {
           componentFilters: ['PCB', 'Enclosure', 'Fiber'],
@@ -2590,7 +2582,7 @@ async function seedSavedSearches() {
         },
       },
       {
-        userId: engineer.id,
+        username: engineer.username,
         name: 'All Active Fibers',
         filters: {
           componentFilters: ['Fiber'],
@@ -2603,7 +2595,7 @@ async function seedSavedSearches() {
   if (technician) {
     savedSearches.push(
       {
-        userId: technician.id,
+        username: technician.username,
         name: 'Available Materials',
         filters: {
           componentFilters: ['Material'],
@@ -2612,7 +2604,7 @@ async function seedSavedSearches() {
         },
       },
       {
-        userId: technician.id,
+        username: technician.username,
         name: 'Blast Production Kit',
         filters: {
           componentFilters: ['PCB', 'Enclosure', 'Material'],
@@ -2626,7 +2618,7 @@ async function seedSavedSearches() {
   if (admin) {
     savedSearches.push(
       {
-        userId: admin.id,
+        username: admin.username,
         name: 'Reorder Alert Items',
         filters: {
           stockFilters: ['below-reorder'],
@@ -2634,7 +2626,7 @@ async function seedSavedSearches() {
         },
       },
       {
-        userId: admin.id,
+        username: admin.username,
         name: 'All Components Overview',
         filters: {
           componentFilters: [],
@@ -2647,8 +2639,8 @@ async function seedSavedSearches() {
   for (const search of savedSearches) {
     await prisma.savedSearch.upsert({
       where: {
-        userId_name: {
-          userId: search.userId,
+        username_name: {
+          username: search.username,
           name: search.name,
         },
       },
@@ -2677,6 +2669,7 @@ async function seedStandingInventoryAdjustments() {
   }
 
   const inventoryItems = await prisma.standingInventory.findMany();
+  const adminName = admin.name ?? 'System';
 
   const adjustments: Array<{
     inventoryId: string;
@@ -2693,7 +2686,7 @@ async function seedStandingInventoryAdjustments() {
       inventoryId: item.id,
       previousCount: 0,
       newCount: item.currentCount,
-      adjustedBy: admin.name,
+      adjustedBy: adminName,
       adjustedAt: new Date('2024-01-01T09:00:00Z'),
       reason: 'Initial standing inventory setup',
     });
@@ -2704,7 +2697,7 @@ async function seedStandingInventoryAdjustments() {
         inventoryId: item.id,
         previousCount: item.currentCount,
         newCount: item.currentCount + 2,
-        adjustedBy: admin.name,
+        adjustedBy: adminName,
         adjustedAt: new Date('2024-01-10T14:00:00Z'),
         reason: 'Production completed - added to standing inventory',
       });
@@ -2796,7 +2789,7 @@ async function seedAuditLogs() {
   for (const user of users.slice(0, 3)) {
     auditLogs.push({
       entityType: 'user',
-      entityId: user.id,
+      entityId: user.username,
       action: 'login',
       changes: {
         event: 'successful_login',

@@ -15,30 +15,9 @@ import { AppError } from '../utils/errors';
 import { logger } from '../utils/logger';
 import { UserRole, ComponentCategory, WorkflowStatus, SizeOption } from '@prisma/client';
 
-const SALT_ROUNDS = 10;
-
-// Lazy-load bcrypt to avoid bundling issues in Lambda
-// In Lambda, users should be managed via Cognito, not local passwords
-let bcryptModule: typeof import('bcrypt') | null = null;
-
-async function getBcrypt(): Promise<typeof import('bcrypt')> {
-  if (bcryptModule) return bcryptModule;
-
-  // In Lambda environment, warn that this shouldn't be used
-  if (process.env.AWS_LAMBDA_FUNCTION_NAME) {
-    throw new AppError(
-      'Password-based bootstrap is not available in Lambda. Use Cognito for user management.',
-      400
-    );
-  }
-
-  try {
-    bcryptModule = await import('bcrypt');
-    return bcryptModule;
-  } catch (error) {
-    throw new AppError('bcrypt module not available. This feature requires local environment.', 500);
-  }
-}
+// Note: Password hashing (bcrypt) is no longer used.
+// Authentication is handled by MockAuth (dev) or Cognito (prod).
+// User records are created with username as the primary key.
 
 export interface BootstrapInput {
   email: string;
@@ -130,31 +109,33 @@ export async function bootstrapFirstAdmin(
   }
 
   try {
-    const bcrypt = await getBcrypt();
-    const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+    // Generate username from email (before @)
+    const username = email.split('@')[0];
 
+    // With username as primary key, we no longer need password hashing
+    // Auth is handled by MockAuth (dev) or Cognito (prod)
     const user = await prisma.user.create({
       data: {
+        username,
         email,
         name,
-        passwordHash,
         role: UserRole.Admin,
         isActive: true,
         preferences: { theme: 'light', notifications: true },
       },
     });
 
-    logger.info(`Bootstrap: First admin user created with email ${email}`);
+    logger.info(`Bootstrap: First admin user created with username ${username}`);
 
     return {
       success: true,
-      userId: user.id,
-      email: user.email,
+      userId: user.username, // Return username as the ID
+      email: user.email || email,
     };
   } catch (error: any) {
     logger.error('Bootstrap failed:', error);
     if (error.code === 'P2002') {
-      throw new AppError('A user with this email already exists', 409);
+      throw new AppError('A user with this username already exists', 409);
     }
     throw new AppError('Failed to create admin user', 500);
   }
@@ -187,16 +168,16 @@ export async function seedDemoData(preset: 'minimal' | 'demo' | 'full' = 'demo')
       throw new AppError('No admin user found. Run bootstrap first.', 400);
     }
 
-    // Seed based on preset level
+    // Seed based on preset level (use username as admin ID)
     switch (preset) {
       case 'minimal':
-        result.created = await seedMinimal(adminUser.id);
+        result.created = await seedMinimal(adminUser.username);
         break;
       case 'demo':
-        result.created = await seedDemo(adminUser.id);
+        result.created = await seedDemo(adminUser.username);
         break;
       case 'full':
-        result.created = await seedFull(adminUser.id);
+        result.created = await seedFull(adminUser.username);
         break;
     }
 
@@ -224,13 +205,12 @@ async function seedMinimal(adminId: string): Promise<SeedResult['created']> {
   };
 
   // Create 1 additional user (technician)
-  const bcrypt = await getBcrypt();
-  const password = await bcrypt.hash('Password123!', SALT_ROUNDS);
+  // Auth is handled by MockAuth/Cognito, no password needed
   await prisma.user.create({
     data: {
+      username: 'tech',
       email: 'tech@demo.local',
       name: 'Demo Technician',
-      passwordHash: password,
       role: UserRole.Technician,
       isActive: true,
     },
@@ -328,23 +308,20 @@ async function seedDemo(adminId: string): Promise<SeedResult['created']> {
   // Start with minimal
   const created = await seedMinimal(adminId);
 
-  const bcrypt = await getBcrypt();
-  const password = await bcrypt.hash('Password123!', SALT_ROUNDS);
-
-  // Add more users
+  // Add more users (auth handled by MockAuth/Cognito, no password needed)
   // Story 6.6.2: Create users individually (skipDuplicates not supported by SQLite)
   for (const userData of [
     {
+      username: 'engineer',
       email: 'engineer@demo.local',
       name: 'Demo Engineer',
-      passwordHash: password,
       role: UserRole.Engineer,
       isActive: true,
     },
     {
+      username: 'orders',
       email: 'orders@demo.local',
       name: 'Demo Order Manager',
-      passwordHash: password,
       role: UserRole.OrderManagement,
       isActive: true,
     },

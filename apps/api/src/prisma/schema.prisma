@@ -101,14 +101,16 @@ enum SizeOption {
 // MODELS
 // ============================================================================
 
+// User model uses username as primary key (from Cognito/MockAuth)
+// This eliminates UUID-to-username mapping and simplifies audit trails
+// User records are auto-created on first preference save or saved search
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  name         String
-  passwordHash String   @map("password_hash")
-  role         UserRole @default(Technician)
-  isActive     Boolean  @default(true) @map("is_active")
-  preferences  Json? // Story 4.1 Task 5: User board preferences (kanban layout, filters, etc.)
+  username    String   @id                    // Primary key: Cognito username or MockAuth username
+  email       String?                         // Optional - may differ from username
+  name        String?                         // Display name
+  role        UserRole @default(Technician)
+  isActive    Boolean  @default(true) @map("is_active")
+  preferences Json?                           // Story 4.1 Task 5: User board preferences
 
   // Audit fields
   createdAt   DateTime  @default(now()) @map("created_at")
@@ -116,11 +118,8 @@ model User {
   lastLoginAt DateTime? @map("last_login_at")
 
   // Relations
-  // Note: Most createdBy/updatedBy fields on other models now store username strings (not FK to User.id)
-  // This supports both Cognito auth and MockAuth without FK constraints
   savedSearches SavedSearch[]
 
-  @@index([email])
   @@index([role, isActive])
   @@map("users")
 }
@@ -501,20 +500,20 @@ model StandingInventoryAdjustment {
 
 // Story 5.3: Advanced Component Search - Saved Search Model (AC #5)
 model SavedSearch {
-  id      String @id @default(uuid())
-  userId  String @map("user_id")
-  name    String
-  filters Json // { componentFilters: string[], statusFilters: string[] }
+  id       String @id @default(uuid())
+  username String @map("username")          // References User.username
+  name     String
+  filters  Json                             // { componentFilters: string[], statusFilters: string[] }
 
   // Audit fields
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [username], references: [username], onDelete: Cascade)
 
-  @@unique([userId, name]) // User cannot have duplicate search names
-  @@index([userId])
+  @@unique([username, name]) // User cannot have duplicate search names
+  @@index([username])
   @@map("saved_searches")
 }
 

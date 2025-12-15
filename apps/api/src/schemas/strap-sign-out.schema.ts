@@ -36,10 +36,9 @@ export const signInStrapSchema = z.object({
  * Query parameters for filtering signed-out straps
  */
 export const signedOutStrapsQuerySchema = z.object({
-  engineerId: z
+  engineerUsername: z
     .string()
-    .uuid('Invalid engineer ID format')
-    .optional(),
+    .optional(), // Username string (not UUID) - renamed from engineerId
   fromDate: z
     .string()
     .datetime({ message: 'Invalid date format' })

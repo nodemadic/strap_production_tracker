@@ -134,7 +134,7 @@ export async function getAdjustmentHistory(req: Request, res: Response, next: Ne
       componentId: validationResult.data.componentId,
       startDate: validationResult.data.startDate ? new Date(validationResult.data.startDate) : undefined,
       endDate: validationResult.data.endDate ? new Date(validationResult.data.endDate) : undefined,
-      userId: validationResult.data.userId,
+      userId: validationResult.data.username, // username from query, passed as userId to service
       page: validationResult.data.page,
       limit: validationResult.data.limit,
     };

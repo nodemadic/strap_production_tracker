@@ -2,12 +2,14 @@
  * Saved Search Service
  * Story 5.3: Advanced Component Search - AC #5
  *
- * Business logic for managing user saved searches
+ * Business logic for managing user saved searches.
+ * Uses username as the user identifier (not UUID).
  */
 
 import { PrismaClient } from '@prisma/client';
 import { SavedSearch } from '@shared/types';
 import { AppError } from '../utils/errors';
+import { ensureUserExists } from './user.service';
 
 interface SavedSearchFilters {
   componentFilters: string[];
@@ -19,17 +21,21 @@ export class SavedSearchService {
 
   /**
    * Create a new saved search for a user
+   * Auto-creates User record if it doesn't exist
    */
   async createSavedSearch(
-    userId: string,
+    username: string,
     name: string,
     filters: SavedSearchFilters
   ): Promise<SavedSearch> {
+    // Ensure user exists in database (creates if needed)
+    await ensureUserExists(username);
+
     // Check if user already has a search with this name
     const existing = await this.prisma.savedSearch.findUnique({
       where: {
-        userId_name: {
-          userId,
+        username_name: {
+          username,
           name,
         },
       },
@@ -54,7 +60,7 @@ export class SavedSearchService {
 
     const savedSearch = await this.prisma.savedSearch.create({
       data: {
-        userId,
+        username,
         name,
         filters: filters as any,
       },
@@ -66,9 +72,9 @@ export class SavedSearchService {
   /**
    * Get all saved searches for a user
    */
-  async getSavedSearches(userId: string): Promise<SavedSearch[]> {
+  async getSavedSearches(username: string): Promise<SavedSearch[]> {
     const searches = await this.prisma.savedSearch.findMany({
-      where: { userId },
+      where: { username },
       orderBy: { updatedAt: 'desc' },
     });
 
@@ -80,12 +86,12 @@ export class SavedSearchService {
    */
   async getSavedSearchById(
     searchId: string,
-    userId: string
+    username: string
   ): Promise<SavedSearch | null> {
     const search = await this.prisma.savedSearch.findFirst({
       where: {
         id: searchId,
-        userId,
+        username,
       },
     });
 
@@ -97,7 +103,7 @@ export class SavedSearchService {
    */
   async updateSavedSearch(
     searchId: string,
-    userId: string,
+    username: string,
     updates: {
       name?: string;
       filters?: SavedSearchFilters;
@@ -107,7 +113,7 @@ export class SavedSearchService {
     const existing = await this.prisma.savedSearch.findFirst({
       where: {
         id: searchId,
-        userId,
+        username,
       },
     });
 
@@ -119,8 +125,8 @@ export class SavedSearchService {
     if (updates.name && updates.name !== existing.name) {
       const duplicate = await this.prisma.savedSearch.findUnique({
         where: {
-          userId_name: {
-            userId,
+          username_name: {
+            username,
             name: updates.name,
           },
         },
@@ -158,12 +164,12 @@ export class SavedSearchService {
   /**
    * Delete a saved search
    */
-  async deleteSavedSearch(searchId: string, userId: string): Promise<void> {
+  async deleteSavedSearch(searchId: string, username: string): Promise<void> {
     // Check that the saved search exists and belongs to the user
     const existing = await this.prisma.savedSearch.findFirst({
       where: {
         id: searchId,
-        userId,
+        username,
       },
     });
 
@@ -183,7 +189,7 @@ export class SavedSearchService {
     const filters = prismaSearch.filters as SavedSearchFilters;
     return {
       id: prismaSearch.id,
-      userId: prismaSearch.userId,
+      userId: prismaSearch.username, // Map username back to userId for API compatibility
       name: prismaSearch.name,
       filters: {
         componentFilters: filters.componentFilters,

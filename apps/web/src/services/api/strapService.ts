@@ -275,16 +275,18 @@ export async function completeStrap(
 /**
  * Story 4.5: Quarantine strap due to quality issues
  * AC #7
+ *
+ * Note: quarantinedBy is optional - backend uses authenticated username if not provided
  */
 export async function quarantineStrap(
   uid: string,
   reason: QuarantineStrapRequest['reason'],
   issueDescription: string
 ): Promise<Strap> {
-  const payload: QuarantineStrapRequest = {
+  const payload = {
     reason,
     issueDescription,
-    quarantinedBy: 'current-user', // TODO: Get from auth context
+    // quarantinedBy is optional - backend uses authenticated username
   };
   const response = await apiClient.post<Strap>(
     `/straps/${uid}/quarantine`,

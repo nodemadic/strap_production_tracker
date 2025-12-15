@@ -16,12 +16,15 @@ export class WorkflowImportExportService {
   /**
    * Export workflow
    * Task 2.6: AC #6 - Serialize workflow to WorkflowExport JSON format
+   *
+   * Note: username is used as the user identifier (not UUID)
    */
-  async export(id: string, userId: string, getByIdFn: (id: string) => Promise<Workflow>): Promise<WorkflowExport> {
+  async export(id: string, username: string, getByIdFn: (id: string) => Promise<Workflow>): Promise<WorkflowExport> {
     const workflow = await getByIdFn(id);
 
+    // Look up display name (falls back to username if not found)
     const user = await prisma.user.findUnique({
-      where: { id: userId },
+      where: { username },
       select: { name: true },
     });
 
@@ -33,8 +36,8 @@ export class WorkflowImportExportService {
         tags: (workflow.tags as any) || [],
       } as any,
       exportedAt: new Date(),
-      exportedBy: userId,
-      exportedByName: user?.name,
+      exportedBy: username,
+      exportedByName: user?.name || username,
       version: '1.0',
     };
   }

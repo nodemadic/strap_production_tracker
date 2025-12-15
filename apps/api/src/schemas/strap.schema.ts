@@ -14,7 +14,7 @@ export const kanbanFiltersSchema = z.object({
       end: z.coerce.date(),
     })
     .optional(),
-  assignedTo: z.string().uuid().optional(),
+  assignedTo: z.string().optional(), // Username string (not UUID)
   status: z
     .union([
       z.array(z.enum(['Queued', 'InProgress', 'Blocked', 'Testing', 'Complete', 'Scrapped'])),
@@ -45,7 +45,7 @@ export const updateStrapSchema = z.object({
   status: z.enum(['Queued', 'InProgress', 'Blocked', 'Testing', 'Complete', 'Scrapped']).optional(),
   priority: z.enum(['Low', 'Normal', 'High', 'Urgent']).optional(),
   productionNotes: z.string().max(1000).optional(),
-  assignedTo: z.string().uuid().nullable().optional(),
+  assignedTo: z.string().nullable().optional(), // Username string (not UUID)
   scrapReason: z.string().max(500).optional(),
 });
 
@@ -95,17 +95,18 @@ export const completeStrapSchema = z.object({
   qualityCheckConfirmed: z.literal(true, {
     errorMap: () => ({ message: 'Quality check confirmation is required to complete strap' }),
   }),
-  verifiedBy: z.string().uuid('Invalid user ID format').optional(),
+  verifiedBy: z.string().optional(), // Username string (not UUID)
   notes: z.string().max(1000, 'Completion notes must not exceed 1000 characters').optional(),
 });
 
 // Quarantine Strap Schema (AC: 7)
+// Note: quarantinedBy is optional - controller falls back to authenticated username
 export const quarantineStrapSchema = z.object({
   reason: z.enum(['Quality Issue', 'Component Defect', 'PCB Failure', 'Other'], {
     errorMap: () => ({ message: 'Invalid quarantine reason' }),
   }),
   issueDescription: z.string().min(1, 'Issue description is required').max(1000, 'Issue description must not exceed 1000 characters'),
-  quarantinedBy: z.string().uuid('Invalid user ID format'),
+  quarantinedBy: z.string().optional(), // Username string (not UUID) - optional, uses auth username if not provided
   salvagedPcb: z.boolean().optional(),
 });
 

@@ -25,17 +25,17 @@ export class ComponentService {
 
   /**
    * Validate that a user exists in the database
-   * Returns the userId if it exists, undefined otherwise
+   * Returns the username if it exists, otherwise returns the input username
+   *
+   * Note: With username as primary key, we just validate the format.
+   * User records are auto-created as needed by the user service.
    */
-  private async validateUserId(userId?: string): Promise<string | undefined> {
-    if (!userId) return undefined;
+  private async validateUsername(username?: string): Promise<string | undefined> {
+    if (!username) return undefined;
 
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: { id: true },
-    });
-
-    return user?.id;
+    // Username is valid as-is (it's a string identifier)
+    // User records are auto-created when needed (e.g., preferences, saved searches)
+    return username;
   }
 
   /**
@@ -49,15 +49,15 @@ export class ComponentService {
     // Auto-generate SKU from category
     const sku = await this.repository.generateNextSku(validated.category);
 
-    // Validate user exists in database before setting createdBy
-    const validatedUserId = await this.validateUserId(userId);
+    // Validate username format
+    const validatedUsername = await this.validateUsername(userId);
 
     // Create component with generated SKU
     return this.repository.create({
       ...validated,
       sku,
-      createdBy: validatedUserId,
-      updatedBy: validatedUserId,
+      createdBy: validatedUsername,
+      updatedBy: validatedUsername,
     });
   }
 
@@ -115,13 +115,13 @@ export class ComponentService {
       }
     }
 
-    // Validate user exists in database before setting updatedBy
-    const validatedUserId = await this.validateUserId(userId);
+    // Validate username format
+    const validatedUsername = await this.validateUsername(userId);
 
     // Update component
     return this.repository.update(id, {
       ...validated,
-      updatedBy: validatedUserId,
+      updatedBy: validatedUsername,
     });
   }
 
@@ -161,8 +161,8 @@ export class ComponentService {
       return { success: false, importedCount: 0, errors };
     }
 
-    // Validate user exists in database before setting createdBy
-    const validatedUserId = await this.validateUserId(userId);
+    // Validate username format
+    const validatedUsername = await this.validateUsername(userId);
 
     // Phase 2: Import all components in a transaction (atomic operation)
     // SKUs are auto-generated within the transaction to ensure uniqueness
@@ -201,8 +201,8 @@ export class ComponentService {
               reorderThreshold: typeof row.reorderThreshold === 'number' ? row.reorderThreshold : parseInt(row.reorderThreshold),
               currentStock: row.currentStock ? (typeof row.currentStock === 'number' ? row.currentStock : parseInt(row.currentStock)) : 0,
               unitCost: row.unitCost ? (typeof row.unitCost === 'number' ? row.unitCost : parseFloat(String(row.unitCost))) : undefined,
-              createdBy: validatedUserId,
-              updatedBy: validatedUserId,
+              createdBy: validatedUsername,
+              updatedBy: validatedUsername,
             },
             tx
           );

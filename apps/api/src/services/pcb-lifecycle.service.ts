@@ -43,15 +43,19 @@ export class PCBLifecycleService {
   }
 
   /**
-   * Get user name from user ID
+   * Get display name for a username
+   *
+   * Since username is now the primary identifier, this either returns the
+   * user's display name (if they have one set) or just the username itself.
    */
-  private async getUserName(userId: string): Promise<string> {
+  private async getUserName(username: string): Promise<string> {
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { username },
       select: { name: true },
     });
 
-    return user?.name || 'Unknown User';
+    // Return display name if set, otherwise return the username
+    return user?.name || username;
   }
 
   /**

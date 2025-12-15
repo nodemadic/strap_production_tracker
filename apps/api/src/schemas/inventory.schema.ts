@@ -51,7 +51,7 @@ export const adjustmentHistoryQuerySchema = z.object({
   componentId: z.string().uuid().optional(),
   startDate: z.string().datetime().optional(),
   endDate: z.string().datetime().optional(),
-  userId: z.string().uuid().optional(),
+  username: z.string().optional(), // Username string (not UUID) - renamed from userId
   page: z.string().transform(Number).pipe(z.number().int().positive()).optional(),
   limit: z.string().transform(Number).pipe(z.number().int().positive().max(100)).optional(),
 });

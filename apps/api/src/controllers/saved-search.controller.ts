@@ -2,7 +2,10 @@
  * Saved Search Controller
  * Story 5.3: Advanced Component Search - AC #5
  *
- * HTTP request handlers for saved search endpoints
+ * HTTP request handlers for saved search endpoints.
+ *
+ * Note: req.user.id contains the username (not UUID) after auth middleware changes.
+ * The service uses username as the user identifier.
  */
 
 import { Request, Response, NextFunction } from 'express';

@@ -21,7 +21,7 @@ export const kanbanBoardPreferencesSchema = z.object({
           end: z.coerce.date(),
         })
         .optional(),
-      assignedTo: z.string().uuid().optional(),
+      assignedTo: z.string().optional(), // Username string (not UUID)
       status: z
         .array(z.enum(['Queued', 'InProgress', 'Blocked', 'Testing', 'Complete', 'Scrapped']))
         .optional(),
