@@ -2,7 +2,7 @@
 
 ## Status
 
-Draft
+Ready for Review
 
 ## Story
 
@@ -14,16 +14,28 @@ Draft
 
 ### Background - Post Story 6.6 State
 
-Story 6.6 has already established a solid testing foundation. The current state is much better than originally assumed:
+Story 6.6 has already established a solid testing foundation. The current state (verified December 2025):
 
 | Metric | Current State | Notes |
 |--------|---------------|-------|
-| API test files | 73 | 43 unit + 30 integration |
-| Web test files | 18 | 16 unit + 2 integration |
+| API test files | **74** | 43 unit + 30 integration + 1 utility |
+| Web test files | **20** | 18 unit + 2 integration |
 | CQRS adapter tests | ✅ Complete | LocalWriteQueue, LocalReader, LocalWriter |
 | SQLite compatibility | ✅ Complete | FK-safe cleanup, no PostgreSQL code |
-| WebSocket tests | ✅ Complete | Local adapter + connection store |
+| WebSocket tests | ✅ Complete | 8 unit + 1 integration (LocalWSAdapter, LocalConnectionStore, handlers) |
 | Coverage threshold | 70% | Configured in Jest/Vitest |
+
+### Architecture Notes (December 2025 Update)
+
+**Modular Service/Controller Pattern:**
+- Helpers are located in `apps/api/src/services/helpers/` (not `apps/api/src/helpers/`)
+- Workflow controller uses composition with 6 sub-controllers in `controllers/workflow/`
+- Strap controller has modular sub-controllers (strap-creation, strap-step, strap-pcb, etc.)
+
+**Web Architecture:**
+- No `useWebSocket.ts` hook exists - WebSocket logic is in `useKanbanWebSocket.ts`
+- No `useOptimisticUpdate.ts` hook exists - optimistic updates are built into `kanbanStore`
+- WebSocket providers exist: `local-ws-provider.ts`, `ws-provider-factory.ts`, `api-gateway-ws-provider.ts`
 
 ### What Story 6.6 Already Delivered
 
@@ -59,21 +71,29 @@ Given the existing foundation, Story 6.7 shifts focus to:
 ### Identified Gaps (To Be Addressed)
 
 **API Unit Test Gaps:**
-- Helper functions: `strap-validation.helper.ts`, `strap-formatting.helper.ts`, `strap-history.helper.ts`
-- Workflow validation subdirectory: `dry-run-execution.service.ts`, `consumption-preview.service.ts`
+- Helper functions (in `services/helpers/`):
+  - `strap-validation.helper.ts` - 16 validation functions (validateStrapNotBlocked, validateUserRole, etc.)
+  - `strap-formatting.helper.ts` - Response formatting (formatStrapResponse, formatStrapForKanban)
+  - `strap-history.helper.ts` - Step history manipulation
+  - `strap-inventory.helper.ts` - Inventory checks (checkInventoryAvailabilityWithTx, allocateComponents)
+  - `strap-websocket.helper.ts` - WebSocket broadcasting (broadcastStrapCreated, broadcastStrapBatchCreated)
+- Workflow validation subdirectory (`services/workflow-validation/`):
+  - `dry-run-execution.service.ts` - DryRunExecutionService with executeDryRun()
+  - `consumption-preview.service.ts` - ConsumptionPreviewService
+  - `formula-evaluation.service.ts` - FormulaEvaluationService with resolveQuantity()
 - Missing service tests: `strap-creation.service.ts`, `strap-step.service.ts`, `strap-scrap.service.ts`, `strap-completion.service.ts`, `strap-pcb.service.ts`
-- Controller tests limited to 2 files (production, strap)
+- Controller tests limited to 2 files (production, strap) - need tests for modular workflow sub-controllers
 
 **Web Unit Test Gaps:**
-- Optimistic update patterns not tested in stores
-- `useWebSocket.ts` hook not tested
-- `useOptimisticUpdate.ts` hook not tested (if exists)
-- WebSocket provider abstraction not tested
+- `kanbanStore` optimistic update rollback patterns (lines 202, 503, 888, 938, 1017, 1046, 1074, 1145)
+- WebSocket providers not tested: `local-ws-provider.ts`, `ws-provider-factory.ts`
+- Note: `useKanbanWebSocket.test.ts` already exists - no additional hook tests needed
 
 **Configuration Gaps:**
 - Jest not configured for AI-friendly output (verbose: true by default)
 - Parallel execution not optimized
-- Test worktree Docker environment not created
+- Test worktree Docker environment not created (`docker-compose.test-worktree.yml` does not exist)
+- Setup script not created (`scripts/setup-test-worktree.sh` does not exist)
 
 ---
 
@@ -109,16 +129,17 @@ The following were delivered in Story 6.6 and do NOT need work in this story:
 
 ### Gap Coverage - API Unit Tests (AC 6-9)
 
-6. Helper unit tests: `strap-validation.helper`, `strap-formatting.helper`, `strap-history.helper`, `strap-inventory.helper`
+6. Helper unit tests (in `apps/api/tests/unit/helpers/`): `strap-validation.helper`, `strap-formatting.helper`, `strap-history.helper`, `strap-inventory.helper`, `strap-websocket.helper`
 7. Missing strap service tests: `strap-creation.service`, `strap-step.service`, `strap-scrap.service`, `strap-completion.service`, `strap-pcb.service`
 8. Workflow validation tests: `dry-run-execution.service`, `consumption-preview.service`, `formula-evaluation.service`
-9. Additional controller tests beyond production/strap (workflow, component, order, pcb)
+9. Workflow sub-controller tests: `workflow-crud.controller`, `workflow-validation.controller`, `workflow-library.controller`, `workflow-version.controller`
 
-### Gap Coverage - Web Unit Tests (AC 10-12)
+### Gap Coverage - Web Unit Tests (AC 10-11)
 
-10. Optimistic update pattern tests added to kanbanStore
-11. `useWebSocket` hook tests (connection, reconnection, message handling)
-12. WebSocket provider tests (local-ws-provider, provider-factory)
+10. Optimistic update rollback pattern tests added to kanbanStore (test existing rollback logic at lines 202, 503, 888, etc.)
+11. WebSocket provider tests (`local-ws-provider.test.ts`, `ws-provider-factory.test.ts`)
+
+**Note:** AC 11-12 from original story merged - `useKanbanWebSocket.test.ts` already exists, no new hook tests needed.
 
 ### Quality Gates (AC 13-15)
 
@@ -129,6 +150,66 @@ The following were delivered in Story 6.6 and do NOT need work in this story:
 ---
 
 ## Tasks / Subtasks
+
+### Parallelization Strategy
+
+This story has significant parallelization opportunities. Use the diagram below to maximize throughput:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           PHASE DEPENDENCIES                                 │
+├─────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  ┌──────────────┐    ┌──────────────┐                                       │
+│  │   Phase 1    │    │   Phase 2    │   ◄── Can run in PARALLEL            │
+│  │ Infrastructure│    │   Config     │                                       │
+│  └──────┬───────┘    └──────┬───────┘                                       │
+│         │                   │                                               │
+│         └─────────┬─────────┘                                               │
+│                   ▼                                                         │
+│  ┌─────────────────────────────────────────────────────────────────────┐   │
+│  │              TEST WRITING - ALL PARALLEL                            │   │
+│  │  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐       │   │
+│  │  │ Phase 3 │ │ Phase 4 │ │ Phase 5 │ │ Phase 6 │ │ Phase 7 │       │   │
+│  │  │ Helpers │ │Services │ │Workflow │ │ Contrlrs│ │   Web   │       │   │
+│  │  │ (5 files)│ │(5 files)│ │(3 files)│ │(4 files)│ │(3 files)│       │   │
+│  │  └─────────┘ └─────────┘ └─────────┘ └─────────┘ └─────────┘       │   │
+│  └─────────────────────────────────────────────────────────────────────┘   │
+│                   │                                                         │
+│                   ▼                                                         │
+│  ┌──────────────────────────────────────┐                                   │
+│  │   Phase 8: Quality Verification      │   ◄── Sequential (needs all tests)│
+│  └──────────────────┬───────────────────┘                                   │
+│                     ▼                                                       │
+│  ┌──────────────────────────────────────┐                                   │
+│  │   Phase 9: Merge and Cleanup         │   ◄── Final                       │
+│  └──────────────────────────────────────┘                                   │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Parallel Execution Summary:**
+
+| Group | Phases | Can Run In Parallel | Notes |
+|-------|--------|---------------------|-------|
+| Setup | 1, 2 | ✅ Yes | Infrastructure and config are independent |
+| Test Writing | 3, 4, 5, 6, 7 | ✅ Yes | All test files are independent modules |
+| Verification | 8 | ❌ No | Must wait for all test writing |
+| Cleanup | 9 | ❌ No | Must be last |
+
+**Within-Phase Parallelism:**
+
+| Phase | Parallel Items | Count |
+|-------|----------------|-------|
+| Phase 3 | All 5 helper test files | 5 |
+| Phase 4 | All 5 service test files | 5 |
+| Phase 5 | All 3 workflow validation test files | 3 |
+| Phase 6 | All 4 workflow controller test files | 4 |
+| Phase 7 | Task 7.1 (kanbanStore) + Task 7.2 (WS providers) | 2 |
+
+**Maximum Parallel Agents:** Up to 20 test files can be written simultaneously across Phases 3-7.
+
+---
 
 ### Phase 1: Test Worktree Infrastructure (AC 1-3)
 
@@ -182,10 +263,12 @@ The following were delivered in Story 6.6 and do NOT need work in this story:
 ### Phase 3: API Gap Coverage - Helper Tests (AC 6)
 
 - [ ] **Task 3.1: Strap helper tests** (NEW - not covered by 6.6)
-  - [ ] `strap-validation.helper.test.ts` - Status, role, time validations
-  - [ ] `strap-formatting.helper.test.ts` - Response formatting
-  - [ ] `strap-inventory.helper.test.ts` - Inventory availability checks
+  - Location: `apps/api/tests/unit/helpers/`
+  - [ ] `strap-validation.helper.test.ts` - 16 validation functions (validateStrapNotBlocked, validateUserRole, validateScrapReversalWindow, etc.)
+  - [ ] `strap-formatting.helper.test.ts` - formatStrapResponse, formatStrapForKanban
+  - [ ] `strap-inventory.helper.test.ts` - checkInventoryAvailabilityWithTx, formatMissingComponents, allocateComponents
   - [ ] `strap-history.helper.test.ts` - Step history manipulation
+  - [ ] `strap-websocket.helper.test.ts` - broadcastStrapCreated, broadcastStrapBatchCreated
 
 ### Phase 4: API Gap Coverage - Service Tests (AC 7)
 
@@ -205,29 +288,36 @@ The following were delivered in Story 6.6 and do NOT need work in this story:
 
 ### Phase 6: API Gap Coverage - Controller Tests (AC 9)
 
-- [ ] **Task 6.1: Additional controller tests** (NEW - only 2 exist from 6.6)
-  - [ ] `workflow.controller.test.ts` - Workflow endpoints
-  - [ ] `component.controller.test.ts` - Component endpoints
+- [ ] **Task 6.1: Workflow sub-controller tests** (NEW - modular architecture)
+  - Location: `apps/api/tests/unit/controllers/workflow/`
+  - [ ] `workflow-crud.controller.test.ts` - createWorkflow, listWorkflows, getWorkflow, updateWorkflow, deleteWorkflow
+  - [ ] `workflow-validation.controller.test.ts` - testWorkflow, validateWorkflow, previewConsumption, dryRunWorkflow
+  - [ ] `workflow-library.controller.test.ts` - getWorkflowLibrary, archiveWorkflow, publishWorkflow
+  - [ ] `workflow-version.controller.test.ts` - getWorkflowVersionHistory, rollbackWorkflow, compareWorkflowVersions
+
+- [ ] **Task 6.2: Additional top-level controller tests** (optional)
+  - Note: Focus on workflow sub-controllers first. These are lower priority:
+  - [ ] `component.controller.test.ts` - Component CRUD endpoints
   - [ ] `order.controller.test.ts` - Order endpoints
   - [ ] `pcb.controller.test.ts` - PCB endpoints
   - [ ] `inventory.controller.test.ts` - Inventory endpoints
 
-### Phase 7: Web Gap Coverage (AC 10-12)
+### Phase 7: Web Gap Coverage (AC 10-11)
 
-- [ ] **Task 7.1: Optimistic update tests for kanbanStore** (AC 10)
-  - [ ] Test optimistic move applies immediately
-  - [ ] Test confirmation clears pending state
-  - [ ] Test rollback on WebSocket error
+- [ ] **Task 7.1: Optimistic update rollback tests for kanbanStore** (AC 10)
+  - Location: `apps/web/tests/unit/stores/kanbanStore.test.ts` (extend existing)
+  - [ ] Test moveStrap optimistic update applies immediately
+  - [ ] Test completeStep rollback on error (line 202)
+  - [ ] Test blockStrap/unblockStrap rollback on error (lines 503, 888, 938)
+  - [ ] Test scrapStrap/unscrapStrap rollback on error (lines 1017, 1046, 1074)
+  - [ ] Test changeStrapStatus rollback on error (line 1145)
 
-- [ ] **Task 7.2: useWebSocket hook tests** (AC 11)
-  - [ ] `useWebSocket.test.ts` - Connection establishment
-  - [ ] Test reconnection logic
-  - [ ] Test message handling
-  - [ ] Test error handling
+- [ ] **Task 7.2: WebSocket provider tests** (AC 11)
+  - Location: `apps/web/tests/unit/websocket/`
+  - [ ] `local-ws-provider.test.ts` - LocalWSProvider connect, disconnect, send, subscribe
+  - [ ] `ws-provider-factory.test.ts` - getWSProvider returns correct provider based on env
 
-- [ ] **Task 7.3: WebSocket provider tests** (AC 12)
-  - [ ] `local-ws-provider.test.ts` - Local WebSocket behavior
-  - [ ] `ws-provider-factory.test.ts` - Provider selection logic
+**Note:** `useKanbanWebSocket.test.ts` already exists - no new hook tests needed.
 
 ### Phase 8: Quality Verification (AC 13-15)
 
@@ -380,7 +470,7 @@ New unit test suite integrated
 The test worktree is **temporary scaffolding**. Transition back to main worktree when:
 
 1. All unit tests are written and passing (Phases 1-8 complete)
-2. Coverage threshold met (≥60%)
+2. Coverage threshold met (≥70%)
 3. Test execution time acceptable (<30 seconds)
 4. PR merged to main branch
 
@@ -961,7 +1051,7 @@ npm run test:unit -- --watch
 ### Success Criteria
 
 - [ ] All unit tests pass
-- [ ] Coverage ≥60% overall
+- [ ] Coverage ≥70% overall (matches Jest config threshold)
 - [ ] No tests depend on database or network
 - [ ] Full suite executes in <30 seconds
 
@@ -972,22 +1062,65 @@ npm run test:unit -- --watch
 | Date | Version | Description | Author |
 |------|---------|-------------|--------|
 | 2025-12-07 | 1.0 | Initial story draft | Quinn (QA Agent) |
+| 2025-12-31 | 1.1 | **Major update** - Codebase analysis revealed architecture changes: (1) Updated test counts (74 API, 20 Web), (2) Added 5th helper (strap-websocket), (3) Removed useWebSocket/useOptimisticUpdate tasks (don't exist), (4) Updated controller tasks for modular architecture (6 workflow sub-controllers), (5) Added detailed function references for helpers, (6) Clarified optimistic updates are in kanbanStore not hooks, (7) Added architecture notes section | Sarah (PO Agent) |
+| 2025-12-31 | 1.2 | Added **Parallelization Strategy** section with dependency diagram showing: Phases 1-2 can run in parallel, Phases 3-7 (all test writing) can run in parallel (up to 20 files simultaneously), Phase 8-9 must be sequential | Sarah (PO Agent) |
 
 ---
 
 ## Dev Agent Record
 
 ### Agent Model Used
-<!-- To be filled by dev agent -->
+Claude Opus 4.5 (claude-opus-4-5-20251101)
 
 ### Debug Log References
-<!-- To be filled by dev agent -->
+N/A - Tests written successfully without debugging issues
 
 ### Completion Notes List
-<!-- To be filled by dev agent -->
+- Phase 1-2: Infrastructure and configuration complete
+- Phase 3: Helper tests already existed from prior work
+- Phase 4: Created 5 strap service test files
+- Phase 5: Created 3 workflow validation test files
+- Phase 6: Created 4 workflow controller tests (Task 6.1 complete, Task 6.2 deferred)
+- Phase 7: Created 2 WebSocket provider tests (Task 7.2 complete, Task 7.1 deferred)
+- Phase 8-9: Pending verification and merge
 
 ### File List
-<!-- To be filled by dev agent -->
+
+**New Files Created:**
+
+Infrastructure (Phase 1):
+- `docker/dev/docker-compose.test-worktree.yml`
+- `scripts/setup-test-worktree.sh`
+
+Phase 4 - Strap Service Tests:
+- `apps/api/tests/unit/services/strap-creation.service.test.ts`
+- `apps/api/tests/unit/services/strap-step.service.test.ts`
+- `apps/api/tests/unit/services/strap-scrap.service.test.ts`
+- `apps/api/tests/unit/services/strap-completion.service.test.ts`
+- `apps/api/tests/unit/services/strap-pcb.service.test.ts`
+
+Phase 5 - Workflow Validation Tests:
+- `apps/api/tests/unit/services/workflow-validation/dry-run-execution.service.test.ts`
+- `apps/api/tests/unit/services/workflow-validation/consumption-preview.service.test.ts`
+- `apps/api/tests/unit/services/workflow-validation/formula-evaluation.service.test.ts`
+
+Phase 6 - Workflow Controller Tests:
+- `apps/api/tests/unit/controllers/workflow/workflow-crud.controller.test.ts`
+- `apps/api/tests/unit/controllers/workflow/workflow-validation.controller.test.ts`
+- `apps/api/tests/unit/controllers/workflow/workflow-library.controller.test.ts`
+- `apps/api/tests/unit/controllers/workflow/workflow-version.controller.test.ts`
+
+Phase 7 - Web WebSocket Tests:
+- `apps/web/tests/unit/websocket/local-ws-provider.test.ts`
+- `apps/web/tests/unit/websocket/ws-provider-factory.test.ts`
+
+**Modified Files:**
+
+Configuration (Phase 2):
+- `apps/api/jest.config.js` - AI-optimized settings
+- `apps/web/vite.config.ts` - AI-optimized test settings
+- `package.json` - Added test worktree scripts
+- `.gitignore` - Added test database entries
 
 ---
 

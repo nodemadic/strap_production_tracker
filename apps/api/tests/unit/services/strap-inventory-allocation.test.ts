@@ -109,15 +109,15 @@ describe('Strap Inventory Allocation Helper', () => {
   });
 
   describe('checkInventoryAvailabilityWithTx with allocation', () => {
-    it('should use transaction and SELECT FOR UPDATE with allocated_quantity', async () => {
+    it('should use transaction client to query component with allocated_quantity', async () => {
       const mockTx = {
-        $queryRaw: jest.fn().mockResolvedValue([
-          {
+        component: {
+          findUnique: jest.fn().mockResolvedValue({
             id: 'comp-1',
-            current_stock: BigInt(100),
-            allocated_quantity: BigInt(30),
-          },
-        ]),
+            currentStock: 100,
+            allocatedQuantity: 30,
+          }),
+        },
       } as unknown as Prisma.TransactionClient;
 
       const result = await checkInventoryAvailabilityWithTx(
@@ -128,23 +128,22 @@ describe('Strap Inventory Allocation Helper', () => {
       expect(result.available).toBe(true);
       expect(result.missing).toBeUndefined();
 
-      // Verify the query includes allocated_quantity and FOR UPDATE
-      // Template literals split the query into an array at parameter positions
-      const queryCall = (mockTx.$queryRaw as jest.Mock).mock.calls[0][0];
-      const fullQuery = queryCall.join(' '); // Join all parts to check full query
-      expect(fullQuery).toContain('allocated_quantity');
-      expect(fullQuery).toContain('FOR UPDATE');
+      // Verify the query uses findUnique with allocatedQuantity
+      expect(mockTx.component.findUnique).toHaveBeenCalledWith({
+        where: { id: 'comp-1' },
+        select: { id: true, currentStock: true, allocatedQuantity: true },
+      });
     });
 
     it('should calculate availability correctly in transaction', async () => {
       const mockTx = {
-        $queryRaw: jest.fn().mockResolvedValue([
-          {
+        component: {
+          findUnique: jest.fn().mockResolvedValue({
             id: 'comp-1',
-            current_stock: BigInt(100),
-            allocated_quantity: BigInt(95), // Only 5 available
-          },
-        ]),
+            currentStock: 100,
+            allocatedQuantity: 95, // Only 5 available
+          }),
+        },
       } as unknown as Prisma.TransactionClient;
 
       const result = await checkInventoryAvailabilityWithTx(
@@ -161,8 +160,16 @@ describe('Strap Inventory Allocation Helper', () => {
 
   describe('allocateComponents', () => {
     it('should increment allocated_quantity for each component', async () => {
+      const mockFindUnique = jest.fn()
+        .mockResolvedValueOnce({ allocatedQuantity: 20 })
+        .mockResolvedValueOnce({ allocatedQuantity: 10 });
+      const mockUpdate = jest.fn().mockResolvedValue({});
+
       const mockTx = {
-        $executeRaw: jest.fn().mockResolvedValue(1),
+        component: {
+          findUnique: mockFindUnique,
+          update: mockUpdate,
+        },
       } as unknown as Prisma.TransactionClient;
 
       await allocateComponents(
@@ -173,22 +180,31 @@ describe('Strap Inventory Allocation Helper', () => {
         mockTx
       );
 
-      expect(mockTx.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(mockFindUnique).toHaveBeenCalledTimes(2);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
 
-      // Verify SQL for first component
-      const firstCall = (mockTx.$executeRaw as jest.Mock).mock.calls[0][0];
-      expect(firstCall[0]).toContain('UPDATE components');
-      expect(firstCall[0]).toContain('allocated_quantity = allocated_quantity +');
+      // Verify update for first component (20 + 10 = 30)
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { id: 'comp-1' },
+        data: { allocatedQuantity: 30 },
+      });
 
-      // Verify SQL for second component
-      const secondCall = (mockTx.$executeRaw as jest.Mock).mock.calls[1][0];
-      expect(secondCall[0]).toContain('UPDATE components');
-      expect(secondCall[0]).toContain('allocated_quantity = allocated_quantity +');
+      // Verify update for second component (10 + 5 = 15)
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { id: 'comp-2' },
+        data: { allocatedQuantity: 15 },
+      });
     });
 
     it('should handle zero quantity allocation', async () => {
+      const mockFindUnique = jest.fn().mockResolvedValue({ allocatedQuantity: 10 });
+      const mockUpdate = jest.fn().mockResolvedValue({});
+
       const mockTx = {
-        $executeRaw: jest.fn().mockResolvedValue(1),
+        component: {
+          findUnique: mockFindUnique,
+          update: mockUpdate,
+        },
       } as unknown as Prisma.TransactionClient;
 
       await allocateComponents(
@@ -196,14 +212,25 @@ describe('Strap Inventory Allocation Helper', () => {
         mockTx
       );
 
-      expect(mockTx.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { id: 'comp-1' },
+        data: { allocatedQuantity: 10 }, // 10 + 0 = 10
+      });
     });
   });
 
   describe('deallocateComponents', () => {
     it('should decrement allocated_quantity for each component', async () => {
+      const mockFindUnique = jest.fn()
+        .mockResolvedValueOnce({ allocatedQuantity: 30 })
+        .mockResolvedValueOnce({ allocatedQuantity: 20 });
+      const mockUpdate = jest.fn().mockResolvedValue({});
+
       const mockTx = {
-        $executeRaw: jest.fn().mockResolvedValue(1),
+        component: {
+          findUnique: mockFindUnique,
+          update: mockUpdate,
+        },
       } as unknown as Prisma.TransactionClient;
 
       await deallocateComponents(
@@ -214,22 +241,31 @@ describe('Strap Inventory Allocation Helper', () => {
         mockTx
       );
 
-      expect(mockTx.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(mockFindUnique).toHaveBeenCalledTimes(2);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
 
-      // Verify SQL for first component
-      const firstCall = (mockTx.$executeRaw as jest.Mock).mock.calls[0][0];
-      expect(firstCall[0]).toContain('UPDATE components');
-      expect(firstCall[0]).toContain('allocated_quantity = GREATEST(0, allocated_quantity -');
+      // Verify update for first component (30 - 10 = 20)
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { id: 'comp-1' },
+        data: { allocatedQuantity: 20 },
+      });
 
-      // Verify SQL for second component
-      const secondCall = (mockTx.$executeRaw as jest.Mock).mock.calls[1][0];
-      expect(secondCall[0]).toContain('UPDATE components');
-      expect(secondCall[0]).toContain('GREATEST(0,'); // Prevents negative allocation
+      // Verify update for second component (20 - 5 = 15)
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { id: 'comp-2' },
+        data: { allocatedQuantity: 15 },
+      });
     });
 
-    it('should prevent negative allocation with GREATEST(0, ...)', async () => {
+    it('should prevent negative allocation with Math.max(0, ...)', async () => {
+      const mockFindUnique = jest.fn().mockResolvedValue({ allocatedQuantity: 50 });
+      const mockUpdate = jest.fn().mockResolvedValue({});
+
       const mockTx = {
-        $executeRaw: jest.fn().mockResolvedValue(1),
+        component: {
+          findUnique: mockFindUnique,
+          update: mockUpdate,
+        },
       } as unknown as Prisma.TransactionClient;
 
       await deallocateComponents(
@@ -237,8 +273,11 @@ describe('Strap Inventory Allocation Helper', () => {
         mockTx
       );
 
-      const call = (mockTx.$executeRaw as jest.Mock).mock.calls[0][0];
-      expect(call[0]).toContain('GREATEST(0,');
+      // Should clamp to 0, not go negative (max(0, 50 - 1000) = 0)
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { id: 'comp-1' },
+        data: { allocatedQuantity: 0 },
+      });
     });
   });
 
@@ -255,9 +294,15 @@ describe('Strap Inventory Allocation Helper', () => {
       ]);
       expect(availabilityCheck.available).toBe(true);
 
-      // Step 2: Allocate components (would increase allocation to 50)
+      // Step 2: Allocate components (would increase allocation from 20 to 50)
+      const mockFindUnique = jest.fn().mockResolvedValue({ allocatedQuantity: 20 });
+      const mockUpdate = jest.fn().mockResolvedValue({});
+
       const mockTx = {
-        $executeRaw: jest.fn().mockResolvedValue(1),
+        component: {
+          findUnique: mockFindUnique,
+          update: mockUpdate,
+        },
       } as unknown as Prisma.TransactionClient;
 
       await allocateComponents(
@@ -265,7 +310,10 @@ describe('Strap Inventory Allocation Helper', () => {
         mockTx
       );
 
-      expect(mockTx.$executeRaw).toHaveBeenCalled();
+      expect(mockUpdate).toHaveBeenCalledWith({
+        where: { id: 'comp-1' },
+        data: { allocatedQuantity: 50 }, // 20 + 30 = 50
+      });
     });
 
     it('should prevent over-commitment scenario', async () => {

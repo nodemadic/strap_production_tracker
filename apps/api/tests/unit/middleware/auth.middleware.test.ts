@@ -35,7 +35,7 @@ describe('Authentication Middleware', () => {
 
       const mockAuthProvider = {
         verify: jest.fn().mockResolvedValue({
-          userId: 'user-123',
+          username: 'testusername',
           email: 'test@example.com',
           role: 'Engineer',
         }),
@@ -47,7 +47,8 @@ describe('Authentication Middleware', () => {
 
       expect(mockAuthProvider.verify).toHaveBeenCalledWith('valid-token');
       expect(mockRequest.user).toEqual({
-        id: 'user-123',
+        id: 'testusername',
+        username: 'testusername',
         email: 'test@example.com',
         role: 'Engineer',
       });
@@ -127,6 +128,7 @@ describe('Authorization Middleware', () => {
     mockRequest = {
       user: {
         id: 'user-123',
+        username: 'user-123',
         email: 'test@example.com',
         role: 'Engineer',
       },

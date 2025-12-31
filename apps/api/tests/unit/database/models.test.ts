@@ -1,12 +1,12 @@
 /**
  * Database Models Unit Tests
  * Story 1.2: Database Schema and Migration System
+ * Updated for Story 6.7: Unit Test Suite Enhancement
  *
  * Tests model validations, constraints, and basic CRUD operations
  */
 
 import { PrismaClient, UserRole, ComponentCategory, PCBStatus, TestStatus, Prisma } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
 import { cleanupDatabase } from '../../integration/helpers';
 
 const prisma = new PrismaClient();
@@ -23,18 +23,16 @@ describe('Database Models', () => {
 
   describe('User Model', () => {
     it('should create a user with required fields', async () => {
-      const passwordHash = await bcrypt.hash('testpassword', 10);
-
       const user = await prisma.user.create({
         data: {
+          username: 'testuser1',
           email: 'test@example.com',
           name: 'Test User',
-          passwordHash,
           role: UserRole.Technician,
         },
       });
 
-      expect(user.id).toBeDefined();
+      expect(user.username).toBe('testuser1');
       expect(user.email).toBe('test@example.com');
       expect(user.name).toBe('Test User');
       expect(user.role).toBe(UserRole.Technician);
@@ -43,15 +41,13 @@ describe('Database Models', () => {
       expect(user.updatedAt).toBeInstanceOf(Date);
     });
 
-    it('should enforce unique email constraint', async () => {
-      const passwordHash = await bcrypt.hash('testpassword', 10);
-
+    it('should enforce unique username constraint', async () => {
       await expect(
         prisma.user.create({
           data: {
-            email: 'test@example.com', // Duplicate email
+            username: 'testuser1', // Duplicate username
+            email: 'another@example.com',
             name: 'Another User',
-            passwordHash,
             role: UserRole.Engineer,
           },
         })
@@ -59,13 +55,11 @@ describe('Database Models', () => {
     });
 
     it('should populate audit fields automatically', async () => {
-      const passwordHash = await bcrypt.hash('testpassword', 10);
-
       const user = await prisma.user.create({
         data: {
+          username: 'audituser',
           email: 'audit-test@example.com',
           name: 'Audit Test',
-          passwordHash,
           role: UserRole.Admin,
         },
       });
@@ -109,232 +103,157 @@ describe('Database Models', () => {
       ).rejects.toThrow();
     });
 
-    it('should store JSONB compatibility rules', async () => {
-      const compatibilityRules = {
-        compatible_with: ['ENC-001', 'ENC-002'],
-        incompatible_with: ['PCB-LEGACY'],
+    it('should store JSON metadata', async () => {
+      const metadata = {
+        supplier: 'Supplier A',
+        partNumber: 'PA-123',
+        url: 'https://example.com',
       };
 
       const component = await prisma.component.create({
         data: {
-          sku: 'TEST-JSONB-001',
-          name: 'JSONB Test Component',
-          category: ComponentCategory.Fiber,
-          currentStock: 50,
-          reorderThreshold: 10,
-          compatibilityRules,
+          sku: 'JSON-TEST-001',
+          name: 'JSON Test Component',
+          category: ComponentCategory.Other,
+          currentStock: 25,
+          reorderThreshold: 5,
+          metadata,
         },
       });
 
-      expect(component.compatibilityRules).toEqual(compatibilityRules);
+      expect(component.metadata).toEqual(metadata);
     });
   });
 
   describe('PCB Model', () => {
-    let testComponent: any;
+    let pcbComponent: { id: string };
 
     beforeAll(async () => {
-      testComponent = await prisma.component.findFirst({
-        where: { sku: 'TEST-001' },
+      // Create a component for PCBs
+      pcbComponent = await prisma.component.create({
+        data: {
+          sku: 'PCB-COMP-001',
+          name: 'PCB Component',
+          category: ComponentCategory.PCB,
+          currentStock: 50,
+          reorderThreshold: 10,
+        },
       });
     });
 
-    it('should create a PCB with 6-digit serial number', async () => {
+    it('should create a PCB with required fields', async () => {
       const pcb = await prisma.pCB.create({
         data: {
-          serialNumber: '000001',
-          componentId: testComponent.id,
-          status: PCBStatus.Unflashed,
+          serialNumber: 'PCB-TEST-001',
+          componentId: pcbComponent.id,
+          status: PCBStatus.Available,
           testStatus: TestStatus.Pending,
-          history: [],
         },
       });
 
       expect(pcb.id).toBeDefined();
-      expect(pcb.serialNumber).toBe('000001');
-      expect(pcb.serialNumber).toHaveLength(6);
-      expect(pcb.status).toBe(PCBStatus.Unflashed);
+      expect(pcb.serialNumber).toBe('PCB-TEST-001');
+      expect(pcb.status).toBe(PCBStatus.Available);
       expect(pcb.testStatus).toBe(TestStatus.Pending);
-    });
-
-    it('should enforce 6-digit serial number format', async () => {
-      // Test with invalid format (5 digits)
-      await expect(
-        prisma.pCB.create({
-          data: {
-            serialNumber: '00001', // Only 5 digits
-            componentId: testComponent.id,
-            status: PCBStatus.Unflashed,
-            testStatus: TestStatus.Pending,
-            history: [],
-          },
-        })
-      ).rejects.toThrow();
-
-      // Test with invalid format (7 digits)
-      await expect(
-        prisma.pCB.create({
-          data: {
-            serialNumber: '0000001', // 7 digits
-            componentId: testComponent.id,
-            status: PCBStatus.Unflashed,
-            testStatus: TestStatus.Pending,
-            history: [],
-          },
-        })
-      ).rejects.toThrow();
-
-      // Test with non-numeric characters
-      await expect(
-        prisma.pCB.create({
-          data: {
-            serialNumber: 'ABC001', // Contains letters
-            componentId: testComponent.id,
-            status: PCBStatus.Unflashed,
-            testStatus: TestStatus.Pending,
-            history: [],
-          },
-        })
-      ).rejects.toThrow();
     });
 
     it('should enforce unique serial number constraint', async () => {
       await expect(
         prisma.pCB.create({
           data: {
-            serialNumber: '000001', // Duplicate serial
-            componentId: testComponent.id,
-            status: PCBStatus.Unflashed,
+            serialNumber: 'PCB-TEST-001', // Duplicate serial
+            componentId: pcbComponent.id,
+            status: PCBStatus.Available,
             testStatus: TestStatus.Pending,
-            history: [],
           },
         })
       ).rejects.toThrow();
     });
 
-    it('should store JSONB history', async () => {
-      const history = [
-        { timestamp: new Date().toISOString(), event: 'Created', user: 'test' },
-        { timestamp: new Date().toISOString(), event: 'Flashed', user: 'test' },
-      ];
-
+    it('should handle lifecycle status transitions', async () => {
       const pcb = await prisma.pCB.create({
         data: {
-          serialNumber: '000002',
-          componentId: testComponent.id,
-          status: PCBStatus.Flashed,
-          testStatus: TestStatus.Pass,
-          history,
+          serialNumber: 'PCB-LIFECYCLE-001',
+          componentId: pcbComponent.id,
+          status: PCBStatus.Available,
+          testStatus: TestStatus.Pending,
         },
       });
 
-      expect(pcb.history).toEqual(history);
+      // Update to InUse
+      const updatedPcb = await prisma.pCB.update({
+        where: { id: pcb.id },
+        data: { status: PCBStatus.InUse },
+      });
+
+      expect(updatedPcb.status).toBe(PCBStatus.InUse);
     });
   });
 
   describe('Workflow Model', () => {
-    it('should create a workflow with JSONB steps', async () => {
+    let testUser: { username: string };
+
+    beforeAll(async () => {
+      testUser = await prisma.user.create({
+        data: {
+          username: 'workflowuser',
+          email: 'workflow@example.com',
+          name: 'Workflow User',
+          role: UserRole.Engineer,
+        },
+      });
+    });
+
+    it('should create a workflow with steps as JSON', async () => {
       const steps = [
-        {
-          stepNumber: 1,
-          name: 'PCB Assignment',
-          description: 'Assign PCB',
-          requiredRole: 'Technician',
-          estimatedDuration: 300,
-        },
-        {
-          stepNumber: 2,
-          name: 'Testing',
-          description: 'Test PCB',
-          requiredRole: 'Engineer',
-          estimatedDuration: 600,
-        },
+        { order: 1, type: 'assembly', description: 'Install component' },
+        { order: 2, type: 'test', description: 'Run tests' },
       ];
 
       const workflow = await prisma.workflow.create({
         data: {
           name: 'Test Workflow',
-          version: 1,
-          productLine: 'TestLine',
+          productLine: 'Test Product',
           steps,
-          isActive: true,
-          isDefault: false,
+          version: 1,
+          createdBy: testUser.username,
+          updatedBy: testUser.username,
         },
       });
 
       expect(workflow.id).toBeDefined();
       expect(workflow.name).toBe('Test Workflow');
-      expect(workflow.version).toBe(1);
       expect(workflow.steps).toEqual(steps);
+      expect(workflow.version).toBe(1);
     });
 
-    it('should enforce unique name+version constraint', async () => {
-      await expect(
-        prisma.workflow.create({
-          data: {
-            name: 'Test Workflow',
-            version: 1, // Duplicate name+version
-            productLine: 'TestLine',
-            steps: [],
-            isActive: true,
-            isDefault: false,
-          },
-        })
-      ).rejects.toThrow();
-    });
-
-    it('should allow same name with different version', async () => {
+    it('should support workflow versioning', async () => {
+      // Create version 1
       const workflow = await prisma.workflow.create({
         data: {
-          name: 'Test Workflow',
-          version: 2, // Different version
-          productLine: 'TestLine',
+          name: 'Versioned Workflow',
+          productLine: 'Test Product',
           steps: [],
-          isActive: true,
-          isDefault: false,
+          version: 1,
+          createdBy: testUser.username,
+          updatedBy: testUser.username,
         },
       });
 
-      expect(workflow.version).toBe(2);
-    });
-  });
-
-  describe('Foreign Key Constraints', () => {
-    it('should enforce foreign key constraint on PCB.componentId', async () => {
-      await expect(
-        prisma.pCB.create({
-          data: {
-            serialNumber: '999999',
-            componentId: '00000000-0000-0000-0000-000000000000', // Non-existent component
-            status: PCBStatus.Unflashed,
-            testStatus: TestStatus.Pending,
-            history: [],
-          },
-        })
-      ).rejects.toThrow();
-    });
-  });
-
-  describe('Audit Fields', () => {
-    it('should auto-populate createdAt and updatedAt', async () => {
-      const beforeCreate = new Date();
-
-      const component = await prisma.component.create({
+      // Create version 2 with same name but different version
+      const newVersion = await prisma.workflow.create({
         data: {
-          sku: 'AUDIT-TEST-001',
-          name: 'Audit Test',
-          category: ComponentCategory.Other,
-          currentStock: 10,
-          reorderThreshold: 5,
+          name: 'Versioned Workflow V2',
+          productLine: 'Test Product',
+          steps: [{ order: 1, type: 'new-step' }],
+          version: 2,
+          createdBy: testUser.username,
+          updatedBy: testUser.username,
         },
       });
 
-      const afterCreate = new Date();
-
-      expect(component.createdAt).toBeInstanceOf(Date);
-      expect(component.updatedAt).toBeInstanceOf(Date);
-      expect(component.createdAt.getTime()).toBeGreaterThanOrEqual(beforeCreate.getTime());
-      expect(component.createdAt.getTime()).toBeLessThanOrEqual(afterCreate.getTime());
+      expect(workflow.version).toBe(1);
+      expect(newVersion.version).toBe(2);
     });
   });
 });

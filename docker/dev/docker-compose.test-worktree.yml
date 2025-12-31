@@ -1,0 +1,114 @@
+# Test Worktree Docker Compose Configuration
+# Story 6.7: Unit Test Suite Enhancement
+# Uses isolated ports to allow parallel development with main worktree
+
+version: '3.9'
+
+services:
+  # Backend API Service (Express + TypeScript + SQLite)
+  # Isolated test worktree configuration
+  api:
+    build:
+      context: ../../
+      dockerfile: docker/dev/Dockerfile.api
+    container_name: strap-test-api
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      WS_PORT: 3001
+      # Test worktree SQLite database (isolated)
+      DATABASE_URL: file:/app/data/test-strap-db.sqlite
+      # CQRS Provider Configuration
+      STORAGE_PROVIDER: local
+      QUEUE_PROVIDER: local
+      WEBSOCKET_PROVIDER: local
+      CONNECTIONS_STORE: local
+      # Authentication
+      JWT_SECRET: test-secret-key-for-worktree
+      JWT_EXPIRY: 1d
+      REFRESH_TOKEN_EXPIRY: 7d
+      AUTH_PROVIDER: mock
+      # Logging
+      LOG_LEVEL: debug
+      ENABLE_METRICS: "true"
+      # Security
+      API_RATE_LIMIT: 100
+      CORS_ORIGIN: http://localhost:5273
+    ports:
+      - "3100:3000"   # API on test port
+      - "3101:3001"   # WebSocket on test port
+    volumes:
+      - ../../apps/api/src:/app/apps/api/src
+      - ../../apps/api/tests:/app/apps/api/tests
+      - ../../apps/api/package.json:/app/apps/api/package.json
+      - ../../packages:/app/packages
+      - test_api_node_modules:/app/node_modules
+      - test_api_app_node_modules:/app/apps/api/node_modules
+      # Test worktree SQLite data persistence (isolated)
+      - test_sqlite_data:/app/data
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - strap-test-network
+    command: sh -c "mkdir -p /app/data && cd /app/apps/api && npm run prisma:generate && npm run migrate:deploy && npm run dev"
+
+  # Frontend Web Service (React + Vite)
+  web:
+    build:
+      context: ../../
+      dockerfile: docker/dev/Dockerfile.web
+    container_name: strap-test-web
+    environment:
+      VITE_API_URL: http://localhost:3100/api/v1
+      VITE_WS_URL: ws://localhost:3101
+      VITE_WS_PROVIDER: local
+      VITE_ENV: development
+      VITE_ENABLE_DEBUG: "true"
+    ports:
+      - "5273:5173"   # Web on test port
+    volumes:
+      - ../../apps/web/src:/app/apps/web/src
+      - ../../apps/web/package.json:/app/apps/web/package.json
+      - ../../packages:/app/packages
+      - test_web_node_modules:/app/node_modules
+      - test_web_app_node_modules:/app/apps/web/node_modules
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5173"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - strap-test-network
+    command: sh -c "cd /app/apps/web && npm run dev -- --host 0.0.0.0"
+
+volumes:
+  # Test worktree isolated volumes
+  test_sqlite_data:
+    name: strap-test-sqlite-data
+  test_api_node_modules:
+    name: strap-test-api-node-modules
+  test_api_app_node_modules:
+    name: strap-test-api-app-node-modules
+  test_web_node_modules:
+    name: strap-test-web-node-modules
+  test_web_app_node_modules:
+    name: strap-test-web-app-node-modules
+
+networks:
+  strap-test-network:
+    name: strap-test-network
+    driver: bridge

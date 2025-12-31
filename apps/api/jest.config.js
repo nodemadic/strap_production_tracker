@@ -36,6 +36,13 @@ module.exports = {
       },
     }],
   },
-  testTimeout: 30000, // 30 seconds for database operations
-  maxWorkers: 1, // Run tests serially to avoid database conflicts
+  // Story 6.7: AI-Optimized Test Configuration
+  // Unit tests: fast timeout, parallel execution
+  // Integration tests: longer timeout, serial execution
+  testTimeout: process.env.TEST_TYPE === 'unit' ? 5000 : 30000,
+  maxWorkers: process.env.TEST_TYPE === 'unit' ? '50%' : 1,
+  // AI-friendly output: minimal verbosity, structured failures
+  verbose: false,
+  // Disable animations in CI
+  ...(process.env.CI && { reporters: ['default'] }),
 };

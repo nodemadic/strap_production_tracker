@@ -208,7 +208,7 @@ describe('WebSocket Broadcaster', () => {
         (config as any).websocketProvider = 'unknown';
 
         expect(() => createBroadcaster()).toThrow(
-          "Unknown WEBSOCKET_PROVIDER: unknown. Valid values: 'socketio', 'noop', 'apigateway'"
+          "Unknown WEBSOCKET_PROVIDER: unknown. Valid values: 'local', 'socketio', 'noop', 'apigateway'"
         );
       });
     });

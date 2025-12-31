@@ -4,7 +4,6 @@
 
 import { prisma } from '../../src/utils/prisma';
 import jwt from 'jsonwebtoken';
-import bcrypt from 'bcrypt';
 
 /**
  * Clean up database before tests
@@ -36,15 +35,13 @@ export async function cleanupDatabase() {
  * Create a test user
  */
 export async function createTestUser(
-  email: string = 'test@example.com',
-  password: string = 'Test123!'
+  username: string = 'testuser',
+  email: string = 'test@example.com'
 ) {
-  const hashedPassword = await bcrypt.hash(password, 10);
-
   const user = await prisma.user.create({
     data: {
+      username,
       email,
-      passwordHash: hashedPassword,
       name: 'Test User',
       role: 'Technician',
       isActive: true,

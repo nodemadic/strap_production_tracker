@@ -386,7 +386,7 @@ describe('CQRS Middleware', () => {
         const req = createMockRequest({
           method: 'POST',
           path: '/api/v1/straps',
-          user: { id: 'user-123', email: 'test@test.com', role: 'Engineer' },
+          user: { id: 'user-123', username: 'user-123', email: 'test@test.com', role: 'Engineer' },
         });
         const res = createMockResponse();
         const next = jest.fn();

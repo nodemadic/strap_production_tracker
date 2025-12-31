@@ -27,9 +27,22 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './tests/setup.ts',
+    // Story 6.7: AI-Optimized Test Configuration
+    // Parallel execution with thread pool
+    pool: 'threads',
+    poolOptions: {
+      threads: {
+        singleThread: false,
+        isolate: true,
+      },
+    },
+    // AI-friendly output: minimal verbosity
+    reporters: process.env.CI ? ['basic'] : ['default'],
+    // Fast feedback
+    testTimeout: 5000,
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json', 'html', 'lcov'],
+      reporter: ['text-summary', 'json', 'html', 'lcov'],
       exclude: [
         'node_modules/',
         'tests/',

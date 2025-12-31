@@ -229,7 +229,7 @@ export async function cleanupTestUsers(userIds: string[]): Promise<void> {
     });
 
     await prisma.user.deleteMany({
-      where: { id: { in: userIds } },
+      where: { username: { in: userIds } },
     });
   } catch (error) {
     console.error('User cleanup failed:', error);

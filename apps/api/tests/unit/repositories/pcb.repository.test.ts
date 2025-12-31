@@ -109,7 +109,7 @@ describe('PCBRepository - Lifecycle Methods', () => {
       });
     });
 
-    it('should filter quarantined PCBs by search term (case-insensitive)', async () => {
+    it('should filter quarantined PCBs by search term', async () => {
       const mockPCBs = [
         {
           id: 'pcb-1',
@@ -120,15 +120,15 @@ describe('PCBRepository - Lifecycle Methods', () => {
 
       mockPrisma.pCB.findMany.mockResolvedValue(mockPCBs);
 
-      const result = await repository.findQuarantined('failed qa');
+      const result = await repository.findQuarantined('Failed QA');
 
       expect(result).toEqual(mockPCBs);
+      // SQLite doesn't support mode: 'insensitive', so just contains
       expect(mockPrisma.pCB.findMany).toHaveBeenCalledWith({
         where: {
           status: PCBStatus.Quarantined,
           quarantineReason: {
-            contains: 'failed qa',
-            mode: 'insensitive',
+            contains: 'Failed QA',
           },
         },
         include: { component: true },

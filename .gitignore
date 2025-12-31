@@ -45,6 +45,9 @@ Thumbs.db
 # Testing
 coverage/
 .nyc_output/
+test-results.json
+**/test-strap-db.sqlite
+**/test-strap-db.sqlite-journal
 
 # Docker
 .docker/

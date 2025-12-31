@@ -71,7 +71,7 @@ so that I can rapidly validate changes with minimal output noise and maximum par
 - ✅ CQRS adapter tests (LocalWriteQueue, LocalReader, LocalWriter)
 - ✅ WebSocket adapter tests (LocalWSAdapter, LocalConnectionStore)
 - ✅ SQLite-compatible test infrastructure
-- ✅ 43 API unit tests, 16 Web unit tests
+- ✅ 74 API tests, 20 Web tests (including useKanbanWebSocket hook)
 
 **Acceptance Criteria:**
 1. Separate Docker Compose file for test worktree (`docker/dev/docker-compose.test-worktree.yml`)
@@ -79,16 +79,15 @@ so that I can rapidly validate changes with minimal output noise and maximum par
 3. Test worktree uses separate SQLite database (`./data/test-strap-db.sqlite`)
 4. Test output optimized for AI: minimal verbosity, structured failure reports, no animations
 5. Tests run in parallel (Jest workers, Vitest threads)
-6. Helper unit tests: strap-validation, strap-formatting, strap-inventory, strap-history
+6. Helper unit tests: strap-validation, strap-formatting, strap-inventory, strap-history, strap-websocket
 7. Missing strap service tests: strap-creation, strap-step, strap-scrap, strap-completion, strap-pcb
 8. Workflow validation tests: dry-run-execution, consumption-preview, formula-evaluation
-9. Additional controller tests: workflow, component, order, pcb, inventory
-10. Optimistic update pattern tests for kanbanStore
-11. useWebSocket hook tests
-12. WebSocket provider tests (local-ws-provider, provider-factory)
-13. All unit tests pass with `npm run test:unit`
-14. Code coverage maintained at ≥70%
-15. Test execution time <30 seconds for full unit suite
+9. Workflow sub-controller tests: workflow-crud, workflow-validation, workflow-library, workflow-version
+10. Optimistic update rollback pattern tests for kanbanStore
+11. WebSocket provider tests (local-ws-provider, ws-provider-factory)
+12. All unit tests pass with `npm run test:unit`
+13. Code coverage maintained at ≥70%
+14. Test execution time <30 seconds for full unit suite
 
 See `docs/stories/6.7.unit-test-suite-rebuild/story.md` for detailed tasks.
 
