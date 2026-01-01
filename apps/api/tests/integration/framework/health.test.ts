@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/app';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -37,22 +36,21 @@ describe('GET /api/v1', () => {
     // Clean database before each test for isolation
     await cleanupDatabase();
 
-    // Create test user for authenticated requests
-    const passwordHash = await bcrypt.hash('Test123!', 10);
+    // Create test user with username as primary key (no passwordHash - auth is external)
     testUser = await prisma.user.create({
       data: {
+        username: 'health-test-user',
         email: 'health-test@example.com',
         name: 'Health Test User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
     });
 
-    // Get auth token
+    // Get auth token using MockAuth
     const loginRes = await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: 'health-test@example.com', password: 'Test123!' });
+      .send({ username: 'health-test-user', password: 'Test123!' });
     authToken = loginRes.body.token;
   });
 

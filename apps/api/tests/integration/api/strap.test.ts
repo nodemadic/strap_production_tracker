@@ -5,7 +5,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -24,51 +23,54 @@ describe('Strap/Kanban API', () => {
 
   beforeAll(async () => {
     // Create test users (use upsert for idempotency)
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.upsert({
-      where: { email: 'engineer-strap-test@example.com' },
+      username: 'engineer-strap-test',
+      where: { username: 'engineer-strap-test' },
       update: {},
       create: {
+        username: 'engineer-strap-test',
         email: 'engineer-strap-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
     });
 
     technicianUser = await prisma.user.upsert({
-      where: { email: 'technician-strap-test@example.com' },
+      username: 'technician-strap-test',
+      where: { username: 'technician-strap-test' },
       update: {},
       create: {
+        username: 'technician-strap-test',
         email: 'technician-strap-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
     });
 
     adminUser = await prisma.user.upsert({
-      where: { email: 'admin-strap-test@example.com' },
+      username: 'admin-strap-test',
+      where: { username: 'admin-strap-test' },
       update: {},
       create: {
+        username: 'admin-strap-test',
         email: 'admin-strap-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
     });
 
     orderMgmtUser = await prisma.user.upsert({
-      where: { email: 'ordermgmt-strap-test@example.com' },
+      username: 'ordermgmt-strap-test',
+      where: { username: 'ordermgmt-strap-test' },
       update: {},
       create: {
+        username: 'ordermgmt-strap-test',
         email: 'ordermgmt-strap-test@example.com',
         name: 'Order Management User',
-        passwordHash,
         role: 'OrderManagement',
         isActive: true,
       },
@@ -106,7 +108,7 @@ describe('Strap/Kanban API', () => {
         description: 'Test workflow for kanban',
         isActive: true,
         isDefault: false,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
         steps: [
           {
             id: 'step-1',
@@ -158,7 +160,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       }),
       prisma.strap.create({
@@ -176,7 +178,7 @@ describe('Strap/Kanban API', () => {
               stepIndex: 0,
               startedAt: new Date(Date.now() - 3600000),
               completedAt: new Date(Date.now() - 1800000),
-              completedBy: technicianUser.id,
+              completedBy: technicianUser.username,
               notes: null,
             },
             {
@@ -188,7 +190,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(Date.now() - 3600000),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       }),
       prisma.strap.create({
@@ -211,7 +213,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       }),
     ]);
@@ -248,10 +250,10 @@ describe('Strap/Kanban API', () => {
 
   afterAll(async () => {
     // Cleanup users
-    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } }).catch(() => {});
-    if (technicianUser) await prisma.user.delete({ where: { id: technicianUser.id } }).catch(() => {});
-    if (adminUser) await prisma.user.delete({ where: { id: adminUser.id } }).catch(() => {});
-    if (orderMgmtUser) await prisma.user.delete({ where: { id: orderMgmtUser.id } }).catch(() => {});
+    if (engineerUser) await prisma.user.delete({ where: { username: engineerUser.username } }).catch(() => {});
+    if (technicianUser) await prisma.user.delete({ where: { username: technicianUser.username } }).catch(() => {});
+    if (adminUser) await prisma.user.delete({ where: { username: adminUser.username } }).catch(() => {});
+    if (orderMgmtUser) await prisma.user.delete({ where: { username: orderMgmtUser.username } }).catch(() => {});
 
     await prisma.$disconnect();
   });
@@ -445,7 +447,7 @@ describe('Strap/Kanban API', () => {
           unitOfMeasure: 'pcs',
           unitCost: 5.0,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -514,7 +516,7 @@ describe('Strap/Kanban API', () => {
       const year = new Date().getFullYear();
       expect(response.body.uid).toMatch(new RegExp(`^STR-${year}-\\d{3}$`));
       expect(response.body.components).toHaveLength(1);
-      expect(response.body.createdBy).toBe(engineerUser.id);
+      expect(response.body.createdBy).toBe(engineerUser.username);
     });
 
     it('should generate unique UIDs (AC #2)', async () => {
@@ -663,7 +665,7 @@ describe('Strap/Kanban API', () => {
           unitOfMeasure: 'pcs',
           unitCost: 5.0,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -763,7 +765,7 @@ describe('Strap/Kanban API', () => {
           unitOfMeasure: 'pcs',
           unitCost: 5.0,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -776,7 +778,7 @@ describe('Strap/Kanban API', () => {
           description: 'Test workflow for step execution',
           isActive: true,
           isDefault: false,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
           steps: [
             {
               id: 'step-1',
@@ -825,7 +827,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(Date.now() - 300000),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
     });
@@ -862,7 +864,7 @@ describe('Strap/Kanban API', () => {
       // Verify step history includes duration
       const completedStep = response.body.stepHistory[0];
       expect(completedStep.completedAt).not.toBeNull();
-      expect(completedStep.completedBy).toBe(technicianUser.id);
+      expect(completedStep.completedBy).toBe(technicianUser.username);
       expect(completedStep.notes).toBe('Assembly completed successfully');
       expect(completedStep.duration).toBeGreaterThan(0);
 
@@ -948,7 +950,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
     });
@@ -1011,7 +1013,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
           productionNotes: 'Blocked: Missing component',
         },
       });
@@ -1078,7 +1080,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
     });
@@ -1149,7 +1151,7 @@ describe('Strap/Kanban API', () => {
           unitOfMeasure: 'pcs',
           unitCost: 5.0,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -1162,7 +1164,7 @@ describe('Strap/Kanban API', () => {
           description: 'Test workflow for undo',
           isActive: true,
           isDefault: false,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
           steps: [
             {
               id: 'step-1',
@@ -1206,7 +1208,7 @@ describe('Strap/Kanban API', () => {
               stepIndex: 0,
               startedAt: new Date(Date.now() - 600000), // 10 minutes ago
               completedAt: new Date(Date.now() - 300000), // 5 minutes ago (within 30 min window)
-              completedBy: technicianUser.id,
+              completedBy: technicianUser.username,
               notes: 'Step completed',
               duration: 300000,
             },
@@ -1219,7 +1221,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(Date.now() - 600000),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
 
@@ -1238,7 +1240,7 @@ describe('Strap/Kanban API', () => {
           quantityChange: -3,
           reason: 'Step 0 completion',
           relatedStrapId: testStrap.uid,
-          performedBy: technicianUser.id,
+          performedBy: technicianUser.username,
           performedAt: new Date(Date.now() - 300000),
         },
       });
@@ -1293,7 +1295,7 @@ describe('Strap/Kanban API', () => {
               stepIndex: 0,
               startedAt: new Date(Date.now() - 3000000), // 50 minutes ago
               completedAt: new Date(Date.now() - 2700000), // 45 minutes ago (outside window)
-              completedBy: technicianUser.id,
+              completedBy: technicianUser.username,
               notes: 'Step completed',
               duration: 300000,
             },
@@ -1334,7 +1336,7 @@ describe('Strap/Kanban API', () => {
               stepIndex: 0,
               startedAt: new Date(Date.now() - 60000), // 1 minute ago
               completedAt: new Date(Date.now() - 30000), // 30 seconds ago (within window)
-              completedBy: technicianUser.id,
+              completedBy: technicianUser.username,
               notes: 'Step completed',
               duration: 30000,
             },
@@ -1384,7 +1386,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
     });
@@ -1441,7 +1443,7 @@ describe('Strap/Kanban API', () => {
           unitOfMeasure: 'pcs',
           unitCost: 5.0,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -1454,7 +1456,7 @@ describe('Strap/Kanban API', () => {
           description: 'Test workflow for component popup',
           isActive: true,
           isDefault: false,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
           steps: [
             {
               id: 'step-1',
@@ -1492,7 +1494,7 @@ describe('Strap/Kanban API', () => {
           testStatus: 'Pass',
           testResults: {},
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -1519,7 +1521,7 @@ describe('Strap/Kanban API', () => {
               stepIndex: 0,
               startedAt: new Date(Date.now() - 7200000),
               completedAt: new Date(Date.now() - 3600000),
-              completedBy: technicianUser.id,
+              completedBy: technicianUser.username,
               notes: 'Assembly completed',
             },
             {
@@ -1531,7 +1533,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(Date.now() - 7200000),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
 
@@ -1657,7 +1659,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
 
@@ -1702,7 +1704,7 @@ describe('Strap/Kanban API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
 

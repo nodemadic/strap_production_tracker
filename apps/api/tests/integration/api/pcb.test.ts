@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -23,13 +22,12 @@ describe('PCB Management API', () => {
     await cleanupDatabase();
 
     // Create test users with different roles
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-pcb-test',
         email: 'engineer-pcb-test@example.com',
         name: 'Engineer PCB User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -37,9 +35,9 @@ describe('PCB Management API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-pcb-test',
         email: 'admin-pcb-test@example.com',
         name: 'Admin PCB User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -47,9 +45,9 @@ describe('PCB Management API', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-pcb-test',
         email: 'technician-pcb-test@example.com',
         name: 'Technician PCB User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -81,7 +79,7 @@ describe('PCB Management API', () => {
         currentStock: 100,
         reorderThreshold: 10,
         isActive: true,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
     });
   });
@@ -111,8 +109,8 @@ describe('PCB Management API', () => {
           status: 'Flashed',
           flashedAt: new Date(),
           componentId: testComponent.id,
-          flashedBy: engineerUser.id,
-          createdBy: engineerUser.id,
+          flashedBy: engineerUser.username,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -163,7 +161,7 @@ describe('PCB Management API', () => {
       expect(response.body.firmwareVersion).toBe('v2.1.3');
       expect(response.body.status).toBe('Flashed');
       expect(response.body.flashedAt).toBeTruthy();
-      expect(response.body.flashedBy).toBe(engineerUser.id);
+      expect(response.body.flashedBy).toBe(engineerUser.username);
     });
 
     it('should create PCB with Admin role', async () => {
@@ -301,7 +299,7 @@ describe('PCB Management API', () => {
           currentStock: 10,
           reorderThreshold: 5,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -370,7 +368,7 @@ describe('PCB Management API', () => {
       expect(response.body[2].serialNumber).toBe('900103');
       response.body.forEach((pcb: any) => {
         expect(pcb.status).toBe('Flashed');
-        expect(pcb.flashedBy).toBe(engineerUser.id);
+        expect(pcb.flashedBy).toBe(engineerUser.username);
       });
     });
 
@@ -504,8 +502,8 @@ describe('PCB Management API', () => {
           status: 'Flashed',
           flashedAt: new Date(),
           componentId: testComponent.id,
-          flashedBy: engineerUser.id,
-          createdBy: engineerUser.id,
+          flashedBy: engineerUser.username,
+          createdBy: engineerUser.username,
         },
       });
 

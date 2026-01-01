@@ -247,6 +247,7 @@ describe('Workflow Versioning and Copying (Story 5.5)', () => {
 
   describe('AC #6: Version History', () => {
     it('should return enhanced version history with updatedAt and changeSummary', async () => {
+      // Note: createdBy/updatedBy now store username strings directly (no more User relations)
       const mockVersions = [
         {
           id: 'v3',
@@ -254,13 +255,11 @@ describe('Workflow Versioning and Copying (Story 5.5)', () => {
           version: 3,
           status: 'Draft',
           createdAt: new Date('2024-03-01'),
-          createdBy: 'user-1',
+          createdBy: 'john_doe',
           updatedAt: new Date('2024-03-02'),
-          updatedBy: 'user-1',
+          updatedBy: 'john_doe',
           description: null,
           isActive: true,
-          creator: { id: 'user-1', name: 'John Doe' },
-          updater: { id: 'user-1', name: 'John Doe' },
         },
         {
           id: 'v2',
@@ -268,13 +267,11 @@ describe('Workflow Versioning and Copying (Story 5.5)', () => {
           version: 2,
           status: 'Archived',
           createdAt: new Date('2024-02-01'),
-          createdBy: 'user-1',
+          createdBy: 'john_doe',
           updatedAt: new Date('2024-02-01'),
-          updatedBy: 'user-1',
+          updatedBy: 'john_doe',
           description: null,
           isActive: false,
-          creator: { id: 'user-1', name: 'John Doe' },
-          updater: { id: 'user-1', name: 'John Doe' },
         },
       ];
 
@@ -287,14 +284,15 @@ describe('Workflow Versioning and Copying (Story 5.5)', () => {
         id: 'v3',
         version: 3,
         status: 'Draft',
-        createdByName: 'John Doe',
-        updatedByName: 'John Doe',
+        createdByName: 'john_doe', // Now comes directly from createdBy field
+        updatedByName: 'john_doe', // Now comes directly from updatedBy field
         changeSummary: 'Draft - pending publication',
       });
       expect(result[1].changeSummary).toBe('Archived (superseded by v3)');
     });
 
     it('should include copy description in changeSummary', async () => {
+      // Note: createdBy/updatedBy now store username strings directly (no more User relations)
       const mockVersions = [
         {
           id: 'v1',
@@ -302,13 +300,11 @@ describe('Workflow Versioning and Copying (Story 5.5)', () => {
           version: 1,
           status: 'Draft',
           createdAt: new Date(),
-          createdBy: 'user-1',
+          createdBy: 'john_doe',
           updatedAt: new Date(),
-          updatedBy: 'user-1',
+          updatedBy: 'john_doe',
           description: 'Copied from Original v2',
           isActive: true,
-          creator: { id: 'user-1', name: 'John Doe' },
-          updater: null,
         },
       ];
 

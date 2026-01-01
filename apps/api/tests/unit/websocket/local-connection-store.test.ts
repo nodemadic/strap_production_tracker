@@ -304,14 +304,15 @@ describe('LocalConnectionStore', () => {
 
   describe('TTL expiration', () => {
     it('should filter expired connections from room queries', async () => {
-      // Create store with very short TTL
+      // Create store with very short TTL (0 hours = expires immediately)
       const shortTTLStore = new LocalConnectionStore({ ttlHours: 0 });
 
       await shortTTLStore.storeConnection('conn-1', 'user-1');
       await shortTTLStore.joinRoom('conn-1', 'workflow:abc');
 
-      // Force TTL to expire by waiting
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Wait for at least 1 full second for TTL to expire
+      // TTL is stored in seconds, so need to cross the second boundary
+      await new Promise((resolve) => setTimeout(resolve, 1100));
 
       const connections = await shortTTLStore.getConnectionsInRoom('workflow:abc');
       expect(connections).toEqual([]);

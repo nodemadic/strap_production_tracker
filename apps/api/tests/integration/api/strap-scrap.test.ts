@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -23,13 +22,12 @@ describe('Strap Scrap API - Story 4.6', () => {
 
   beforeEach(async () => {
     // Create test users
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-scrap-test',
         email: 'engineer-scrap-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -37,9 +35,9 @@ describe('Strap Scrap API - Story 4.6', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-scrap-test',
         email: 'technician-scrap-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -47,9 +45,9 @@ describe('Strap Scrap API - Story 4.6', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-scrap-test',
         email: 'admin-scrap-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -80,7 +78,7 @@ describe('Strap Scrap API - Story 4.6', () => {
         description: 'Test workflow for scrap operations',
         isActive: true,
         isDefault: false,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
         steps: [
           {
             id: 'step-1',
@@ -125,7 +123,7 @@ describe('Strap Scrap API - Story 4.6', () => {
         componentId: testComponent.id,
         status: 'InUse',
         testStatus: 'Pass',
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
         history: [],
       },
     });
@@ -150,7 +148,7 @@ describe('Strap Scrap API - Story 4.6', () => {
         ],
         stepHistory: [],
         startedAt: new Date(),
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
     });
 
@@ -326,7 +324,7 @@ describe('Strap Scrap API - Story 4.6', () => {
           components: [],
           stepHistory: [],
           startedAt: new Date(),
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
     });
@@ -474,7 +472,7 @@ describe('Strap Scrap API - Story 4.6', () => {
           components: [],
           stepHistory: [],
           startedAt: new Date(),
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 

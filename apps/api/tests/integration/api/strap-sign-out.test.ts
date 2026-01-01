@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -23,14 +22,13 @@ describe('Strap Sign-Out API', () => {
   beforeEach(async () => {
     await cleanupDatabase();
 
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     // Create users
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-signout-test',
         email: 'engineer-signout-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -38,9 +36,9 @@ describe('Strap Sign-Out API', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-signout-test',
         email: 'technician-signout-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -48,9 +46,9 @@ describe('Strap Sign-Out API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-signout-test',
         email: 'admin-signout-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -82,7 +80,7 @@ describe('Strap Sign-Out API', () => {
           { name: 'Step 1', type: 'General', requiredComponents: [] },
         ],
         status: 'Published',
-        createdBy: adminUser.id,
+        createdBy: adminUser.username,
       },
     });
 
@@ -104,8 +102,8 @@ describe('Strap Sign-Out API', () => {
         stepHistory: [],
         startedAt: new Date(),
         completedAt: new Date(),
-        completedBy: adminUser.id,
-        createdBy: adminUser.id,
+        completedBy: adminUser.username,
+        createdBy: adminUser.username,
       },
     });
 
@@ -114,7 +112,7 @@ describe('Strap Sign-Out API', () => {
       data: {
         strapUid: testStrap.uid,
         completedAt: new Date(),
-        qualityVerifiedBy: adminUser.id,
+        qualityVerifiedBy: adminUser.username,
         completionMetrics: { totalDurationMs: 1000, stepDurations: [], resourcesConsumed: [], bottleneckSteps: [] },
         componentSnapshot: [],
         isAvailableForOrders: true,
@@ -140,7 +138,7 @@ describe('Strap Sign-Out API', () => {
       expect(response.status).toBe(200);
       expect(response.body.success).toBe(true);
       expect(response.body.data.isSignedOut).toBe(true);
-      expect(response.body.data.signedOutBy).toBe(engineerUser.id);
+      expect(response.body.data.signedOutBy).toBe(engineerUser.username);
       expect(response.body.data.signOutReason).toBe('Testing firmware compatibility');
     });
 
@@ -211,7 +209,7 @@ describe('Strap Sign-Out API', () => {
         where: { strapUid: testStrap.uid },
         data: {
           isSignedOut: true,
-          signedOutBy: engineerUser.id,
+          signedOutBy: engineerUser.username,
           signedOutAt: new Date(),
           signOutReason: 'Testing',
         },
@@ -220,7 +218,7 @@ describe('Strap Sign-Out API', () => {
         data: {
           strapUid: testStrap.uid,
           action: 'SIGN_OUT',
-          performedBy: engineerUser.id,
+          performedBy: engineerUser.username,
           reason: 'Testing',
         },
       });
@@ -286,7 +284,7 @@ describe('Strap Sign-Out API', () => {
         where: { strapUid: testStrap.uid },
         data: {
           isSignedOut: true,
-          signedOutBy: engineerUser.id,
+          signedOutBy: engineerUser.username,
           signedOutAt: new Date(),
           signOutReason: 'Testing',
           expectedReturnDate: new Date('2024-12-15'),
@@ -310,7 +308,7 @@ describe('Strap Sign-Out API', () => {
     it('should allow filtering by engineerId', async () => {
       const response = await request(app)
         .get('/api/v1/straps/signed-out')
-        .query({ engineerId: engineerUser.id })
+        .query({ engineerId: engineerUser.username })
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(response.status).toBe(200);
@@ -320,7 +318,7 @@ describe('Strap Sign-Out API', () => {
     it('should return empty list when filtering by different engineerId', async () => {
       const response = await request(app)
         .get('/api/v1/straps/signed-out')
-        .query({ engineerId: adminUser.id })
+        .query({ engineerId: adminUser.username })
         .set('Authorization', `Bearer ${adminToken}`);
 
       expect(response.status).toBe(200);
@@ -343,7 +341,7 @@ describe('Strap Sign-Out API', () => {
         data: {
           strapUid: testStrap.uid,
           action: 'SIGN_OUT',
-          performedBy: engineerUser.id,
+          performedBy: engineerUser.username,
           reason: 'First borrow for testing',
           performedAt: new Date('2024-12-01'),
         },
@@ -352,7 +350,7 @@ describe('Strap Sign-Out API', () => {
         data: {
           strapUid: testStrap.uid,
           action: 'SIGN_IN',
-          performedBy: engineerUser.id,
+          performedBy: engineerUser.username,
           notes: 'Testing completed',
           performedAt: new Date('2024-12-05'),
         },
@@ -361,7 +359,7 @@ describe('Strap Sign-Out API', () => {
         data: {
           strapUid: testStrap.uid,
           action: 'SIGN_OUT',
-          performedBy: adminUser.id,
+          performedBy: adminUser.username,
           reason: 'Quality audit',
           performedAt: new Date('2024-12-10'),
         },
@@ -416,7 +414,7 @@ describe('Strap Sign-Out API', () => {
           stepHistory: [],
           startedAt: new Date(),
           completedAt: new Date(),
-          createdBy: adminUser.id,
+          createdBy: adminUser.username,
         },
       });
 
@@ -436,7 +434,7 @@ describe('Strap Sign-Out API', () => {
         where: { strapUid: testStrap.uid },
         data: {
           isSignedOut: true,
-          signedOutBy: engineerUser.id,
+          signedOutBy: engineerUser.username,
           signedOutAt: new Date(),
           signOutReason: 'Testing',
         },

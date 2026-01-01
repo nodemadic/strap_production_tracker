@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -26,13 +25,12 @@ describe('Order Allocation API', () => {
     await cleanupDatabase();
 
     // Create test users with different roles
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     orderMgmtUser = await prisma.user.create({
       data: {
+        username: 'ordermgmt-alloc-test',
         email: 'ordermgmt-alloc-test@example.com',
         name: 'Order Management User',
-        passwordHash,
         role: 'OrderManagement',
         isActive: true,
       },
@@ -40,9 +38,9 @@ describe('Order Allocation API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-alloc-test',
         email: 'admin-alloc-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -50,9 +48,9 @@ describe('Order Allocation API', () => {
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-alloc-test',
         email: 'engineer-alloc-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -82,8 +80,8 @@ describe('Order Allocation API', () => {
         productLine: 'Respiration',
         steps: [],
         status: 'Published',
-        createdBy: adminUser.id,
-        updatedBy: adminUser.id,
+        createdBy: adminUser.username,
+        updatedBy: adminUser.username,
       },
     });
 
@@ -100,7 +98,7 @@ describe('Order Allocation API', () => {
           size: i < 5 ? 'M' : 'L',
           completedAt: new Date(Date.now() - (10 - i) * 86400000), // Older straps first
           priority: i % 3 === 0 ? 'High' : 'Normal',
-          createdBy: adminUser.id,
+          createdBy: adminUser.username,
         },
       });
 
@@ -108,7 +106,7 @@ describe('Order Allocation API', () => {
         data: {
           strapUid: strap.uid,
           completedAt: strap.completedAt!,
-          qualityVerifiedBy: adminUser.id,
+          qualityVerifiedBy: adminUser.username,
           completionMetrics: {},
           componentSnapshot: {},
           isAvailableForOrders: true,
@@ -657,8 +655,8 @@ describe('Order Allocation API', () => {
           productLine: 'Respiration',
           steps: [],
           status: 'Published',
-          createdBy: adminUser.id,
-          updatedBy: adminUser.id,
+          createdBy: adminUser.username,
+          updatedBy: adminUser.username,
         },
       });
 
@@ -675,7 +673,7 @@ describe('Order Allocation API', () => {
             size: 'M',
             completedAt: new Date(),
             priority: 'Normal',
-            createdBy: adminUser.id,
+            createdBy: adminUser.username,
           },
         });
 
@@ -683,7 +681,7 @@ describe('Order Allocation API', () => {
           data: {
             strapUid: strap.uid,
             completedAt: strap.completedAt!,
-            qualityVerifiedBy: adminUser.id,
+            qualityVerifiedBy: adminUser.username,
             completionMetrics: {},
             componentSnapshot: {},
             isAvailableForOrders: true,

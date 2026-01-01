@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -20,13 +19,12 @@ describe('Product Line API', () => {
   beforeEach(async () => {
     await cleanupDatabase();
 
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-pl-test',
         email: 'engineer-pl-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -34,9 +32,9 @@ describe('Product Line API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-pl-test',
         email: 'admin-pl-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -44,9 +42,9 @@ describe('Product Line API', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-pl-test',
         email: 'technician-pl-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },

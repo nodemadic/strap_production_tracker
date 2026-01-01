@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -23,13 +22,12 @@ describe('Component Management API', () => {
     await cleanupDatabase();
 
     // Create test users with different roles
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-component-test',
         email: 'engineer-component-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -37,9 +35,9 @@ describe('Component Management API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-component-test',
         email: 'admin-component-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -47,9 +45,9 @@ describe('Component Management API', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-component-test',
         email: 'technician-component-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -220,7 +218,7 @@ describe('Component Management API', () => {
             currentStock: 100,
             reorderThreshold: 20,
             isActive: true,
-            createdBy: engineerUser.id,
+            createdBy: engineerUser.username,
           },
           {
             name: 'PCB Board',
@@ -230,7 +228,7 @@ describe('Component Management API', () => {
             currentStock: 5,
             reorderThreshold: 10,
             isActive: true,
-            createdBy: engineerUser.id,
+            createdBy: engineerUser.username,
           },
           {
             name: 'Fiber Cable',
@@ -240,7 +238,7 @@ describe('Component Management API', () => {
             currentStock: 200,
             reorderThreshold: 50,
             isActive: true,
-            createdBy: engineerUser.id,
+            createdBy: engineerUser.username,
           },
           {
             name: 'Inactive Component',
@@ -250,7 +248,7 @@ describe('Component Management API', () => {
             currentStock: 0,
             reorderThreshold: 10,
             isActive: false,
-            createdBy: engineerUser.id,
+            createdBy: engineerUser.username,
           },
         ],
       });
@@ -360,7 +358,7 @@ describe('Component Management API', () => {
           currentStock: 100,
           reorderThreshold: 25,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
     });
@@ -398,7 +396,7 @@ describe('Component Management API', () => {
           currentStock: 50,
           reorderThreshold: 10,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
     });
@@ -465,7 +463,7 @@ describe('Component Management API', () => {
           currentStock: 30,
           reorderThreshold: 10,
           isActive: true,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
     });

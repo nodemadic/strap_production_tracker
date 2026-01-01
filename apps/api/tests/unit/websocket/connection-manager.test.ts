@@ -129,15 +129,15 @@ describe('ConnectionManager', () => {
   });
 
   describe('leaveRoom', () => {
-    it('should set roomId back to lobby', async () => {
+    it('should remove roomId attribute', async () => {
       mockSend.mockResolvedValueOnce({});
 
       await connectionManager.leaveRoom('conn-123');
 
       expect(mockSend).toHaveBeenCalledTimes(1);
       const command = mockSend.mock.calls[0][0];
-      expect(command.input.UpdateExpression).toBe('SET roomId = :lobby');
-      expect(command.input.ExpressionAttributeValues[':lobby']).toBe('__lobby__');
+      // leaveRoom now uses REMOVE to remove the roomId attribute
+      expect(command.input.UpdateExpression).toBe('REMOVE roomId');
     });
   });
 

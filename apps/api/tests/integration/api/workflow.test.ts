@@ -5,7 +5,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 
@@ -69,39 +68,38 @@ describe('Workflow Management API', () => {
 
   beforeAll(async () => {
     // Create test users with different roles (use upsert for idempotency)
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.upsert({
-      where: { email: 'engineer-workflow-test@example.com' },
+        where: { username: 'engineer-workflow-test' },
       update: {},
       create: {
+        username: 'engineer-workflow-test',
         email: 'engineer-workflow-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
     });
 
     adminUser = await prisma.user.upsert({
-      where: { email: 'admin-workflow-test@example.com' },
+        where: { username: 'admin-workflow-test' },
       update: {},
       create: {
+        username: 'admin-workflow-test',
         email: 'admin-workflow-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
     });
 
     technicianUser = await prisma.user.upsert({
-      where: { email: 'technician-workflow-test@example.com' },
+        where: { username: 'technician-workflow-test' },
       update: {},
       create: {
+        username: 'technician-workflow-test',
         email: 'technician-workflow-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -135,9 +133,9 @@ describe('Workflow Management API', () => {
     });
 
     // Cleanup users
-    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } });
-    if (adminUser) await prisma.user.delete({ where: { id: adminUser.id } });
-    if (technicianUser) await prisma.user.delete({ where: { id: technicianUser.id } });
+    if (engineerUser) await prisma.user.delete({ where: { username: engineerUser.username } });
+    if (adminUser) await prisma.user.delete({ where: { username: adminUser.username } });
+    if (technicianUser) await prisma.user.delete({ where: { username: technicianUser.username } });
 
     await prisma.$disconnect();
   });
@@ -1102,7 +1100,7 @@ describe('Workflow Management API', () => {
           quantityChange: -12, // Actual consumption (2 more than planned)
           reason: 'Production consumption',
           relatedStrapId: strap.uid,
-          performedBy: engineerUser.id,
+          performedBy: engineerUser.username,
         },
       });
     });
@@ -1328,7 +1326,7 @@ describe('Workflow Management API', () => {
 
       expect(validations.length).toBeGreaterThan(0);
       expect(validations[0].validationType).toBe('dry-run');
-      expect(validations[0].performedBy).toBe(engineerUser.id);
+      expect(validations[0].performedBy).toBe(engineerUser.username);
     });
 
     it('should include performance analysis in dry-run results', async () => {
@@ -1778,14 +1776,13 @@ describe('Workflow Management API', () => {
 
     it('should prevent non-owner Engineer from archiving', async () => {
       // Create another engineer user (or use existing one)
-      const passwordHash = await bcrypt.hash('Test123!', 10);
       const otherEngineer = await prisma.user.upsert({
-        where: { email: 'other-engineer@example.com' },
-        update: { passwordHash },
+        where: { username: 'other-engineer' },
+        update: {},
         create: {
+          username: 'other-engineer',
           email: 'other-engineer@example.com',
           name: 'Other Engineer',
-          passwordHash,
           role: 'Engineer',
           isActive: true,
         },
@@ -1802,7 +1799,7 @@ describe('Workflow Management API', () => {
         .expect(403);
 
       // Cleanup
-      await prisma.user.delete({ where: { id: otherEngineer.id } });
+      await prisma.user.delete({ where: { username: otherEngineer.username } });
     });
 
     it('should require Engineer or Admin role', async () => {
@@ -1856,14 +1853,13 @@ describe('Workflow Management API', () => {
 
     it('should prevent non-owner Engineer from publishing', async () => {
       // Create another engineer user (or use existing one)
-      const passwordHash = await bcrypt.hash('Test123!', 10);
       const otherEngineer = await prisma.user.upsert({
-        where: { email: 'other-engineer-pub@example.com' },
-        update: { passwordHash },
+        where: { username: 'other-engineer-pub' },
+        update: {},
         create: {
+          username: 'other-engineer-pub',
           email: 'other-engineer-pub@example.com',
           name: 'Other Engineer Pub',
-          passwordHash,
           role: 'Engineer',
           isActive: true,
         },
@@ -1880,7 +1876,7 @@ describe('Workflow Management API', () => {
         .expect(403);
 
       // Cleanup
-      await prisma.user.delete({ where: { id: otherEngineer.id } });
+      await prisma.user.delete({ where: { username: otherEngineer.username } });
     });
 
     it('should require Engineer or Admin role', async () => {
@@ -2033,14 +2029,13 @@ describe('Workflow Management API', () => {
 
     it('should prevent non-owner Engineer from rolling back', async () => {
       // Create another engineer user (or use existing one)
-      const passwordHash = await bcrypt.hash('Test123!', 10);
       const otherEngineer = await prisma.user.upsert({
-        where: { email: 'other-engineer-rb@example.com' },
-        update: { passwordHash },
+        where: { username: 'other-engineer-rb' },
+        update: {},
         create: {
+          username: 'other-engineer-rb',
           email: 'other-engineer-rb@example.com',
           name: 'Other Engineer RB',
-          passwordHash,
           role: 'Engineer',
           isActive: true,
         },
@@ -2057,7 +2052,7 @@ describe('Workflow Management API', () => {
         .expect(403);
 
       // Cleanup
-      await prisma.user.delete({ where: { id: otherEngineer.id } });
+      await prisma.user.delete({ where: { username: otherEngineer.username } });
     });
 
     it('should return 404 for non-existent version', async () => {

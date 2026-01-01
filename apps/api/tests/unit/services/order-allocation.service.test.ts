@@ -223,14 +223,15 @@ describe('OrderAllocationService', () => {
     };
 
     it('should allocate valid straps to order', async () => {
+      // Use camelCase field names (Prisma returns camelCase)
       const lockedStraps = [
         {
           uid: 'STRAP-001',
           status: 'Complete',
-          order_id: null,
+          orderId: null,
           size: 'M',
-          workflow_id: 'wf-123',
-          workflow_snapshot: { productLine: 'Respiration' },
+          workflowId: 'wf-123',
+          workflowSnapshot: { productLine: 'Respiration' },
         },
       ];
 
@@ -248,9 +249,8 @@ describe('OrderAllocationService', () => {
           },
           strap: {
             updateMany: jest.fn(),
-            findMany: jest.fn(),
+            findMany: jest.fn().mockResolvedValue(lockedStraps),
           },
-          $queryRaw: jest.fn().mockResolvedValue(lockedStraps),
         };
         return callback(mockTx);
       });
@@ -286,14 +286,15 @@ describe('OrderAllocationService', () => {
     });
 
     it('should handle already allocated straps', async () => {
+      // Use camelCase field names (Prisma returns camelCase)
       const lockedStraps = [
         {
           uid: 'STRAP-001',
           status: 'Complete',
-          order_id: 'other-order', // Already allocated
+          orderId: 'other-order', // Already allocated
           size: 'M',
-          workflow_id: 'wf-123',
-          workflow_snapshot: { productLine: 'Respiration' },
+          workflowId: 'wf-123',
+          workflowSnapshot: { productLine: 'Respiration' },
         },
       ];
 
@@ -307,8 +308,8 @@ describe('OrderAllocationService', () => {
           },
           strap: {
             updateMany: jest.fn(),
+            findMany: jest.fn().mockResolvedValue(lockedStraps),
           },
-          $queryRaw: jest.fn().mockResolvedValue(lockedStraps),
         };
         return callback(mockTx);
       });
@@ -327,14 +328,15 @@ describe('OrderAllocationService', () => {
     });
 
     it('should handle straps with wrong status', async () => {
+      // Use camelCase field names (Prisma returns camelCase)
       const lockedStraps = [
         {
           uid: 'STRAP-001',
           status: 'InProgress', // Not Complete
-          order_id: null,
+          orderId: null,
           size: 'M',
-          workflow_id: 'wf-123',
-          workflow_snapshot: { productLine: 'Respiration' },
+          workflowId: 'wf-123',
+          workflowSnapshot: { productLine: 'Respiration' },
         },
       ];
 
@@ -346,8 +348,8 @@ describe('OrderAllocationService', () => {
           },
           strap: {
             updateMany: jest.fn(),
+            findMany: jest.fn().mockResolvedValue(lockedStraps),
           },
-          $queryRaw: jest.fn().mockResolvedValue(lockedStraps),
         };
         return callback(mockTx);
       });
@@ -364,14 +366,15 @@ describe('OrderAllocationService', () => {
     });
 
     it('should handle product type mismatch', async () => {
+      // Use camelCase field names (Prisma returns camelCase)
       const lockedStraps = [
         {
           uid: 'STRAP-001',
           status: 'Complete',
-          order_id: null,
+          orderId: null,
           size: 'M',
-          workflow_id: 'wf-123',
-          workflow_snapshot: { productLine: 'Blast' }, // Wrong type
+          workflowId: 'wf-123',
+          workflowSnapshot: { productLine: 'Blast' }, // Wrong type
         },
       ];
 
@@ -383,8 +386,8 @@ describe('OrderAllocationService', () => {
           },
           strap: {
             updateMany: jest.fn(),
+            findMany: jest.fn().mockResolvedValue(lockedStraps),
           },
-          $queryRaw: jest.fn().mockResolvedValue(lockedStraps),
         };
         return callback(mockTx);
       });
@@ -401,14 +404,15 @@ describe('OrderAllocationService', () => {
     });
 
     it('should handle size mismatch', async () => {
+      // Use camelCase field names (Prisma returns camelCase)
       const lockedStraps = [
         {
           uid: 'STRAP-001',
           status: 'Complete',
-          order_id: null,
+          orderId: null,
           size: 'L', // Wrong size
-          workflow_id: 'wf-123',
-          workflow_snapshot: { productLine: 'Respiration' },
+          workflowId: 'wf-123',
+          workflowSnapshot: { productLine: 'Respiration' },
         },
       ];
 
@@ -420,8 +424,8 @@ describe('OrderAllocationService', () => {
           },
           strap: {
             updateMany: jest.fn(),
+            findMany: jest.fn().mockResolvedValue(lockedStraps),
           },
-          $queryRaw: jest.fn().mockResolvedValue(lockedStraps),
         };
         return callback(mockTx);
       });
@@ -603,13 +607,14 @@ describe('OrderAllocationService', () => {
 
       // Mock allocateStraps transaction
       mockPrisma.$transaction.mockImplementation(async (callback: any) => {
+        // Use camelCase field names (Prisma returns camelCase)
         const lockedStraps = mockStraps.map((s) => ({
           uid: s.uid,
           status: 'Complete',
-          order_id: null,
+          orderId: null,
           size: s.size,
-          workflow_id: s.workflowId,
-          workflow_snapshot: s.workflowSnapshot,
+          workflowId: s.workflowId,
+          workflowSnapshot: s.workflowSnapshot,
         }));
 
         const mockTx = {
@@ -623,8 +628,8 @@ describe('OrderAllocationService', () => {
           },
           strap: {
             updateMany: jest.fn(),
+            findMany: jest.fn().mockResolvedValue(lockedStraps),
           },
-          $queryRaw: jest.fn().mockResolvedValue(lockedStraps),
         };
         return callback(mockTx);
       });
@@ -710,14 +715,15 @@ describe('OrderAllocationService', () => {
         ],
       };
 
+      // Use camelCase field names (Prisma returns camelCase)
       const lockedStraps = [
         {
           uid: 'STRAP-001',
           status: 'Complete',
-          order_id: null,
+          orderId: null,
           size: 'M',
-          workflow_id: 'wf-123',
-          workflow_snapshot: { productLine: 'Respiration' },
+          workflowId: 'wf-123',
+          workflowSnapshot: { productLine: 'Respiration' },
         },
       ];
 
@@ -738,8 +744,8 @@ describe('OrderAllocationService', () => {
           },
           strap: {
             updateMany: jest.fn(),
+            findMany: jest.fn().mockResolvedValue(lockedStraps),
           },
-          $queryRaw: jest.fn().mockResolvedValue(lockedStraps),
         };
         return callback(mockTx);
       });
@@ -773,14 +779,15 @@ describe('OrderAllocationService', () => {
         ],
       };
 
+      // Use camelCase field names (Prisma returns camelCase)
       const lockedStraps = [
         {
           uid: 'STRAP-002',
           status: 'Complete',
-          order_id: null,
+          orderId: null,
           size: 'M',
-          workflow_id: 'wf-123',
-          workflow_snapshot: { productLine: 'Respiration' },
+          workflowId: 'wf-123',
+          workflowSnapshot: { productLine: 'Respiration' },
         },
       ];
 
@@ -801,8 +808,8 @@ describe('OrderAllocationService', () => {
           },
           strap: {
             updateMany: jest.fn(),
+            findMany: jest.fn().mockResolvedValue(lockedStraps),
           },
-          $queryRaw: jest.fn().mockResolvedValue(lockedStraps),
         };
         return callback(mockTx);
       });

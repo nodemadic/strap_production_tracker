@@ -7,7 +7,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -26,13 +25,12 @@ describe('Standing Inventory Management API', () => {
     await cleanupDatabase();
 
     // Create test users with different roles
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-standing-inv',
         email: 'engineer-standing-inv@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -40,9 +38,9 @@ describe('Standing Inventory Management API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-standing-inv',
         email: 'admin-standing-inv@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -50,9 +48,9 @@ describe('Standing Inventory Management API', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-standing-inv',
         email: 'technician-standing-inv@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -83,8 +81,8 @@ describe('Standing Inventory Management API', () => {
         version: 1,
         isActive: true,
         steps: [],
-        createdBy: engineerUser.id,
-        updatedBy: engineerUser.id,
+        createdBy: engineerUser.username,
+        updatedBy: engineerUser.username,
       },
     });
   });
@@ -343,7 +341,7 @@ describe('Standing Inventory Management API', () => {
       expect(adjustments.length).toBeGreaterThan(0);
       expect(adjustments[0]).toHaveProperty('previousCount', 5);
       expect(adjustments[0]).toHaveProperty('newCount', 8);
-      expect(adjustments[0]).toHaveProperty('adjustedBy', engineerUser.id);
+      expect(adjustments[0]).toHaveProperty('adjustedBy', engineerUser.username);
     });
 
     it('should return 403 for Technician role', async () => {

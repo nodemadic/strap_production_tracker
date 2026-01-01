@@ -56,6 +56,7 @@ jest.mock('../../../src/services/metrics.service', () => ({
 }));
 
 jest.mock('../../../src/services/standing-inventory.service', () => ({
+  __esModule: true,
   default: {
     autoIncrementOnCompletion: jest.fn().mockResolvedValue(undefined),
   },
@@ -101,14 +102,26 @@ describe('Strap Completion Service', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockTx.strap.findUnique.mockResolvedValue(mockStrap);
-    mockTx.strap.update.mockResolvedValue({
+
+    // Reset all mockTx function implementations after clearAllMocks
+    const completedStrap = {
       ...mockStrap,
       status: 'Complete',
       completedAt: new Date(),
-    });
+      completedBy: 'verifier-1',
+      workflowId: 'wf-1',
+      workflow: { id: 'wf-1', status: 'Published' },
+      pcb: null,
+      components: [], // Ensure components array exists
+      startedAt: new Date(Date.now() - 3600000),
+    };
+
+    mockTx.strap.findUnique.mockResolvedValue(mockStrap);
+    mockTx.strap.update.mockResolvedValue(completedStrap);
     mockTx.finishedStrap.create.mockResolvedValue({});
-    (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(mockTx));
+    mockTx.pCB.update.mockResolvedValue({});
+
+    (prisma.$transaction as jest.Mock).mockImplementation(async (fn) => fn(mockTx));
   });
 
   describe('completeStrap', () => {

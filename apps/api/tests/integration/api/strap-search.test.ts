@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -25,13 +24,12 @@ describe('Strap Search API', () => {
     await cleanupDatabase();
 
     // Create test users with different roles
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-search-test',
         email: 'engineer-search-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -39,9 +37,9 @@ describe('Strap Search API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-search-test',
         email: 'admin-search-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -49,9 +47,9 @@ describe('Strap Search API', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-search-test',
         email: 'technician-search-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -81,7 +79,7 @@ describe('Strap Search API', () => {
           name: 'Search Test Component 1',
           category: 'Material',
           currentStock: 100,
-          createdBy: adminUser.id,
+          createdBy: adminUser.username,
         },
       }),
       prisma.component.create({
@@ -90,7 +88,7 @@ describe('Strap Search API', () => {
           name: 'Search Test Component 2',
           category: 'Material',
           currentStock: 100,
-          createdBy: adminUser.id,
+          createdBy: adminUser.username,
         },
       }),
       prisma.component.create({
@@ -99,7 +97,7 @@ describe('Strap Search API', () => {
           name: 'Search Test Component 3',
           category: 'Enclosure',
           currentStock: 100,
-          createdBy: adminUser.id,
+          createdBy: adminUser.username,
         },
       }),
     ]);
@@ -116,8 +114,8 @@ describe('Strap Search API', () => {
           { name: 'Step 3', type: 'QC' },
         ],
         status: 'Published',
-        createdBy: adminUser.id,
-        updatedBy: adminUser.id,
+        createdBy: adminUser.username,
+        updatedBy: adminUser.username,
       },
     });
 
@@ -176,7 +174,7 @@ describe('Strap Search API', () => {
           components: strapData.components,
           status: strapData.status,
           size: 'M',
-          createdBy: adminUser.id,
+          createdBy: adminUser.username,
         },
       });
     }

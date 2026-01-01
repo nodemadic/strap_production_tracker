@@ -240,12 +240,12 @@ describe('Production Metrics Service', () => {
           where: {
             status: 'Complete',
           },
-          include: {
+          include: expect.objectContaining({
             workflow: true,
             finishedStrap: true,
             pcb: true,
             currentPCB: true,
-          },
+          }),
         })
       );
     });

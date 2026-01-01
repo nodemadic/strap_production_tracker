@@ -1,17 +1,21 @@
 /**
  * Integration Tests for Saved Search Endpoints
  * Story 5.3: Advanced Component Search - AC #5
+ *
+ * NOTE: Auth is now external via Cognito/MockAuth.
+ * - User records use 'username' as primary key (no 'id' field)
+ * - SavedSearch uses 'username' field instead of 'userId'
+ * - No 'passwordHash' field in User model
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('Saved Search API', () => {
-  let engineerUser: any;
-  let adminUser: any;
+  const engineerUsername = 'engineer-savedsearch-user';
+  const adminUsername = 'admin-savedsearch-user';
   let engineerToken: string;
   let adminToken: string;
   let testComponents: any[];
@@ -19,36 +23,36 @@ describe('Saved Search API', () => {
   beforeEach(async () => {
     await cleanupDatabase();
 
-    const passwordHash = await bcrypt.hash('Test123!', 10);
-
-    engineerUser = await prisma.user.create({
+    // Create test users with username as primary key (no passwordHash - auth is external)
+    await prisma.user.create({
       data: {
+        username: engineerUsername,
         email: 'engineer-savedsearch-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
     });
 
-    adminUser = await prisma.user.create({
+    await prisma.user.create({
       data: {
+        username: adminUsername,
         email: 'admin-savedsearch-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
     });
 
+    // Get tokens using MockAuth
     const engineerRes = await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: 'engineer-savedsearch-test@example.com', password: 'Test123!' });
+      .send({ username: engineerUsername, password: 'AnyPassword!' });
     engineerToken = engineerRes.body.token;
 
     const adminRes = await request(app)
       .post('/api/v1/auth/login')
-      .send({ email: 'admin-savedsearch-test@example.com', password: 'Test123!' });
+      .send({ username: adminUsername, password: 'AnyPassword!' });
     adminToken = adminRes.body.token;
 
     // Create test components
@@ -59,7 +63,7 @@ describe('Saved Search API', () => {
           name: 'Saved Search Component 1',
           category: 'Material',
           currentStock: 100,
-          createdBy: adminUser.id,
+          createdBy: adminUsername,
         },
       }),
       prisma.component.create({
@@ -68,7 +72,7 @@ describe('Saved Search API', () => {
           name: 'Saved Search Component 2',
           category: 'Material',
           currentStock: 100,
-          createdBy: adminUser.id,
+          createdBy: adminUsername,
         },
       }),
     ]);
@@ -96,7 +100,7 @@ describe('Saved Search API', () => {
       expect(response.body.data.name).toBe('My Test Search');
       expect(response.body.data.filters.componentFilters).toHaveLength(1);
       expect(response.body.data.filters.statusFilters).toHaveLength(2);
-      expect(response.body.data.userId).toBe(engineerUser.id);
+      expect(response.body.data.username).toBe(engineerUsername);
     });
 
     it('should reject duplicate search names for same user', async () => {
@@ -177,17 +181,17 @@ describe('Saved Search API', () => {
       await prisma.savedSearch.createMany({
         data: [
           {
-            userId: engineerUser.id,
+            username: engineerUsername,
             name: 'Search 1',
             filters: { componentFilters: [], statusFilters: [] },
           },
           {
-            userId: engineerUser.id,
+            username: engineerUsername,
             name: 'Search 2',
             filters: { componentFilters: [], statusFilters: ['Complete'] },
           },
           {
-            userId: adminUser.id,
+            username: adminUsername,
             name: 'Admin Search',
             filters: { componentFilters: [], statusFilters: [] },
           },
@@ -195,7 +199,7 @@ describe('Saved Search API', () => {
       });
     });
 
-    it('should return only the authenticated user\'s searches', async () => {
+    it("should return only the authenticated user's searches", async () => {
       const response = await request(app)
         .get('/api/v1/saved-searches')
         .set('Authorization', `Bearer ${engineerToken}`);
@@ -203,10 +207,10 @@ describe('Saved Search API', () => {
       expect(response.status).toBe(200);
       expect(response.body.success).toBe(true);
       expect(response.body.data).toHaveLength(2);
-      expect(response.body.data.every((s: any) => s.userId === engineerUser.id)).toBe(true);
+      expect(response.body.data.every((s: any) => s.username === engineerUsername)).toBe(true);
     });
 
-    it('should return admin\'s searches for admin user', async () => {
+    it("should return admin's searches for admin user", async () => {
       const response = await request(app)
         .get('/api/v1/saved-searches')
         .set('Authorization', `Bearer ${adminToken}`);
@@ -223,7 +227,7 @@ describe('Saved Search API', () => {
     beforeEach(async () => {
       savedSearch = await prisma.savedSearch.create({
         data: {
-          userId: engineerUser.id,
+          username: engineerUsername,
           name: 'Test Search',
           filters: {
             componentFilters: [testComponents[0].id],
@@ -252,7 +256,7 @@ describe('Saved Search API', () => {
       expect(response.status).toBe(404);
     });
 
-    it('should not allow access to another user\'s search', async () => {
+    it("should not allow access to another user's search", async () => {
       const response = await request(app)
         .get(`/api/v1/saved-searches/${savedSearch.id}`)
         .set('Authorization', `Bearer ${adminToken}`);
@@ -267,7 +271,7 @@ describe('Saved Search API', () => {
     beforeEach(async () => {
       savedSearch = await prisma.savedSearch.create({
         data: {
-          userId: engineerUser.id,
+          username: engineerUsername,
           name: 'Original Name',
           filters: { componentFilters: [], statusFilters: [] },
         },
@@ -304,7 +308,7 @@ describe('Saved Search API', () => {
       // Create another search
       await prisma.savedSearch.create({
         data: {
-          userId: engineerUser.id,
+          username: engineerUsername,
           name: 'Existing Name',
           filters: { componentFilters: [], statusFilters: [] },
         },
@@ -327,7 +331,7 @@ describe('Saved Search API', () => {
       expect(response.status).toBe(404);
     });
 
-    it('should not allow updating another user\'s search', async () => {
+    it("should not allow updating another user's search", async () => {
       const response = await request(app)
         .put(`/api/v1/saved-searches/${savedSearch.id}`)
         .set('Authorization', `Bearer ${adminToken}`)
@@ -343,7 +347,7 @@ describe('Saved Search API', () => {
     beforeEach(async () => {
       savedSearch = await prisma.savedSearch.create({
         data: {
-          userId: engineerUser.id,
+          username: engineerUsername,
           name: 'To Delete',
           filters: { componentFilters: [], statusFilters: [] },
         },
@@ -372,7 +376,7 @@ describe('Saved Search API', () => {
       expect(response.status).toBe(404);
     });
 
-    it('should not allow deleting another user\'s search', async () => {
+    it("should not allow deleting another user's search", async () => {
       const response = await request(app)
         .delete(`/api/v1/saved-searches/${savedSearch.id}`)
         .set('Authorization', `Bearer ${adminToken}`);

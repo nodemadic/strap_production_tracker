@@ -17,7 +17,7 @@ describe('WebSocket Kanban Integration Tests', () => {
   let io: SocketIOServer;
   let clientSocket: ClientSocket;
   let testToken: string;
-  let testUserId: string;
+  let testUsername: string;
   let testWorkflowId: string;
   let testStrapUid: string;
 
@@ -27,21 +27,21 @@ describe('WebSocket Kanban Integration Tests', () => {
     await prisma.workflow.deleteMany({ where: { name: 'Test Workflow for WebSocket' } });
     await prisma.user.deleteMany({ where: { email: 'websocket-test@example.com' } });
 
-    // Create test user
+    // Create test user with username as primary key (no passwordHash - auth is external)
     const user = await prisma.user.create({
       data: {
+        username: 'websocket-test-user',
         email: 'websocket-test@example.com',
         name: 'WebSocket Test User',
         role: 'Technician',
-        passwordHash: 'test-hash',
       },
     });
-    testUserId = user.id;
+    testUsername = user.username;
 
     // Generate JWT token
     testToken = jwt.sign(
       {
-        userId: user.id,
+        userId: user.username,
         email: user.email,
         name: user.name,
         role: user.role,
@@ -77,7 +77,7 @@ describe('WebSocket Kanban Integration Tests', () => {
         ],
         isActive: true,
         isDefault: false,
-        createdBy: testUserId,
+        createdBy: testUsername,
       },
     });
     testWorkflowId = workflow.id;
@@ -103,7 +103,7 @@ describe('WebSocket Kanban Integration Tests', () => {
           },
         ],
         startedAt: new Date(),
-        createdBy: testUserId,
+        createdBy: testUsername,
       },
     });
     testStrapUid = strap.uid;
@@ -122,7 +122,7 @@ describe('WebSocket Kanban Integration Tests', () => {
     // Clean up
     await prisma.strap.deleteMany({ where: { workflowId: testWorkflowId } });
     await prisma.workflow.delete({ where: { id: testWorkflowId } });
-    await prisma.user.delete({ where: { id: testUserId } });
+    await prisma.user.delete({ where: { username: testUsername } });
 
     // Close servers
     if (clientSocket) {
@@ -275,7 +275,7 @@ describe('WebSocket Kanban Integration Tests', () => {
             expect(event.strapUid).toBe(testStrapUid);
             expect(event.fromStep).toBe(0);
             expect(event.toStep).toBe(1);
-            expect(event.movedBy).toBe(testUserId);
+            expect(event.movedBy).toBe(testUsername);
             expect(event.timestamp).toBeDefined();
             done();
           });
@@ -286,7 +286,7 @@ describe('WebSocket Kanban Integration Tests', () => {
             strapUid: testStrapUid,
             fromStep: 0,
             toStep: 1,
-            movedBy: testUserId,
+            movedBy: testUsername,
             timestamp: new Date(),
           });
         });
@@ -315,7 +315,7 @@ describe('WebSocket Kanban Integration Tests', () => {
           ],
           isActive: true,
           isDefault: false,
-          createdBy: testUserId,
+          createdBy: testUsername,
         },
       }).then((otherWorkflow) => {
         // Create second client in different room
@@ -341,7 +341,7 @@ describe('WebSocket Kanban Integration Tests', () => {
               strapUid: testStrapUid,
               fromStep: 0,
               toStep: 1,
-              movedBy: testUserId,
+              movedBy: testUsername,
               timestamp: new Date(),
             });
 

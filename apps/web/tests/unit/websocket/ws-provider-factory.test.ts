@@ -10,6 +10,7 @@ import {
 } from '../../../src/websocket/ws-provider-factory';
 import { LocalWSProvider } from '../../../src/websocket/local-ws-provider';
 import { ApiGatewayWSProvider } from '../../../src/websocket/api-gateway-ws-provider';
+import { server } from '../../utils/msw/server';
 
 // Mock the providers
 vi.mock('../../../src/websocket/local-ws-provider', () => ({
@@ -30,6 +31,15 @@ vi.mock('../../../src/websocket/api-gateway-ws-provider', () => ({
 
 describe('ws-provider-factory', () => {
   const originalEnv = { ...import.meta.env };
+
+  // Close MSW server to prevent WebSocket interception conflicts
+  beforeAll(() => {
+    server.close();
+  });
+
+  afterAll(() => {
+    server.listen({ onUnhandledRequest: 'error' });
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -67,7 +77,7 @@ describe('ws-provider-factory', () => {
     });
 
     it('should return "local" by default when not set', () => {
-      import.meta.env.VITE_WS_PROVIDER = undefined;
+      delete (import.meta.env as any).VITE_WS_PROVIDER;
       expect(getWSProviderType()).toBe('local');
     });
 
@@ -87,7 +97,8 @@ describe('ws-provider-factory', () => {
     });
 
     it('should return default URL when not set', () => {
-      import.meta.env.VITE_WS_URL = undefined;
+      // Delete the property to simulate it not being set (setting to undefined doesn't work)
+      delete (import.meta.env as any).VITE_WS_URL;
       expect(getWSUrl()).toBe('ws://localhost:3001/ws');
     });
   });

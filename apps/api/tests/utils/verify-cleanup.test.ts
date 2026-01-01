@@ -5,7 +5,6 @@
 
 import { cleanupDatabase } from './database-cleanup';
 import { prisma } from '../../src/utils/prisma';
-import bcrypt from 'bcrypt';
 
 describe('Database Cleanup Utility', () => {
   beforeEach(async () => {
@@ -20,16 +19,15 @@ describe('Database Cleanup Utility', () => {
 
   it('should clean database without FK constraint violations', async () => {
     // Create test data with FK relationships
-    const passwordHash = await bcrypt.hash('test123', 10);
-
     const user = await prisma.user.create({
       data: {
+        username: 'cleanup-test-user',
         email: 'cleanup-test@example.com',
         name: 'Cleanup Test User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
+      select: { username: true },
     });
 
     const component = await prisma.component.create({
@@ -41,7 +39,7 @@ describe('Database Cleanup Utility', () => {
         currentStock: 100,
         reorderThreshold: 10,
         isActive: true,
-        createdBy: user.id,
+        createdBy: user.username,
       },
     });
 
@@ -52,7 +50,7 @@ describe('Database Cleanup Utility', () => {
         steps: [],
         description: 'Test workflow for cleanup',
         isActive: true,
-        createdBy: user.id,
+        createdBy: user.username,
       },
     });
 

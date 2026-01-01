@@ -12,6 +12,7 @@ jest.mock('../../../src/utils/prisma', () => ({
   prisma: {
     strap: {
       findUnique: jest.fn(),
+      update: jest.fn(),
     },
     finishedStrap: {
       findUnique: jest.fn(),
@@ -23,7 +24,7 @@ jest.mock('../../../src/utils/prisma', () => ({
       create: jest.fn(),
       findMany: jest.fn(),
     },
-    $transaction: jest.fn((callback) => callback(prisma)),
+    $transaction: jest.fn(),
   },
 }));
 
@@ -39,6 +40,8 @@ jest.mock('../../../src/utils/logger', () => ({
 describe('StrapSignOutService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Setup transaction mock to pass prisma as tx
+    (prisma.$transaction as jest.Mock).mockImplementation(async (callback: any) => callback(prisma));
   });
 
   describe('signOutStrap', () => {
@@ -147,6 +150,7 @@ describe('StrapSignOutService', () => {
       const signInData = { notes: 'Testing completed successfully' };
 
       (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({});
       (prisma.finishedStrap.update as jest.Mock).mockResolvedValue({
         ...mockStrap.finishedStrap,
         isSignedOut: false,
@@ -183,6 +187,7 @@ describe('StrapSignOutService', () => {
     it('should allow admin to sign in any strap', async () => {
       const adminId = 'admin-456'; // Different from signedOutBy
       (prisma.strap.findUnique as jest.Mock).mockResolvedValue(mockStrap);
+      (prisma.strap.update as jest.Mock).mockResolvedValue({});
       (prisma.finishedStrap.update as jest.Mock).mockResolvedValue({
         ...mockStrap.finishedStrap,
         isSignedOut: false,
@@ -330,11 +335,9 @@ describe('StrapSignOutService', () => {
 
       const result = await strapSignOutService.getSignOutHistory('STRAP-001');
 
+      // Note: User relation was removed in schema update - no longer included
       expect(prisma.strapSignOutLog.findMany).toHaveBeenCalledWith({
         where: { strapUid: 'STRAP-001' },
-        include: expect.objectContaining({
-          user: expect.any(Object),
-        }),
         orderBy: { performedAt: 'asc' },
       });
       expect(result).toHaveLength(2);

@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src';
 import { prisma } from '../../../src/utils/prisma';
 import { ComponentCategory, StrapStatus } from '@prisma/client';
@@ -17,14 +16,14 @@ describe('Inventory Allocation Integration', () => {
 
   beforeAll(async () => {
     // Upsert test user (create or update if exists)
-    const passwordHash = await bcrypt.hash('Test123!', 10);
     testUser = await prisma.user.upsert({
-      where: { email: 'allocation.test@example.com' },
+      username: 'allocation.test',
+      where: { username: 'allocation.test' },
       update: {},
       create: {
+        username: 'allocation.test',
         email: 'allocation.test@example.com',
         name: 'Allocation Test',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -96,7 +95,7 @@ describe('Inventory Allocation Integration', () => {
             },
           ],
         },
-        createdBy: testUser.id,
+        createdBy: testUser.username,
       },
     });
   });
@@ -141,7 +140,7 @@ describe('Inventory Allocation Integration', () => {
 
     // Delete user
     await prisma.user.delete({
-      where: { id: testUser.id },
+      where: { username: testUser.username },
     });
   });
 
@@ -291,7 +290,7 @@ describe('Inventory Allocation Integration', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: testUser.id,
+          createdBy: testUser.username,
         },
       });
 

@@ -115,8 +115,9 @@ describe('PCBLifecycleService', () => {
       );
 
       expect(result.status).toBe(PCBStatus.Available);
+      // Service looks up user by username, not id
       expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
-        where: { id: 'user-1' },
+        where: { username: 'user-1' },
         select: { name: true },
       });
       expect(mockPCBRepository.updateState).toHaveBeenCalledWith(

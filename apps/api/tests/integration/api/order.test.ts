@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -23,13 +22,12 @@ describe('Order Management API', () => {
     await cleanupDatabase();
 
     // Create test users with different roles
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     orderMgmtUser = await prisma.user.create({
       data: {
+        username: 'ordermgmt-test',
         email: 'ordermgmt-test@example.com',
         name: 'Order Management User',
-        passwordHash,
         role: 'OrderManagement',
         isActive: true,
       },
@@ -37,9 +35,9 @@ describe('Order Management API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-order-test',
         email: 'admin-order-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -47,9 +45,9 @@ describe('Order Management API', () => {
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-order-test',
         email: 'engineer-order-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -79,8 +77,8 @@ describe('Order Management API', () => {
         productLine: 'Standard',
         steps: [],
         status: 'Published',
-        createdBy: adminUser.id,
-        updatedBy: adminUser.id,
+        createdBy: adminUser.username,
+        updatedBy: adminUser.username,
       },
     });
 
@@ -93,7 +91,7 @@ describe('Order Management API', () => {
           workflowVersion: 1,
           workflowSnapshot: {},
           completedAt: new Date(),
-          createdBy: adminUser.id,
+          createdBy: adminUser.username,
         },
       });
 
@@ -101,7 +99,7 @@ describe('Order Management API', () => {
         data: {
           strapUid: strap.uid,
           completedAt: new Date(),
-          qualityVerifiedBy: adminUser.id,
+          qualityVerifiedBy: adminUser.username,
           completionMetrics: {},
           componentSnapshot: {},
         },
@@ -380,7 +378,7 @@ describe('Order Management API', () => {
           workflowVersion: 1,
           workflowSnapshot: {},
           completedAt: new Date(),
-          createdBy: adminUser.id,
+          createdBy: adminUser.username,
         },
       });
 
@@ -388,7 +386,7 @@ describe('Order Management API', () => {
         data: {
           strapUid: allocatedStrap.uid,
           completedAt: new Date(),
-          qualityVerifiedBy: adminUser.id,
+          qualityVerifiedBy: adminUser.username,
           completionMetrics: {},
           componentSnapshot: {},
         },

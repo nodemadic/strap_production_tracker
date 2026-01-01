@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { PCBStatus } from '@prisma/client';
@@ -20,13 +19,12 @@ describe('PCB Lifecycle API', () => {
     // Clean database for test isolation
     await cleanupDatabase();
 
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-lifecycle-test',
         email: 'engineer-lifecycle-test@example.com',
         name: 'Engineer Lifecycle User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -46,7 +44,7 @@ describe('PCB Lifecycle API', () => {
         currentStock: 100,
         reorderThreshold: 10,
         isActive: true,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
     });
 
@@ -57,7 +55,7 @@ describe('PCB Lifecycle API', () => {
         status: PCBStatus.Flashed,
         firmwareVersion: 'v1.0.0',
         history: [],
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
     });
   });
@@ -93,7 +91,7 @@ describe('PCB Lifecycle API', () => {
           status: PCBStatus.Failed,
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -125,7 +123,7 @@ describe('PCB Lifecycle API', () => {
           status: PCBStatus.Flashed,
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -189,7 +187,7 @@ describe('PCB Lifecycle API', () => {
           status: PCBStatus.InUse,
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -213,7 +211,7 @@ describe('PCB Lifecycle API', () => {
           status: PCBStatus.InUse,
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -236,7 +234,7 @@ describe('PCB Lifecycle API', () => {
           quarantineReason: 'Component failure detected',
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -263,12 +261,12 @@ describe('PCB Lifecycle API', () => {
               timestamp: new Date().toISOString(),
               fromState: 'Assigned',
               toState: 'InUse',
-              userId: engineerUser.id,
+              userId: engineerUser.username,
               userName: 'Engineer User',
               strapId: 'strap-123',
             },
           ],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -290,7 +288,7 @@ describe('PCB Lifecycle API', () => {
           status: PCBStatus.Available,
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -318,7 +316,7 @@ describe('PCB Lifecycle API', () => {
           testStatus: 'Pending',
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -331,7 +329,7 @@ describe('PCB Lifecycle API', () => {
       expect(res.body.status).toBe(PCBStatus.Available);
       expect(res.body.testStatus).toBe('Pass');
       expect(res.body.testedAt).toBeDefined();
-      expect(res.body.testedBy).toBe(engineerUser.id);
+      expect(res.body.testedBy).toBe(engineerUser.username);
 
       // Verify history entry
       const updated = await prisma.pCB.findUnique({ where: { id: flashedPCB.id } });
@@ -350,7 +348,7 @@ describe('PCB Lifecycle API', () => {
           testStatus: 'Pending',
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -363,7 +361,7 @@ describe('PCB Lifecycle API', () => {
       expect(res.body.status).toBe(PCBStatus.Failed);
       expect(res.body.testStatus).toBe('Fail');
       expect(res.body.testedAt).toBeDefined();
-      expect(res.body.testedBy).toBe(engineerUser.id);
+      expect(res.body.testedBy).toBe(engineerUser.username);
     });
 
     it('should return 400 if PCB not in Flashed state', async () => {
@@ -375,7 +373,7 @@ describe('PCB Lifecycle API', () => {
           testStatus: 'Pass',
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -397,7 +395,7 @@ describe('PCB Lifecycle API', () => {
           testStatus: 'Pass', // Already tested
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -419,7 +417,7 @@ describe('PCB Lifecycle API', () => {
           testStatus: 'Pending',
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 
@@ -449,7 +447,7 @@ describe('PCB Lifecycle API', () => {
           testStatus: 'Pending',
           firmwareVersion: 'v1.0.0',
           history: [],
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
         },
       });
 

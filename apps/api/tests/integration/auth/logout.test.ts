@@ -2,40 +2,43 @@
  * Integration Tests for Logout Endpoint
  * Story 1.3: Modular Authentication System with RBAC
  * Story 6.6.5: Removed Redis references (tokens are JWT-based now)
+ *
+ * NOTE: Auth is now external via Cognito/MockAuth.
+ * - MockAuth accepts ANY username/password (no validation)
+ * - User records use 'username' as primary key (no 'id' field)
+ * - No 'passwordHash' field in User model
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('POST /api/v1/auth/logout', () => {
-  let testUser: any;
+  const testUsername = 'logout-test-user';
   let refreshToken: string;
 
   beforeEach(async () => {
     // Clean database for test isolation
     await cleanupDatabase();
 
-    // Create test user
-    const passwordHash = await bcrypt.hash('Test123!', 10);
-    testUser = await prisma.user.create({
+    // Create test user with username as primary key (no passwordHash - auth is external)
+    await prisma.user.create({
       data: {
+        username: testUsername,
         email: 'logout-test@example.com',
         name: 'Logout Test User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
     });
 
-    // Get fresh tokens for this test
+    // Get fresh tokens for this test using MockAuth
     const response = await request(app)
       .post('/api/v1/auth/login')
       .send({
-        email: 'logout-test@example.com',
-        password: 'Test123!',
+        username: testUsername,
+        password: 'AnyPassword!',
       });
 
     refreshToken = response.body.refreshToken;
@@ -116,8 +119,8 @@ describe('POST /api/v1/auth/logout', () => {
     const loginResponse = await request(app)
       .post('/api/v1/auth/login')
       .send({
-        email: 'logout-test@example.com',
-        password: 'Test123!',
+        username: testUsername,
+        password: 'AnyPassword!',
       });
 
     const accessToken = loginResponse.body.token;
@@ -134,6 +137,6 @@ describe('POST /api/v1/auth/logout', () => {
       .set('Authorization', `Bearer ${accessToken}`);
 
     expect(meResponse.status).toBe(200);
-    expect(meResponse.body.email).toBe('logout-test@example.com');
+    expect(meResponse.body.username).toBe(testUsername);
   });
 });

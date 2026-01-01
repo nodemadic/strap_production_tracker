@@ -35,10 +35,8 @@ jest.mock('jwks-rsa', () => ({
 
 // Mock jsonwebtoken
 const mockVerify = jest.fn();
-const mockDecode = jest.fn();
 jest.mock('jsonwebtoken', () => ({
   verify: (...args: unknown[]) => mockVerify(...args),
-  decode: (...args: unknown[]) => mockDecode(...args),
 }));
 
 interface WebSocketConnectEvent extends APIGatewayProxyWebsocketEventV2 {
@@ -52,7 +50,8 @@ describe('$connect handler', () => {
     jest.clearAllMocks();
     process.env = {
       ...originalEnv,
-      AUTH_PROVIDER: 'none',
+      AUTH_PROVIDER: 'mock',
+      JWT_SECRET: 'test-secret',
       COGNITO_REGION: 'us-east-1',
       COGNITO_USER_POOL_ID: 'test-pool-id',
       CONNECTIONS_TABLE: 'test-connections-table',
@@ -83,68 +82,59 @@ describe('$connect handler', () => {
     isBase64Encoded: false,
   });
 
-  describe('with AUTH_PROVIDER=none (dev mode)', () => {
-    beforeEach(() => {
-      process.env.AUTH_PROVIDER = 'none';
-    });
-
-    it('should allow anonymous connection when no token provided', async () => {
-      mockStoreConnection.mockResolvedValueOnce(undefined);
-
-      // Re-require handler after setting env
-      jest.resetModules();
-      const { handler } = require('../../../../src/websocket/handlers/connect.handler');
-
-      const result = await handler(createEvent());
-
-      expect(result.statusCode).toBe(200);
-      expect(result.body).toBe('Connected');
-      expect(mockStoreConnection).toHaveBeenCalledWith('test-connection-id', 'anonymous');
-    });
-
-    it('should decode token without verification in dev mode', async () => {
-      mockDecode.mockReturnValueOnce({ sub: 'user-123' });
-      mockStoreConnection.mockResolvedValueOnce(undefined);
-
-      jest.resetModules();
-      const { handler } = require('../../../../src/websocket/handlers/connect.handler');
-
-      const result = await handler(createEvent('mock-jwt-token'));
-
-      expect(result.statusCode).toBe(200);
-      expect(mockStoreConnection).toHaveBeenCalledWith('test-connection-id', 'user-123');
-    });
-
-    it('should use anonymous when token decode fails', async () => {
-      mockDecode.mockImplementationOnce(() => {
-        throw new Error('Invalid token');
-      });
-      mockStoreConnection.mockResolvedValueOnce(undefined);
-
-      jest.resetModules();
-      const { handler } = require('../../../../src/websocket/handlers/connect.handler');
-
-      const result = await handler(createEvent('invalid-token'));
-
-      expect(result.statusCode).toBe(200);
-      expect(mockStoreConnection).toHaveBeenCalledWith('test-connection-id', 'anonymous');
-    });
-  });
-
-  describe('with AUTH_PROVIDER=cognito (prod mode)', () => {
-    beforeEach(() => {
-      process.env.AUTH_PROVIDER = 'cognito';
-    });
-
+  describe('token required behavior', () => {
     it('should reject connection without token', async () => {
       jest.resetModules();
-      const { handler } = require('../../../../src/websocket/handlers/connect.handler');
+      const { handler } = require('../../../../src/websocket/handlers/connect');
 
       const result = await handler(createEvent());
 
       expect(result.statusCode).toBe(401);
       expect(result.body).toBe('Missing token');
       expect(mockStoreConnection).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with AUTH_PROVIDER=mock', () => {
+    beforeEach(() => {
+      process.env.AUTH_PROVIDER = 'mock';
+    });
+
+    it('should verify token with mock JWT and store connection', async () => {
+      mockVerify.mockImplementationOnce((token, secret, options, callback) => {
+        callback(null, { userId: 'user-123', email: 'test@example.com', role: 'admin' });
+      });
+      mockStoreConnection.mockResolvedValueOnce(undefined);
+
+      jest.resetModules();
+      const { handler } = require('../../../../src/websocket/handlers/connect');
+
+      const result = await handler(createEvent('valid-mock-token'));
+
+      expect(result.statusCode).toBe(200);
+      expect(result.body).toBe('Connected');
+      expect(mockStoreConnection).toHaveBeenCalledWith('test-connection-id', 'user-123');
+    });
+
+    it('should reject invalid token', async () => {
+      mockVerify.mockImplementationOnce((token, secret, options, callback) => {
+        callback(new Error('Invalid token'));
+      });
+
+      jest.resetModules();
+      const { handler } = require('../../../../src/websocket/handlers/connect');
+
+      const result = await handler(createEvent('invalid-token'));
+
+      expect(result.statusCode).toBe(401);
+      expect(result.body).toBe('Unauthorized');
+      expect(mockStoreConnection).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with AUTH_PROVIDER=cognito', () => {
+    beforeEach(() => {
+      process.env.AUTH_PROVIDER = 'cognito';
     });
 
     it('should verify token with Cognito JWKS', async () => {
@@ -154,7 +144,7 @@ describe('$connect handler', () => {
       mockStoreConnection.mockResolvedValueOnce(undefined);
 
       jest.resetModules();
-      const { handler } = require('../../../../src/websocket/handlers/connect.handler');
+      const { handler } = require('../../../../src/websocket/handlers/connect');
 
       const result = await handler(createEvent('valid-cognito-token'));
 
@@ -162,13 +152,13 @@ describe('$connect handler', () => {
       expect(mockStoreConnection).toHaveBeenCalledWith('test-connection-id', 'user-123');
     });
 
-    it('should reject invalid token', async () => {
+    it('should reject invalid Cognito token', async () => {
       mockVerify.mockImplementationOnce((token, getKey, options, callback) => {
         callback(new Error('Invalid token'));
       });
 
       jest.resetModules();
-      const { handler } = require('../../../../src/websocket/handlers/connect.handler');
+      const { handler } = require('../../../../src/websocket/handlers/connect');
 
       const result = await handler(createEvent('invalid-token'));
 
@@ -183,7 +173,7 @@ describe('$connect handler', () => {
       });
 
       jest.resetModules();
-      const { handler } = require('../../../../src/websocket/handlers/connect.handler');
+      const { handler } = require('../../../../src/websocket/handlers/connect');
 
       const result = await handler(createEvent('id-token'));
 
@@ -193,17 +183,23 @@ describe('$connect handler', () => {
   });
 
   describe('error handling', () => {
-    it('should handle DynamoDB errors', async () => {
+    it('should return 401 on DynamoDB errors during connection storage', async () => {
+      // Handler catches all errors and returns 401, not 500
+      // This is by design to not leak internal error info
+      mockVerify.mockImplementationOnce((token, secret, options, callback) => {
+        callback(null, { userId: 'user-123', email: 'test@example.com', role: 'admin' });
+      });
       mockStoreConnection.mockRejectedValueOnce(new Error('DynamoDB error'));
 
       jest.resetModules();
-      process.env.AUTH_PROVIDER = 'none';
-      const { handler } = require('../../../../src/websocket/handlers/connect.handler');
+      process.env.AUTH_PROVIDER = 'mock';
+      const { handler } = require('../../../../src/websocket/handlers/connect');
 
-      const result = await handler(createEvent());
+      const result = await handler(createEvent('valid-token'));
 
-      expect(result.statusCode).toBe(500);
-      expect(result.body).toBe('Internal error');
+      // Handler catches storage errors as 401 to avoid leaking info
+      expect(result.statusCode).toBe(401);
+      expect(result.body).toBe('Unauthorized');
     });
   });
 });

@@ -31,7 +31,7 @@ jest.mock('../../../src/repositories/strap.repository', () => ({
   StrapRepository: jest.fn().mockImplementation(() => ({
     getMaxUid: jest.fn().mockResolvedValue(null),
     createWithTransaction: jest.fn().mockResolvedValue({
-      uid: 'STR-2025-001',
+      uid: `STR-${new Date().getFullYear()}-001`,
       workflowId: 'wf-1',
       status: 'Queued',
       currentStepIndex: 0,
@@ -60,6 +60,9 @@ const mockTx = {
   component: { findUnique: jest.fn(), update: jest.fn() },
 };
 
+// Use current year for dynamic UID tests
+const currentYear = new Date().getFullYear();
+
 describe('Strap Creation Service', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -76,41 +79,41 @@ describe('Strap Creation Service', () => {
       const uid = await generateStrapUID(mockTx as any);
 
       expect(uid).toMatch(/^STR-\d{4}-\d{3}$/);
-      expect(uid).toContain(new Date().getFullYear().toString());
+      expect(uid).toContain(currentYear.toString());
     });
 
     it('should increment UID from existing max', async () => {
       const { StrapRepository } = require('../../../src/repositories/strap.repository');
       StrapRepository.mockImplementation(() => ({
-        getMaxUid: jest.fn().mockResolvedValue('STR-2025-042'),
+        getMaxUid: jest.fn().mockResolvedValue(`STR-${currentYear}-042`),
       }));
       mockTx.strap.findUnique.mockResolvedValue(null);
 
       const uid = await generateStrapUID(mockTx as any);
 
-      expect(uid).toBe('STR-2025-043');
+      expect(uid).toBe(`STR-${currentYear}-043`);
     });
 
     it('should retry on UID collision', async () => {
       const { StrapRepository } = require('../../../src/repositories/strap.repository');
       let callCount = 0;
       StrapRepository.mockImplementation(() => ({
-        getMaxUid: jest.fn().mockResolvedValue('STR-2025-001'),
+        getMaxUid: jest.fn().mockResolvedValue(`STR-${currentYear}-001`),
       }));
       mockTx.strap.findUnique.mockImplementation(() => {
         callCount++;
-        return callCount === 1 ? { uid: 'STR-2025-002' } : null;
+        return callCount === 1 ? { uid: `STR-${currentYear}-002` } : null;
       });
 
       const uid = await generateStrapUID(mockTx as any);
 
-      expect(uid).toBe('STR-2025-002');
+      expect(uid).toBe(`STR-${currentYear}-002`);
     });
 
     it('should throw after max retries', async () => {
       const { StrapRepository } = require('../../../src/repositories/strap.repository');
       StrapRepository.mockImplementation(() => ({
-        getMaxUid: jest.fn().mockResolvedValue('STR-2025-001'),
+        getMaxUid: jest.fn().mockResolvedValue(`STR-${currentYear}-001`),
       }));
       mockTx.strap.findUnique.mockResolvedValue({ uid: 'exists' });
 
@@ -201,6 +204,22 @@ describe('Strap Creation Service', () => {
     beforeEach(() => {
       (prisma.workflow.findUnique as jest.Mock).mockResolvedValue(mockWorkflow);
       (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(mockTx));
+      // Reset inventory mock to default (available: true) after clearAllMocks
+      const { checkInventoryAvailabilityWithTx } = require('../../../src/services/helpers/strap-inventory.helper');
+      checkInventoryAvailabilityWithTx.mockResolvedValue({ available: true });
+      // Reset strap repository mock - return null so UID generation succeeds
+      const { StrapRepository } = require('../../../src/repositories/strap.repository');
+      StrapRepository.mockImplementation(() => ({
+        getMaxUid: jest.fn().mockResolvedValue(null),
+        createWithTransaction: jest.fn().mockResolvedValue({
+          uid: `STR-${currentYear}-001`,
+          workflowId: 'wf-1',
+          status: 'Queued',
+          currentStepIndex: 0,
+        }),
+      }));
+      // Ensure mockTx.strap.findUnique returns null (no collision)
+      mockTx.strap.findUnique.mockResolvedValue(null);
     });
 
     it('should create strap with Queued status', async () => {
@@ -251,6 +270,22 @@ describe('Strap Creation Service', () => {
     beforeEach(() => {
       (prisma.workflow.findUnique as jest.Mock).mockResolvedValue(mockWorkflow);
       (prisma.$transaction as jest.Mock).mockImplementation((fn) => fn(mockTx));
+      // Reset inventory mock to default (available: true) after clearAllMocks
+      const { checkInventoryAvailabilityWithTx } = require('../../../src/services/helpers/strap-inventory.helper');
+      checkInventoryAvailabilityWithTx.mockResolvedValue({ available: true });
+      // Reset strap repository mock - return null so UID generation succeeds
+      const { StrapRepository } = require('../../../src/repositories/strap.repository');
+      StrapRepository.mockImplementation(() => ({
+        getMaxUid: jest.fn().mockResolvedValue(null),
+        createWithTransaction: jest.fn().mockResolvedValue({
+          uid: `STR-${currentYear}-001`,
+          workflowId: 'wf-1',
+          status: 'Queued',
+          currentStepIndex: 0,
+        }),
+      }));
+      // Ensure mockTx.strap.findUnique returns null (no collision)
+      mockTx.strap.findUnique.mockResolvedValue(null);
     });
 
     it('should create multiple straps in batch', async () => {

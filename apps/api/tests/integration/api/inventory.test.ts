@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -23,13 +22,12 @@ describe('Inventory Management API', () => {
     await cleanupDatabase();
 
     // Create test users with different roles
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-inventory-test',
         email: 'engineer-inventory-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -37,9 +35,9 @@ describe('Inventory Management API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-inventory-test',
         email: 'admin-inventory-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -47,9 +45,9 @@ describe('Inventory Management API', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-inventory-test',
         email: 'technician-inventory-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -81,8 +79,8 @@ describe('Inventory Management API', () => {
         currentStock: 100,
         reorderThreshold: 20,
         isActive: true,
-        createdBy: engineerUser.id,
-        updatedBy: engineerUser.id,
+        createdBy: engineerUser.username,
+        updatedBy: engineerUser.username,
       },
     });
   });
@@ -243,8 +241,8 @@ describe('Inventory Management API', () => {
           currentStock: 50,
           reorderThreshold: 10,
           isActive: true,
-          createdBy: engineerUser.id,
-          updatedBy: engineerUser.id,
+          createdBy: engineerUser.username,
+          updatedBy: engineerUser.username,
         },
       });
 
@@ -257,8 +255,8 @@ describe('Inventory Management API', () => {
           currentStock: 200,
           reorderThreshold: 50,
           isActive: true,
-          createdBy: engineerUser.id,
-          updatedBy: engineerUser.id,
+          createdBy: engineerUser.username,
+          updatedBy: engineerUser.username,
         },
       });
     });
@@ -389,7 +387,7 @@ describe('Inventory Management API', () => {
       expect(response.body.name).toBe('Test Snapshot October 2025');
       expect(response.body.description).toBe('End of month inventory checkpoint');
       expect(response.body).toHaveProperty('snapshotData');
-      expect(response.body.createdBy).toBe(engineerUser.id);
+      expect(response.body.createdBy).toBe(engineerUser.username);
     });
 
     it('should create snapshot without description', async () => {
@@ -438,7 +436,7 @@ describe('Inventory Management API', () => {
           newQuantity: 110,
           quantityChange: 10,
           reason: 'Test adjustment 1',
-          performedBy: engineerUser.id,
+          performedBy: engineerUser.username,
           performedAt: new Date('2025-10-15'),
         },
       });
@@ -451,7 +449,7 @@ describe('Inventory Management API', () => {
           newQuantity: 105,
           quantityChange: -5,
           reason: 'Test adjustment 2',
-          performedBy: adminUser.id,
+          performedBy: adminUser.username,
           performedAt: new Date('2025-10-16'),
         },
       });
@@ -488,11 +486,11 @@ describe('Inventory Management API', () => {
 
     it('should filter adjustments by user', async () => {
       const response = await request(app)
-        .get(`/api/v1/inventory/adjustments?userId=${engineerUser.id}`)
+        .get(`/api/v1/inventory/adjustments?userId=${engineerUser.username}`)
         .set('Authorization', `Bearer ${engineerToken}`);
 
       expect(response.status).toBe(200);
-      expect(response.body.data.every((adj: any) => adj.performedBy === engineerUser.id)).toBe(true);
+      expect(response.body.data.every((adj: any) => adj.performedBy === engineerUser.username)).toBe(true);
     });
 
     it('should paginate adjustment history', async () => {
@@ -581,8 +579,8 @@ describe('Inventory Management API', () => {
           currentStock: 100,
           reorderThreshold: 10,
           isActive: true,
-          createdBy: engineerUser.id,
-          updatedBy: engineerUser.id,
+          createdBy: engineerUser.username,
+          updatedBy: engineerUser.username,
         },
       });
 
@@ -595,8 +593,8 @@ describe('Inventory Management API', () => {
           currentStock: 50,
           reorderThreshold: 5,
           isActive: true,
-          createdBy: engineerUser.id,
-          updatedBy: engineerUser.id,
+          createdBy: engineerUser.username,
+          updatedBy: engineerUser.username,
         },
       });
 
@@ -609,7 +607,7 @@ describe('Inventory Management API', () => {
           description: 'Test workflow for resource consumption',
           isActive: true,
           isDefault: false,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
           steps: [
             {
               id: 'step-1',
@@ -663,7 +661,7 @@ describe('Inventory Management API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
     });
@@ -706,7 +704,7 @@ describe('Inventory Management API', () => {
       expect(Number(comp1Adj?.previousQuantity)).toBe(100);
       expect(Number(comp1Adj?.newQuantity)).toBe(95);
       expect(Number(comp1Adj?.quantityChange)).toBe(-5);
-      expect(comp1Adj?.performedBy).toBe(technicianUser.id);
+      expect(comp1Adj?.performedBy).toBe(technicianUser.username);
 
       expect(comp2Adj).toBeDefined();
       expect(comp2Adj?.adjustmentType).toBe('Consumption');
@@ -769,7 +767,7 @@ describe('Inventory Management API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
 
@@ -793,7 +791,7 @@ describe('Inventory Management API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
 
@@ -844,7 +842,7 @@ describe('Inventory Management API', () => {
           description: 'Test workflow with formula quantities',
           isActive: true,
           isDefault: false,
-          createdBy: engineerUser.id,
+          createdBy: engineerUser.username,
           steps: [
             {
               id: 'step-1',
@@ -885,7 +883,7 @@ describe('Inventory Management API', () => {
             },
           ],
           startedAt: new Date(),
-          createdBy: technicianUser.id,
+          createdBy: technicianUser.username,
         },
       });
 

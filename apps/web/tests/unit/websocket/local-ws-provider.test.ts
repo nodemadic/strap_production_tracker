@@ -2,10 +2,13 @@
  * Unit Tests for Local WebSocket Provider
  * Story 6.7: Unit Test Suite Enhancement - Phase 7 AC 10
  */
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import { LocalWSProvider } from '../../../src/websocket/local-ws-provider';
 import type { ConnectionState } from '../../../src/websocket/ws-provider.interface';
+import { server } from '../../utils/msw/server';
 
-// Mock WebSocket
+// Mock WebSocket class for unit testing
+// Must be defined before vi.stubGlobal to ensure proper hoisting
 class MockWebSocket {
   static CONNECTING = 0;
   static OPEN = 1;
@@ -18,15 +21,22 @@ class MockWebSocket {
   onerror: ((error: Error) => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
 
+  private openTimer: ReturnType<typeof setTimeout> | null = null;
+
   constructor(public url: string) {
-    setTimeout(() => {
+    // Schedule open event - will be triggered by advanceTimersByTime
+    this.openTimer = setTimeout(() => {
       this.readyState = MockWebSocket.OPEN;
       this.onopen?.();
-    }, 0);
+    }, 10);
   }
 
   send = vi.fn();
   close = vi.fn((code?: number) => {
+    if (this.openTimer) {
+      clearTimeout(this.openTimer);
+      this.openTimer = null;
+    }
     this.readyState = MockWebSocket.CLOSED;
     this.onclose?.({ code: code || 1000, reason: '' });
   });
@@ -40,10 +50,16 @@ class MockWebSocket {
   }
 }
 
-// @ts-ignore
-global.WebSocket = MockWebSocket;
-
 describe('LocalWSProvider', () => {
+  // Close MSW server to prevent WebSocket interception conflicts
+  beforeAll(() => {
+    server.close();
+  });
+
+  afterAll(() => {
+    server.listen({ onUnhandledRequest: 'error' });
+  });
+
   let provider: LocalWSProvider;
   const config = {
     url: 'ws://localhost:3001/ws',
@@ -53,18 +69,22 @@ describe('LocalWSProvider', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.useFakeTimers();
+    // Stub global WebSocket with our mock
+    vi.stubGlobal('WebSocket', MockWebSocket);
     provider = new LocalWSProvider(config);
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     provider.disconnect();
   });
 
   describe('connect', () => {
     it('should connect successfully', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      // Advance timers just enough to trigger connection (10ms)
+      await vi.advanceTimersByTimeAsync(20);
 
       await expect(connectPromise).resolves.toBeUndefined();
       expect(provider.getConnectionState()).toBe('connected');
@@ -72,7 +92,7 @@ describe('LocalWSProvider', () => {
 
     it('should include token in URL', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       // Check MockWebSocket was called with token in URL
@@ -81,7 +101,7 @@ describe('LocalWSProvider', () => {
 
     it('should not reconnect if already connected', async () => {
       const connectPromise1 = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise1;
 
       const connectPromise2 = provider.connect();
@@ -92,7 +112,7 @@ describe('LocalWSProvider', () => {
   describe('disconnect', () => {
     it('should disconnect and set state to disconnected', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       provider.disconnect();
@@ -103,7 +123,7 @@ describe('LocalWSProvider', () => {
 
     it('should leave room before disconnecting', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       provider.joinRoom('workflow', 'wf-1');
@@ -116,7 +136,7 @@ describe('LocalWSProvider', () => {
   describe('joinRoom', () => {
     it('should send joinRoom action', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       provider.joinRoom('workflow', 'wf-1');
@@ -134,7 +154,7 @@ describe('LocalWSProvider', () => {
   describe('leaveRoom', () => {
     it('should send leaveRoom action', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       provider.joinRoom('workflow', 'wf-1');
@@ -148,7 +168,7 @@ describe('LocalWSProvider', () => {
 
     it('should not send if not in room', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       const ws = (provider as any).ws;
@@ -163,7 +183,7 @@ describe('LocalWSProvider', () => {
   describe('onMessage', () => {
     it('should register and call message handlers', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       const handler = vi.fn();
@@ -177,7 +197,7 @@ describe('LocalWSProvider', () => {
 
     it('should return unsubscribe function', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       const handler = vi.fn();
@@ -193,7 +213,7 @@ describe('LocalWSProvider', () => {
 
     it('should handle pong messages internally', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       const handler = vi.fn();
@@ -212,7 +232,7 @@ describe('LocalWSProvider', () => {
       provider.onConnectionStateChange(handler);
 
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       expect(handler).toHaveBeenCalledWith('connecting');
@@ -226,7 +246,7 @@ describe('LocalWSProvider', () => {
       unsubscribe();
 
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       expect(handler).not.toHaveBeenCalled();
@@ -239,7 +259,7 @@ describe('LocalWSProvider', () => {
       provider.onError(handler);
 
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       const ws = (provider as any).ws;
@@ -252,7 +272,7 @@ describe('LocalWSProvider', () => {
   describe('getMetrics', () => {
     it('should return connection metrics', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       const metrics = provider.getMetrics();
@@ -265,7 +285,7 @@ describe('LocalWSProvider', () => {
 
     it('should update messagesReceived on message', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       const ws = (provider as any).ws;
@@ -280,7 +300,7 @@ describe('LocalWSProvider', () => {
   describe('isConnected', () => {
     it('should return true when connected', async () => {
       const connectPromise = provider.connect();
-      await vi.runAllTimersAsync();
+      await vi.advanceTimersByTimeAsync(20);
       await connectPromise;
 
       expect(provider.isConnected()).toBe(true);

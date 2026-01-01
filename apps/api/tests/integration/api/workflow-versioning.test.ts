@@ -5,7 +5,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 
@@ -38,27 +37,28 @@ describe('Workflow Versioning and Copying API (Story 5.5)', () => {
 
   beforeAll(async () => {
     // Create test users
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.upsert({
-      where: { email: 'engineer-versioning-test@example.com' },
+      username: 'engineer-versioning-test',
+      where: { username: 'engineer-versioning-test' },
       update: {},
       create: {
+        username: 'engineer-versioning-test',
         email: 'engineer-versioning-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
     });
 
     adminUser = await prisma.user.upsert({
-      where: { email: 'admin-versioning-test@example.com' },
+      username: 'admin-versioning-test',
+      where: { username: 'admin-versioning-test' },
       update: {},
       create: {
+        username: 'admin-versioning-test',
         email: 'admin-versioning-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -113,8 +113,8 @@ describe('Workflow Versioning and Copying API (Story 5.5)', () => {
     });
 
     // Cleanup users
-    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } }).catch(() => {});
-    if (adminUser) await prisma.user.delete({ where: { id: adminUser.id } }).catch(() => {});
+    if (engineerUser) await prisma.user.delete({ where: { username: engineerUser.username } }).catch(() => {});
+    if (adminUser) await prisma.user.delete({ where: { username: adminUser.username } }).catch(() => {});
 
     await prisma.$disconnect();
   });

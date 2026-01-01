@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -26,13 +25,12 @@ describe('Compatibility Management API', () => {
     await cleanupDatabase();
 
     // Create test users with different roles
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.create({
       data: {
+        username: 'engineer-compat-test',
         email: 'engineer-compat-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
@@ -40,9 +38,9 @@ describe('Compatibility Management API', () => {
 
     adminUser = await prisma.user.create({
       data: {
+        username: 'admin-compat-test',
         email: 'admin-compat-test@example.com',
         name: 'Admin User',
-        passwordHash,
         role: 'Admin',
         isActive: true,
       },
@@ -50,9 +48,9 @@ describe('Compatibility Management API', () => {
 
     technicianUser = await prisma.user.create({
       data: {
+        username: 'technician-compat-test',
         email: 'technician-compat-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },

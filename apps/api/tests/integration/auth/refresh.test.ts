@@ -2,16 +2,20 @@
  * Integration Tests for Token Refresh Endpoint
  * Story 1.3: Modular Authentication System with RBAC
  * Story 6.6.5: Removed Redis references (tokens are JWT-based now)
+ *
+ * NOTE: Auth is now external via Cognito/MockAuth.
+ * - MockAuth accepts ANY username/password (no validation)
+ * - User records use 'username' as primary key (no 'id' field)
+ * - No 'passwordHash' field in User model
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
 
 describe('POST /api/v1/auth/refresh', () => {
-  let testUser: any;
+  const testUsername = 'refresh-test-user';
   let refreshToken: string;
   let accessToken: string;
 
@@ -19,24 +23,23 @@ describe('POST /api/v1/auth/refresh', () => {
     // Clean database for test isolation
     await cleanupDatabase();
 
-    // Create test user
-    const passwordHash = await bcrypt.hash('Test123!', 10);
-    testUser = await prisma.user.create({
+    // Create test user with username as primary key (no passwordHash - auth is external)
+    await prisma.user.create({
       data: {
+        username: testUsername,
         email: 'refresh-test@example.com',
         name: 'Refresh Test User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
     });
 
-    // Login to get tokens
+    // Login to get tokens using MockAuth
     const response = await request(app)
       .post('/api/v1/auth/login')
       .send({
-        email: 'refresh-test@example.com',
-        password: 'Test123!',
+        username: testUsername,
+        password: 'AnyPassword!',
       });
 
     accessToken = response.body.token;
@@ -53,8 +56,8 @@ describe('POST /api/v1/auth/refresh', () => {
     const loginResponse = await request(app)
       .post('/api/v1/auth/login')
       .send({
-        email: 'refresh-test@example.com',
-        password: 'Test123!',
+        username: testUsername,
+        password: 'AnyPassword!',
       });
 
     const testAccessToken = loginResponse.body.token;
@@ -79,8 +82,8 @@ describe('POST /api/v1/auth/refresh', () => {
     const loginResponse = await request(app)
       .post('/api/v1/auth/login')
       .send({
-        email: 'refresh-test@example.com',
-        password: 'Test123!',
+        username: testUsername,
+        password: 'AnyPassword!',
       });
 
     const testRefreshToken = loginResponse.body.refreshToken;
@@ -135,15 +138,15 @@ describe('POST /api/v1/auth/refresh', () => {
     const loginResponse = await request(app)
       .post('/api/v1/auth/login')
       .send({
-        email: 'refresh-test@example.com',
-        password: 'Test123!',
+        username: testUsername,
+        password: 'AnyPassword!',
       });
 
     const userRefreshToken = loginResponse.body.refreshToken;
 
     // Deactivate user
     await prisma.user.update({
-      where: { id: testUser.id },
+      where: { username: testUsername },
       data: { isActive: false },
     });
 
@@ -157,7 +160,7 @@ describe('POST /api/v1/auth/refresh', () => {
 
     // Reactivate user for cleanup
     await prisma.user.update({
-      where: { id: testUser.id },
+      where: { username: testUsername },
       data: { isActive: true },
     });
   });
@@ -167,8 +170,8 @@ describe('POST /api/v1/auth/refresh', () => {
     const loginResponse = await request(app)
       .post('/api/v1/auth/login')
       .send({
-        email: 'refresh-test@example.com',
-        password: 'Test123!',
+        username: testUsername,
+        password: 'AnyPassword!',
       });
 
     const testRefreshToken = loginResponse.body.refreshToken;
@@ -186,6 +189,6 @@ describe('POST /api/v1/auth/refresh', () => {
       .set('Authorization', `Bearer ${newAccessToken}`);
 
     expect(meResponse.status).toBe(200);
-    expect(meResponse.body.email).toBe('refresh-test@example.com');
+    expect(meResponse.body.username).toBe(testUsername);
   });
 });

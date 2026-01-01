@@ -4,7 +4,6 @@
  */
 
 import request from 'supertest';
-import bcrypt from 'bcrypt';
 import app from '../../../src/index';
 import { prisma } from '../../../src/utils/prisma';
 import { cleanupDatabase } from '../../utils/database-cleanup';
@@ -20,27 +19,28 @@ describe('Production API', () => {
 
   beforeAll(async () => {
     // Create test users (use upsert for idempotency)
-    const passwordHash = await bcrypt.hash('Test123!', 10);
 
     engineerUser = await prisma.user.upsert({
-      where: { email: 'engineer-production-test@example.com' },
+      username: 'engineer-production-test',
+      where: { username: 'engineer-production-test' },
       update: {},
       create: {
+        username: 'engineer-production-test',
         email: 'engineer-production-test@example.com',
         name: 'Engineer User',
-        passwordHash,
         role: 'Engineer',
         isActive: true,
       },
     });
 
     technicianUser = await prisma.user.upsert({
-      where: { email: 'technician-production-test@example.com' },
+      username: 'technician-production-test',
+      where: { username: 'technician-production-test' },
       update: {},
       create: {
+        username: 'technician-production-test',
         email: 'technician-production-test@example.com',
         name: 'Technician User',
-        passwordHash,
         role: 'Technician',
         isActive: true,
       },
@@ -70,7 +70,7 @@ describe('Production API', () => {
         status: 'Published',
         isActive: true,
         isDefault: false,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
         steps: [
           {
             id: 'step1',
@@ -101,7 +101,7 @@ describe('Production API', () => {
         status: 'Published',
         isActive: true,
         isDefault: false,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
         steps: [
           {
             id: 'step1',
@@ -125,7 +125,7 @@ describe('Production API', () => {
         workflowSnapshot: testWorkflow1,
         status: 'Queued',
         currentStepIndex: 0,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
       {
         uid: 'PROD-TEST-QUEUED-002',
@@ -134,7 +134,7 @@ describe('Production API', () => {
         workflowSnapshot: testWorkflow1,
         status: 'Queued',
         currentStepIndex: 0,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
       // In-production (InProgress status) - Workflow 1
       {
@@ -145,7 +145,7 @@ describe('Production API', () => {
         status: 'InProgress',
         currentStepIndex: 1,
         startedAt: new Date(),
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
       {
         uid: 'PROD-TEST-INPROG-002',
@@ -155,7 +155,7 @@ describe('Production API', () => {
         status: 'InProgress',
         currentStepIndex: 1,
         startedAt: new Date(),
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
       {
         uid: 'PROD-TEST-INPROG-003',
@@ -165,7 +165,7 @@ describe('Production API', () => {
         status: 'InProgress',
         currentStepIndex: 1,
         startedAt: new Date(),
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
       // Blocked - Workflow 1
       {
@@ -176,7 +176,7 @@ describe('Production API', () => {
         status: 'Blocked',
         currentStepIndex: 1,
         startedAt: new Date(),
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
       // Workflow 2 - Planning
       {
@@ -186,7 +186,7 @@ describe('Production API', () => {
         workflowSnapshot: testWorkflow2,
         status: 'Queued',
         currentStepIndex: 0,
-        createdBy: engineerUser.id,
+        createdBy: engineerUser.username,
       },
       // Completed straps for finished inventory
       {
@@ -198,8 +198,8 @@ describe('Production API', () => {
         currentStepIndex: 1,
         startedAt: new Date('2024-01-01'),
         completedAt: new Date('2024-01-02'),
-        completedBy: engineerUser.id,
-        createdBy: engineerUser.id,
+        completedBy: engineerUser.username,
+        createdBy: engineerUser.username,
         components: [
           { componentId: 'comp-123', quantity: 2, consumedAt: new Date() },
         ],
@@ -213,8 +213,8 @@ describe('Production API', () => {
         currentStepIndex: 1,
         startedAt: new Date('2024-01-03'),
         completedAt: new Date('2024-01-04'),
-        completedBy: engineerUser.id,
-        createdBy: engineerUser.id,
+        completedBy: engineerUser.username,
+        createdBy: engineerUser.username,
         components: [
           { componentId: 'comp-456', quantity: 1, consumedAt: new Date() },
         ],
@@ -231,7 +231,7 @@ describe('Production API', () => {
           where: { strapUid: strap.uid },
           update: {
             completedAt: strap.completedAt!,
-            qualityVerifiedBy: engineerUser.id,
+            qualityVerifiedBy: engineerUser.username,
             completionMetrics: {
               totalDurationMs: 86400000,
               stepsCompleted: 2,
@@ -242,7 +242,7 @@ describe('Production API', () => {
           create: {
             strapUid: strap.uid,
             completedAt: strap.completedAt!,
-            qualityVerifiedBy: engineerUser.id,
+            qualityVerifiedBy: engineerUser.username,
             completionMetrics: {
               totalDurationMs: 86400000,
               stepsCompleted: 2,
@@ -289,8 +289,8 @@ describe('Production API', () => {
 
   afterAll(async () => {
     // Cleanup users
-    if (engineerUser) await prisma.user.delete({ where: { id: engineerUser.id } }).catch(() => {});
-    if (technicianUser) await prisma.user.delete({ where: { id: technicianUser.id } }).catch(() => {});
+    if (engineerUser) await prisma.user.delete({ where: { username: engineerUser.username } }).catch(() => {});
+    if (technicianUser) await prisma.user.delete({ where: { username: technicianUser.username } }).catch(() => {});
 
     await prisma.$disconnect();
   });
